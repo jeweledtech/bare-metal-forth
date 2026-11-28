@@ -293,7 +293,11 @@ blocks: $(BLOCKS)
 # in by tools/sync_copies.py and written by write-catalog as a raw payload
 # after VBR-TEMPLATE; absent in a public-only clone, which builds without it.
 URF1 = $(wildcard forth/fonts/fonts.urf)
-$(BUILD)/.catalog.stamp: $(BLOCKS) $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1)
+# URS1: the writer's US English word list (private TASK_UNICORN_WRITER
+# Phase 8), copied in by tools/sync_copies.py with its notice file and
+# written as a raw payload like URF1; absent in a public-only clone.
+URS1 = $(wildcard forth/spell/us.wl)
+$(BUILD)/.catalog.stamp: $(BLOCKS) $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1) $(URS1)
 	@echo "Populating catalog into $(BLOCKS)..."
 	@# Zeroed first, every time: write-catalog writes only the blocks it
 	@# places, so a reused image kept old source in reserved ranges and its
@@ -325,9 +329,10 @@ write-block: $(BLOCKS)
 # blocks: found by CATALOG-FIND, read as data, never interpreted).
 # This is what lets INSTALL arm VBR-TPL with zero pokes, replacing
 # the 512 hand-typed C! lines that blocked the iron session.
-write-catalog: $(BLOCKS) $(VBR) $(URF1)
+write-catalog: $(BLOCKS) $(VBR) $(URF1) $(URS1)
 	python3 tools/write-catalog.py $(BLOCKS) forth/dict/ \
-	        --raw VBR-TEMPLATE=$(VBR) $(if $(URF1),--raw URF1=$(URF1))
+	        --raw VBR-TEMPLATE=$(VBR) $(if $(URF1),--raw URF1=$(URF1)) \
+	        $(if $(URS1),--raw URS1=$(URS1))
 
 # --- Combined Image ---
 

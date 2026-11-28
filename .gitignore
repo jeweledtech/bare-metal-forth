@@ -66,6 +66,7 @@ forth/dict/file-editor-disk.fth
 # Unicorn and Rainbows Writer modules: private (PRIVATE-OWNED, TASK_UNICORN_WRITER)
 forth/dict/urw-*.fth
 forth/fonts/
+forth/spell/
 forth/dict/urwriter.fth
 forth/dict/disk-survey-form.fth
 forth/dict/port-monitor.fth
