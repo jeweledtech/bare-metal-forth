@@ -49,6 +49,12 @@ in a right-hand panel beside the page; its buffers out of 0x80000-0xA0000):
   V19 vbe: "5 ok" (the answer to 2 3 + .) is among those cells
   V20 vbe: every pixel outside the panel is black (the console draws
       only in its panel)
+  V21 vbe (private TASK_UNICORN_WRITER Phase 9 ruling 4, owner
+      2026-11-28): after 0 FB-CON-SHOW, FB-CON is 0 0 0 0 and the
+      console draws nothing: QEMU's screen is the same before and after
+      a line typed and answered while hidden
+  V22 vbe: after -1 FB-CON-SHOW, FB-CON is the panel again and the panel
+      shows SCREEN's 2000 cells, the hidden line's answer among them
 
 Not covered here: the vbr.asm and multiboot2 entries, which never call
 the stub; kernel_start zeroes the cells for them (vbe_fresh = 0).
@@ -83,7 +89,7 @@ MI = 0x28400                    # VBE_SCRATCH_SEG * 16 + VBE_MI: the ModeInfoBlo
 MI_CALL = bytes.fromhex('b8014f' 'bf0002' 'cd10')
 MASKS_888 = bytes.fromhex('081008080800')   # R 8@16, G 8@8, B 8@0
 MASKS_BGR = bytes.fromhex('080008081008')   # R 8@0,  G 8@8, B 8@16
-TOTAL = 38
+TOTAL = 40
 FONT_BLK = 536                  # forth.asm FONT_BLK: FNT1, the console font
 COMBINED_HEADER = 512 + 0x1C000
 PALETTE = [0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
@@ -276,6 +282,33 @@ def run_leg(leg, args):
             monitor('screendump ' + ppm_path, wait=2.0)
             PANEL['mem'], PANEL['ppm'] = mem, read_ppm(ppm_path)
             PANEL['cursor'] = int.from_bytes(c, 'little', signed=True) if len(c) == 4 else None
+            # V21-V22: the panel hidden, a line answered, shown again
+            hid = nums(ser.send_until_prompt(s, '0 FB-CON-SHOW FB-CON . . . .', budget=10)[0])
+            hp1 = os.path.join(ROOT, 'build', 'vbe-hidden1.ppm')
+            hp2 = os.path.join(ROOT, 'build', 'vbe-hidden2.ppm')
+            for hp in (hp1, hp2):
+                if os.path.exists(hp):
+                    os.remove(hp)
+            monitor('screendump ' + hp1, wait=2.0)
+            HIDE['mem0'] = pmem(scr, 4000, 'vbe-hidden0.bin')
+            ser.send_until_prompt(s, '7 8 + .', budget=10)
+            HIDE['mem1'] = pmem(scr, 4000, 'vbe-hidden1.bin')
+            monitor('screendump ' + hp2, wait=2.0)
+            HIDE['rect'] = tuple(reversed(hid)) if len(hid) == 4 else None
+            HIDE['ppm1'], HIDE['ppm2'] = read_ppm(hp1), read_ppm(hp2)
+            ser.send_until_prompt(s, '-1 FB-CON-SHOW', budget=10)
+            HIDE['con'] = console_q(s)
+            ser.send_until_prompt(s, '2 3 + .', budget=10)
+            cur = nums(ser.send_until_prompt(s, 'CURSOR-CELL U.', budget=10)[0])
+            ser.send_until_prompt(s, '2 3 + .', budget=10)
+            HIDE['mem'] = pmem(scr, 4000, 'vbe-shown.bin')
+            c = pmem(cur[0], 4, 'vbe-cursor2.bin') if cur else b''
+            sp = os.path.join(ROOT, 'build', 'vbe-shown.ppm')
+            if os.path.exists(sp):
+                os.remove(sp)
+            monitor('screendump ' + sp, wait=2.0)
+            HIDE['ppm'] = read_ppm(sp)
+            HIDE['cursor'] = int.from_bytes(c, 'little', signed=True) if len(c) == 4 else None
         s.close()
         return q, five, table, pci, size, extra
     finally:
@@ -407,7 +440,7 @@ def run_patched(leg, args, field):
         qemu_pid.kill_pidfile(pidf)
 
 
-CON, PANEL = {}, {}
+CON, PANEL, HIDE = {}, {}, {}
 print('=== VBE opt-in at boot (vbe_stub, FB-* words) ===')
 for p, pkg in ((MEMDISK, 'syslinux-common'), (PXELINUX, 'pxelinux'),
                (LDLINUX, 'syslinux-common')):
@@ -514,6 +547,20 @@ if ppm:
                 outside += 1
 check('V20 vbe: every pixel outside the panel is black', ppm is not None and outside == 0,
       f'{outside} non-black pixels outside the panel')
+m0, m1 = HIDE.get('mem0', b''), HIDE.get('mem1', b'')
+p1, p2 = HIDE.get('ppm1'), HIDE.get('ppm2')
+check('V21 vbe: 0 FB-CON-SHOW: FB-CON 0 0 0 0, and a line answered while hidden draws nothing',
+      HIDE.get('rect') == (0, 0, 0, 0) and p1 is not None and p1 == p2
+      and len(m0) == 4000 and m0 != m1,
+      f"FB-CON {HIDE.get('rect')}; screen same {p1 is not None and p1 == p2}; SCREEN changed {m0 != m1}")
+con2 = HIDE.get('con') or (None, None)
+mem2, ppm2, cur2 = HIDE.get('mem', b''), HIDE.get('ppm'), HIDE.get('cursor')
+bad2 = panel_cells(ppm2, mem2, x0, y0, cur2) if ppm2 and len(mem2) == 4000 else list(range(2000))
+txt2 = ''.join(chr(mem2[2 * i]) if len(mem2) == 4000 and 0x20 <= mem2[2 * i] < 0x7F else ' '
+               for i in range(2000))
+check('V22 vbe: -1 FB-CON-SHOW: FB-CON the panel again, every cell drawn, the hidden line\'s 15 among them',
+      con2[1] == want_rect and not bad2 and cur2 is not None and '15 ok' in txt2,
+      f'FB-CON {con2[1]}; {len(bad2)} cells differ (first {bad2[:8]}); 15 ok {"15 ok" in txt2}')
 
 # L and B: one mask set rewritten at every 4F01h return (gdb stub)
 SOCKDIR = tempfile.mkdtemp(prefix='fvb-')

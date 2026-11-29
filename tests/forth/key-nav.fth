@@ -17,6 +17,11 @@
 \ takes it) clears the kernel's too; E0 37, Print Screen, is
 \ no key; the pad's * (37) is still 42. N21 is last and
 \ empties the ring, so a red N21 cannot shift what follows.
+\ N23-N30 (private TASK_UNICORN_WRITER Phase 9 rulings 1-2,
+\ owner 2026-11-28): Alt (38, and E0 38) is KEY-MODS bit 4,
+\ cleared by its release (B8) and by KB-UPDATE-MODS taking
+\ one; F1-F10 (3B-44), F11 (57) and F12 (58) are 144-155,
+\ Shift not changing them. KN-OFF releases Alt too.
 ONLY FORTH DEFINITIONS DECIMAL
 SUITE KEY-NAV
 ALSO PS2-KEYBOARD
@@ -28,7 +33,8 @@ ALSO PS2-KEYBOARD
 : KN-RS ( -- ) 170 KB-UPDATE-MODS ;  \ AA, Shift up
 : KN-DRAIN ( -- ) 0 KB-RING-COUNT ! ;
 HEX
-: KN-OFF ( -- ) 9D KN> AA KN> B6 KN> 39 KN> KEY DROP ;
+: KN-OFF ( -- ) 9D KN> AA KN> B6 KN> B8 KN> 39 KN> KEY
+  DROP ;
 : KN-E ( sc -- ) E0 KN> KN> ;
 : KN-C ( sc -- ) 1D KN> KN-E ;
 DECIMAL
@@ -53,6 +59,18 @@ T{ N18 71 KN> KN-K KN-OFF -> 132 0 }T  \ number pad 7
 T{ N19 29 KN> KN-A KN-RC KN-A KN-OFF -> 97 2 97 0 }T
 T{ N20 42 KN> KN-A KN-RS KN-A KN-OFF -> 65 1 97 0 }T
 T{ N22 55 KN> KN-K KN-OFF -> 42 0 }T   \ the pad's *
+T{ N23 56 KN> KN-A KN-OFF -> 97 4 }T  \ Alt+a
+T{ N24 56 KN-E KN-A KN-OFF -> 97 4 }T \ right Alt+a
+T{ N25 56 KN> 184 KN> KN-A KN-OFF -> 97 0 }T \ Alt up
+T{ N26 29 KN> 56 KN> 42 KN> KN-A KN-OFF -> 65 7 }T
+: KN-RA ( -- ) 184 KB-UPDATE-MODS ;  \ B8, Alt up
+T{ N27 56 KN> KN-A KN-RA KN-A KN-OFF -> 97 4 97 0 }T
+\ An F-key, then a for KEY to fall to if it gives no code.
+: KN-F ( sc -- code mods ) KN> 30 KN> KN-K KN-DRAIN ;
+T{ N28 59 KN-F KN-OFF -> 144 0 }T  \ F1
+T{ N29 65 KN-F 42 KN> 65 KN-F KN-OFF -> 150 0 150 1 }T
+: KN-F3 ( -- c m c m c m ) 68 KN-F 87 KN-F 88 KN-F ;
+T{ N30 KN-F3 KN-OFF -> 153 0 154 0 155 0 }T  \ F10-F12
 T{ N21 42 KN-E 55 KN-E KN-A KN-OFF KN-DRAIN -> 97 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
