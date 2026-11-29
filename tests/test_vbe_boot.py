@@ -54,7 +54,9 @@ in a right-hand panel beside the page; its buffers out of 0x80000-0xA0000):
       console draws nothing: QEMU's screen is the same before and after
       a line typed and answered while hidden
   V22 vbe: after -1 FB-CON-SHOW, FB-CON is the panel again and the panel
-      shows SCREEN's 2000 cells, the hidden line's answer among them
+      shows SCREEN's 2000 cells, the hidden line's answer among them;
+      only after a hide that worked (V21's FB-CON 0 0 0 0), so a kernel
+      without FB-CON-SHOW fails it
 
 Not covered here: the vbr.asm and multiboot2 entries, which never call
 the stub; kernel_start zeroes the cells for them (vbe_fresh = 0).
@@ -559,7 +561,8 @@ bad2 = panel_cells(ppm2, mem2, x0, y0, cur2) if ppm2 and len(mem2) == 4000 else 
 txt2 = ''.join(chr(mem2[2 * i]) if len(mem2) == 4000 and 0x20 <= mem2[2 * i] < 0x7F else ' '
                for i in range(2000))
 check('V22 vbe: -1 FB-CON-SHOW: FB-CON the panel again, every cell drawn, the hidden line\'s 15 among them',
-      con2[1] == want_rect and not bad2 and cur2 is not None and '15 ok' in txt2,
+      HIDE.get('rect') == (0, 0, 0, 0)
+      and con2[1] == want_rect and not bad2 and cur2 is not None and '15 ok' in txt2,
       f'FB-CON {con2[1]}; {len(bad2)} cells differ (first {bad2[:8]}); 15 ok {"15 ok" in txt2}')
 
 # L and B: one mask set rewritten at every 4F01h return (gdb stub)
