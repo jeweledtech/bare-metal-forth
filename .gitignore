@@ -67,6 +67,7 @@ forth/dict/file-editor-disk.fth
 forth/dict/urw-*.fth
 forth/fonts/
 forth/spell/
+forth/notices/
 forth/dict/urwriter.fth
 forth/dict/disk-survey-form.fth
 forth/dict/port-monitor.fth
