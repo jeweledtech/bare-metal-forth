@@ -177,9 +177,12 @@ CREATE KB-SHIFT-MAP
         KB-MODS @ 4 OR KB-MODS !
         DROP EXIT
     THEN
+    \ Alt's release clears the kernel's too (KEY-HELD + 7,
+    \ forth.asm alt_held: KEY-MODS 4).
     DUP 0B8 = IF
         KB-MODS @ 4 INVERT AND
-        KB-MODS ! DROP EXIT
+        KB-MODS ! 0 KEY-HELD 7 + C!
+        DROP EXIT
     THEN
     DROP
 ;

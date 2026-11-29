@@ -851,6 +851,7 @@ fb_width:       dd 0
 fb_height:      dd 0
 fb_font:        dd 0                    ; first glyph (char 0x20), 16 B each; 0 = no font
 fb_on:          db 0                    ; 1 = print_char mirrors to the framebuffer
+fb_hide:        db 0                    ; 1 = the console panel hidden (FB-CON-SHOW)
     align 4
 fb_con_x:       dd 0                    ; the console's top-left pixel (FB-CON): 0, 0 on
 fb_con_y:       dd 0                    ; UEFI; the bottom-right panel on BIOS VBE
@@ -3490,12 +3491,14 @@ DEFCODE "SCREEN-FLUSH", SCREEN_FLUSH, 0
 
 ; FB-CON ( -- x y w h ) the framebuffer console's rectangle, in pixels: the
 ; bottom-right panel on a BIOS VBE boot, 0 0 640 400 on UEFI, 0 0 0 0
-; without one (URW-CANVAS keeps its flushes out of it)
+; without one or while it is hidden (URW-CANVAS keeps its flushes out of it)
 DEFCODE "FB-CON", FB_CON, 0
     xor eax, eax
     xor edx, edx
     cmp byte [fb_on], 0
     je .off
+    cmp byte [fb_hide], 0
+    jne .hid
     mov eax, FB_CON_W
     mov edx, FB_CON_H
 .off:
@@ -3503,6 +3506,25 @@ DEFCODE "FB-CON", FB_CON, 0
     push dword [fb_con_y]
     push eax
     push edx
+    NEXT
+.hid:
+    push eax
+    push eax
+    push eax
+    push eax
+    NEXT
+
+; FB-CON-SHOW ( flag -- ) 0 hides the console panel: SCREEN is still
+; written, nothing is drawn, FB-CON is 0 0 0 0. Non-zero shows it again,
+; every cell drawn (private TASK_UNICORN_WRITER Phase 9 ruling 4: the
+; writer at 100%).
+DEFCODE "FB-CON-SHOW", FB_CON_SHOW, 0
+    pop eax
+    test eax, eax
+    setz byte [fb_hide]
+    jz .h
+    call fb_redraw
+.h:
     NEXT
 
 ; CURSOR! ( cell -- ) the cursor to a cell, row * 80 + col: the CRTC on a
@@ -5892,6 +5914,8 @@ fb_cursor: dd -1                        ; the cursor's cell (CURSOR-CELL); -1 = 
 fb_cell:
     cmp byte [fb_on], 0
     je .ret
+    cmp byte [fb_hide], 0
+    jne .ret                            ; hidden: SCREEN only, nothing drawn
     cmp eax, VGA_WIDTH * VGA_HEIGHT
     jae .ret                            ; off the screen (no cursor: -1)
     pushad
@@ -6361,6 +6385,11 @@ read_key_raw:
     je .ctrl_press
     cmp al, 0x9D
     je .ctrl_release
+    ; Alt (0x38; E0 38 the right Alt): KEY-MODS 4
+    cmp al, 0x38
+    je .alt_press
+    cmp al, 0xB8
+    je .alt_release
 
     ; Track Shift key state. After E0, 2A/AA/36/B6 is the fake
     ; Shift around a gray key with Num Lock on: ignored (2A and
@@ -6434,10 +6463,13 @@ read_key_raw:
     test al, al
     jz .wait
 
-.latch_mods:                ; KEY-MODS: 2 = Ctrl, 1 = Shift
+.latch_mods:                ; KEY-MODS: 4 Alt, 2 Ctrl, 1 Shift
     mov bl, [ctrl_held]
     add bl, bl
     or bl, [shift_held]
+    mov bh, [alt_held]
+    shl bh, 2
+    or bl, bh
     mov [key_mods], bl
     pop ebx
     ret
@@ -6452,6 +6484,14 @@ read_key_raw:
 
 .shift_press:
     mov byte [shift_held], 1
+    jmp .wait
+
+.alt_press:
+    mov byte [alt_held], 1
+    jmp .wait
+
+.alt_release:
+    mov byte [alt_held], 0
     jmp .wait
 
 .shift_release:
@@ -6995,8 +7035,8 @@ read_line:
     je .backspace
     cmp al, 127             ; DEL (Backspace via serial terminal)
     je .backspace
-    mov ah, al              ; 0x80-0x8F: the navigation keys
-    and ah, 0xF0            ; (arrows), never text at the prompt
+    mov ah, al              ; 0x80-0x9F: the navigation keys and
+    and ah, 0xE0            ; the F-keys, never text at the prompt
     cmp ah, 0x80
     je .loop
 
@@ -7705,6 +7745,7 @@ serial_present: db 1                ; 0 = no COM1 hardware (set by init_serial p
 break_flag:     db 0                ; 1 = Ctrl+C detected, pending break
 key_mods:       db 0                ; KEY-MODS: 2 = Ctrl, 1 = Shift
 kb_e0:          db 0                ; 1 = the last scancode was E0
+alt_held:       db 0                ; 1 = Alt held (KEY-MODS 4); KEY-HELD + 7
                 align 4
 save_esp:       dd 0                ; Snapshot: data stack pointer
 save_ebp:       dd 0                ; Snapshot: return stack pointer
@@ -7748,12 +7789,17 @@ scancode_to_ascii:
     db 'qwertyuiop[]', 13, 0, 'as'       ; 0x10-0x1F
     db 'dfghjkl;', 39, '`', 0, '\zxcv'   ; 0x20-0x2F
     db 'bnm,./', 0, '*', 0, ' '          ; 0x30-0x3F
-    times 13 db 0                         ; 0x3A-0x46
+    db 0                                  ; 0x3A Caps Lock
+    db 0x90, 0x91, 0x92, 0x93, 0x94       ; 0x3B-0x3F F1-F5
+    db 0x95, 0x96, 0x97, 0x98, 0x99       ; 0x40-0x44 F6-F10
+    db 0, 0                               ; 0x45-0x46
     db 0x84                               ; 0x47 Home
     db 0x80, 0x86, 0, 0x82                ; 0x48 Up, 0x49 PgUp, 0x4B Left
     db 0, 0x83, 0, 0x85                   ; 0x4D Right, 0x4F End
     db 0x81, 0x87, 0x88, 0x89             ; 0x50 Down, PgDn, Ins, Del
-    times 44 db 0                         ; 0x54-0x7F
+    times 3 db 0                          ; 0x54-0x56
+    db 0x9A, 0x9B                         ; 0x57 F11, 0x58 F12
+    times 39 db 0                         ; 0x59-0x7F
 
 ; Shifted scancode to ASCII table (US layout)
 scancode_to_ascii_shift:
@@ -7761,12 +7807,17 @@ scancode_to_ascii_shift:
     db 'QWERTYUIOP{}', 13, 0, 'AS'       ; 0x10-0x1F
     db 'DFGHJKL:', 34, '~', 0, '|ZXCV'   ; 0x20-0x2F
     db 'BNM<>?', 0, '*', 0, ' '          ; 0x30-0x3F
-    times 13 db 0                         ; 0x3A-0x46
+    db 0                                  ; 0x3A Caps Lock
+    db 0x90, 0x91, 0x92, 0x93, 0x94       ; 0x3B-0x3F F1-F5
+    db 0x95, 0x96, 0x97, 0x98, 0x99       ; 0x40-0x44 F6-F10
+    db 0, 0                               ; 0x45-0x46
     db 0x84                               ; 0x47 Home
     db 0x80, 0x86, 0, 0x82                ; 0x48 Up, 0x49 PgUp, 0x4B Left
     db 0, 0x83, 0, 0x85                   ; 0x4D Right, 0x4F End
     db 0x81, 0x87, 0x88, 0x89             ; 0x50 Down, PgDn, Ins, Del
-    times 44 db 0                         ; 0x54-0x7F
+    times 3 db 0                          ; 0x54-0x56
+    db 0x9A, 0x9B                         ; 0x57 F11, 0x58 F12
+    times 39 db 0                         ; 0x59-0x7F
 
 ; ============================================================================
 ; ISR Data
