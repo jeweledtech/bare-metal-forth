@@ -12,6 +12,14 @@
 \ by control ID. The form, built line by line (' stands for
 \ the quote): 0 a checkbox, 1-3 radios in groups 1 1 2, 4 a
 \ disabled checkbox with no text, 5 a button.
+\ C19-C24 (private TASK_READ_AND_REBUILD_FORMS F1, owner
+\ 2026-11-30, pre-registered before the build): FRAME: x y w
+\ h is a widget of type 12, not focusable, drawn as a box of
+\ + - | (w or h of 1: a line of - or |). RESERVE: x y w h id
+\ is no widget: nothing is drawn, DIALOG keeps the rectangle
+\ and id; RESERVES ( -- n ) counts them and RESERVED ( id --
+\ x y w h -1 | 0 ) finds one. A form's first widget clears
+\ them. FFORM: 0 a title, 1-3 frames, then two reserved.
 ONLY FORTH DEFINITIONS ALSO UI-CORE ALSO UI-PARSER
 ALSO UI-EVENTS ALSO DIALOG DECIMAL
 CREATE QL-BUF 64 ALLOT
@@ -32,6 +40,14 @@ CREATE QL-BUF 64 ALLOT
 : GRP@ ( i -- n ) DL-WA DCW-GRP + C@ ;
 : CID@ ( i -- n ) DL-WA WTO-CID + @ ;
 : SPK ( -- ) CH-SPACE DR-KEY ;
+: FFORM ( -- ) WT-RESET
+  S" LABEL: 0 0 'F'" QL
+  S" FRAME: 2 2 5 3" QL
+  S" FRAME: 10 2 4 1" QL
+  S" FRAME: 16 2 1 3" QL
+  S" RESERVE: 20 3 6 2 2001" QL
+  S" RESERVE: 30 3 4 1 2002" QL ;
+: WB ( i off -- n ) SWAP DL-WA + C@ ;
 : TBK ( -- ) KEY-TAB DR-KEY ;
 SUITE ui-check
 T{ C1 CFORM WT-COUNT @ 0 TY 1 TY 3 TY 4 TY -> 6 10 11 11 10 }T
@@ -59,5 +75,18 @@ T{ C15 22 CHECKED? 21 CHECKED? 23 CHECKED? 99 CHECKED?
 T{ C16 TBK FOCUS-IDX @ -> 5 }T
 T{ C17 KEY-ENTER DR-KEY DR-ID @ DR-DONE @ -> 1 -1 }T
 T{ C18 CFORM 0 ON@ 1 ON@ 22 CHECKED? DEPTH -> 0 0 0 3 }T
+T{ C19 FFORM WT-COUNT @ 1 TY 2 TY 3 TY RESERVES
+  -> 4 12 12 12 2 }T
+T{ C20 1 WTO-X WB 1 WTO-Y WB 1 WTO-W WB 1 WTO-H WB
+  2 WTO-W WB 2 WTO-H WB 3 WTO-W WB 3 WTO-H WB
+  -> 2 2 5 3 4 1 1 3 }T
+T{ C21 IDCANCEL DR-START FORM-RENDER 2 2 AT@ 3 2 AT@
+  6 2 AT@ 2 3 AT@ 3 3 AT@ 6 4 AT@ -> 43 45 43 124 32 43 }T
+T{ C22 10 2 AT@ 13 2 AT@ 14 2 AT@ 16 2 AT@ 16 4 AT@
+  16 5 AT@ -> 45 45 32 124 124 32 }T
+T{ C23 2001 RESERVED 2002 RESERVED 99 RESERVED
+  -> 20 3 6 2 -1 30 3 4 1 -1 0 }T
+T{ C24 20 3 AT@ 25 4 AT@ CFORM RESERVES 2001 RESERVED
+  -> 32 32 0 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
