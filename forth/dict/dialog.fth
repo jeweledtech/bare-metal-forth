@@ -54,6 +54,18 @@
 \ and UI-EVENTS asks if they take focus by
 \ looking up DL-PAINT and DL-FOCUS? here.
 \
+\ Frames and reserved space (private
+\ TASK_READ_AND_REBUILD_FORMS F1,
+\ 2026-11-30): FRAME: x y w h is a widget
+\ (type 12), not focusable, drawn as a box
+\ of + - |, or a line of - (h 1) or | (w
+\ 1). RESERVE: x y w h id is no widget:
+\ nothing is drawn, the rectangle and id
+\ are kept here for the program to fill.
+\ RESERVES ( -- n ) counts them; RESERVED
+\ ( id -- x y w h -1 | 0 ) finds one. A
+\ form's first widget clears them.
+\
 \ Usage:
 \   S" DIALOG" LOAD-VOCAB  ALSO DIALOG
 \   ( a form loaded with FORM-LOAD )
@@ -83,6 +95,7 @@ DECIMAL
 \ entry: checked (0 or 1), radio group.
 10 CONSTANT WT-CHECK
 11 CONSTANT WT-RADIO
+12 CONSTANT WT-FRAME
 28 CONSTANT DCW-ON
 29 CONSTANT DCW-GRP
 40 CONSTANT CH-LPAR
@@ -135,11 +148,35 @@ VARIABLE DL-AT
       2DROP FALSE UNLOOP EXIT THEN
   LOOP 2DROP TRUE ;
 
+\ ---- Reserved space (F1) --------------
+\ 8 bytes each: the id (a cell), then x y
+\ w h (bytes, as a widget's).
+128 CONSTANT RS-MAX
+CREATE RS-TAB RS-MAX 8 * ALLOT
+VARIABLE RS-N
+: RESERVES ( -- n ) RS-N @ ;
+: RS-A ( i -- a ) 8 * RS-TAB + ;
+: RS-ADD ( -- )
+  RS-N @ RS-MAX < 0= IF EXIT THEN
+  RS-N @ RS-A >R
+  P-INT R@ 4 + C!  P-INT R@ 5 + C!
+  P-INT R@ 6 + C!  P-INT R@ 7 + C!
+  P-INT R> !  1 RS-N +! ;
+: RS-GET ( a -- x y w h )
+  DUP 4 + C@ OVER 5 + C@ 2 PICK 6 + C@
+  3 PICK 7 + C@ >R >R >R >R DROP
+  R> R> R> R> ;
+: RESERVED ( id -- x y w h -1 | 0 )
+  RS-N @ ?DUP IF 0 DO
+    I RS-A @ OVER = IF
+      DROP I RS-A RS-GET -1 UNLOOP EXIT THEN
+  LOOP THEN DROP 0 ;
+
 \ A line built widget WT-COUNT-1. The first
 \ widget of a form zeroes the counters.
 : DL-BUILT ( -- )
   WT-COUNT @ 1 = IF
-    0 DL-ITEMS !  0 DL-LOST ! THEN
+    0 DL-ITEMS !  0 DL-LOST !  0 RS-N ! THEN
   -1 DL-AT !
   WT-COUNT @ 1 - DL-WA
   DUP WTO-TYPE + C@ WT-DROPBOX = IF
@@ -194,6 +231,14 @@ VARIABLE DC-T
     WT-COUNT @ 1 - CLR-ENABLED THEN
   DL-BUILT ;
 
+\ FRAME: x y w h: a label's entry, retyped,
+\ with no text.
+: DF-BUILD ( -- )
+  P-INT P-INT 0 0 ADD-LABEL
+  WT-COUNT @ PL-N @ > 0= IF EXIT THEN
+  WT-FRAME W-TYPE!  P-INT W-W!  P-INT W-H!
+  DL-BUILT ;
+
 \ Called by PROCESS-LINE after every line,
 \ with the line's parse state.
 : DL-HOOK ( -- )
@@ -203,6 +248,8 @@ VARIABLE DC-T
     ELSE -1 DL-AT !
       S" CHECK:" P-MATCH IF WT-CHECK DC-BUILD THEN
       S" RADIO:" P-MATCH IF WT-RADIO DC-BUILD THEN
+      S" FRAME:" P-MATCH IF DF-BUILD THEN
+      S" RESERVE:" P-MATCH IF RS-ADD THEN
     THEN
   THEN
   WT-COUNT @ DL-WTC !  POOL-POS @ DL-POS ! ;
@@ -303,7 +350,27 @@ VARIABLE DD-R
 \ the text.
 : DP-PUT ( ch off attr -- )
   SWAP W-X@ + W-Y@ VGA-PUTC ;
+\ A frame: cell (dx, dy) of the widget.
+VARIABLE DF-W  VARIABLE DF-H
+: DF-PUT ( ch dx dy -- )
+  W-Y@ + >R W-X@ + RW-DIM SWAP R> VGA-PUTC ;
+: DF-PAINT ( -- )
+  W-W@ 1 MAX DF-W !  W-H@ 1 MAX DF-H !
+  DF-H @ 1 = IF DF-W @ 0 DO
+    CH-DASH I 0 DF-PUT LOOP EXIT THEN
+  DF-W @ 1 = IF DF-H @ 0 DO
+    CH-BAR 0 I DF-PUT LOOP EXIT THEN
+  DF-W @ 0 DO
+    I 0= I DF-W @ 1- = OR IF CH-PLUS
+    ELSE CH-DASH THEN
+    DUP I 0 DF-PUT  I DF-H @ 1- DF-PUT
+  LOOP
+  DF-H @ 2 - ?DUP IF 0 DO
+    CH-BAR 0 I 1+ DF-PUT
+    CH-BAR DF-W @ 1- I 1+ DF-PUT
+  LOOP THEN ;
 : DL-PAINT ( type -- )
+  DUP WT-FRAME = IF DROP DF-PAINT EXIT THEN
   DUP WT-CHECK = IF DROP CH-LBRACK CH-RBRACK CH-X
   ELSE WT-RADIO = IF CH-LPAR CH-RPAR CH-STAR
   ELSE EXIT THEN THEN
@@ -385,7 +452,7 @@ VARIABLE DR-ESC
 
 \ The form's right and bottom edges: x +
 \ the larger of w and the text + 2; y + 1,
-\ a LIST's y + h.
+\ a LIST's or a FRAME's y + h.
 VARIABLE DV-R
 VARIABLE DV-B
 : DV-EXT ( -- )
@@ -395,7 +462,8 @@ VARIABLE DV-B
       I DL-WA W-ADDR !
       W-X@ W-W@ W-LLEN@ 2 + MAX +
       DV-R @ MAX DV-R !
-      W-Y@ W-TYPE@ WT-LIST = IF W-H@
+      W-Y@ W-TYPE@ DUP WT-LIST = SWAP
+      WT-FRAME = OR IF W-H@
       ELSE 1 THEN +
       DV-B @ MAX DV-B !
     LOOP
