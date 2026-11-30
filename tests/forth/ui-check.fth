@@ -20,6 +20,12 @@
 \ and id; RESERVES ( -- n ) counts them and RESERVED ( id --
 \ x y w h -1 | 0 ) finds one. A form's first widget clears
 \ them. FFORM: 0 a title, 1-3 frames, then two reserved.
+\ C25-C30 (F2, pre-registered before the build): LINK: x y
+\ "text" id is type 13, focusable, its text drawn (inverse
+\ when focused), Enter ending the run with its id; SPIN: x y
+\ id type 14, one cell 18 (the up-down arrow); PROGRESS: x y
+\ w id type 15, w cells of 176; neither of those focusable.
+\ GFORM: 0 a title, 1 a link, 2 a spin, 3 a bar, 4 a button.
 ONLY FORTH DEFINITIONS ALSO UI-CORE ALSO UI-PARSER
 ALSO UI-EVENTS ALSO DIALOG DECIMAL
 CREATE QL-BUF 64 ALLOT
@@ -48,6 +54,12 @@ CREATE QL-BUF 64 ALLOT
   S" RESERVE: 20 3 6 2 2001" QL
   S" RESERVE: 30 3 4 1 2002" QL ;
 : WB ( i off -- n ) SWAP DL-WA + C@ ;
+: GFORM ( -- ) WT-RESET
+  S" LABEL: 0 0 'G'" QL
+  S" LINK: 2 2 'Go' 31" QL
+  S" SPIN: 10 2 32" QL
+  S" PROGRESS: 2 4 6 33" QL
+  S" BUTTON: 2 6 6 'OK' 1" QL ;
 : TBK ( -- ) KEY-TAB DR-KEY ;
 SUITE ui-check
 T{ C1 CFORM WT-COUNT @ 0 TY 1 TY 3 TY 4 TY -> 6 10 11 11 10 }T
@@ -88,5 +100,13 @@ T{ C23 2001 RESERVED 2002 RESERVED 99 RESERVED
   -> 20 3 6 2 -1 30 3 4 1 -1 0 }T
 T{ C24 20 3 AT@ 25 4 AT@ CFORM RESERVES 2001 RESERVED
   -> 32 32 0 0 }T
+T{ C25 GFORM WT-COUNT @ 1 TY 2 TY 3 TY -> 5 13 14 15 }T
+T{ C26 13 FOCUSABLE? 14 FOCUSABLE? 15 FOCUSABLE? 1 CID@
+  2 CID@ 3 CID@ -> -1 0 0 31 32 33 }T
+T{ C27 IDCANCEL DR-START FOCUS-IDX @ FORM-RENDER 2 2 AT@
+  3 2 AT@ 2 2 AT-A 10 2 AT@ -> 1 71 111 112 18 }T
+T{ C28 2 4 AT@ 7 4 AT@ 8 4 AT@ 2 6 AT@ -> 176 176 32 91 }T
+T{ C29 TBK FOCUS-IDX @ TBK FOCUS-IDX @ -> 4 1 }T
+T{ C30 KEY-ENTER DR-KEY DR-ID @ DR-DONE @ -> 31 -1 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
