@@ -66,6 +66,14 @@
 \ ( id -- x y w h -1 | 0 ) finds one. A
 \ form's first widget clears them.
 \
+\ Links, up-downs and progress bars (F2,
+\ 2026-11-30): LINK: x y "text" id (type
+\ 13) draws its text, takes focus, and
+\ Enter on it ends the run with its id, as
+\ a button's does; SPIN: x y id (14) draws
+\ one up-down arrow cell; PROGRESS: x y w id
+\ (15) draws an empty track of w cells.
+\
 \ Usage:
 \   S" DIALOG" LOAD-VOCAB  ALSO DIALOG
 \   ( a form loaded with FORM-LOAD )
@@ -96,6 +104,11 @@ DECIMAL
 10 CONSTANT WT-CHECK
 11 CONSTANT WT-RADIO
 12 CONSTANT WT-FRAME
+13 CONSTANT WT-LINK
+14 CONSTANT WT-SPIN
+15 CONSTANT WT-PROGRESS
+18 CONSTANT CH-UPDOWN
+176 CONSTANT CH-TRACK
 28 CONSTANT DCW-ON
 29 CONSTANT DCW-GRP
 40 CONSTANT CH-LPAR
@@ -239,6 +252,22 @@ VARIABLE DC-T
   WT-FRAME W-TYPE!  P-INT W-W!  P-INT W-H!
   DL-BUILT ;
 
+\ LINK: x y "text" id: a label's entry,
+\ retyped, its width the text's. SPIN: x y
+\ id and PROGRESS: x y w id: entries with
+\ no text.
+: DK-BUILD ( -- )
+  P-INT P-INT P-QUOTED ADD-LABEL
+  WT-COUNT @ PL-N @ > 0= IF EXIT THEN
+  WT-LINK W-TYPE!  W-LLEN@ W-W!
+  P-INT W-ADDR @ WTO-CID + !  DL-BUILT ;
+: DS-BUILD ( type -- )
+  >R P-INT P-INT 0 0 ADD-LABEL
+  WT-COUNT @ PL-N @ > 0= IF R> DROP EXIT THEN
+  R@ W-TYPE!  1 W-W!
+  R> WT-PROGRESS = IF P-INT W-W! THEN
+  P-INT W-ADDR @ WTO-CID + !  DL-BUILT ;
+
 \ Called by PROCESS-LINE after every line,
 \ with the line's parse state.
 : DL-HOOK ( -- )
@@ -250,6 +279,9 @@ VARIABLE DC-T
       S" RADIO:" P-MATCH IF WT-RADIO DC-BUILD THEN
       S" FRAME:" P-MATCH IF DF-BUILD THEN
       S" RESERVE:" P-MATCH IF RS-ADD THEN
+      S" LINK:" P-MATCH IF DK-BUILD THEN
+      S" SPIN:" P-MATCH IF WT-SPIN DS-BUILD THEN
+      S" PROGRESS:" P-MATCH IF WT-PROGRESS DS-BUILD THEN
     THEN
   THEN
   WT-COUNT @ DL-WTC !  POOL-POS @ DL-POS ! ;
@@ -371,6 +403,11 @@ VARIABLE DF-W  VARIABLE DF-H
   LOOP THEN ;
 : DL-PAINT ( type -- )
   DUP WT-FRAME = IF DROP DF-PAINT EXIT THEN
+  DUP WT-LINK = IF DROP W-LOFF@ W-LLEN@ POOL-STR
+    W-X@ W-Y@ RW-ATTR DRAW-AT EXIT THEN
+  DUP WT-SPIN = IF DROP CH-UPDOWN 0 0 DF-PUT EXIT THEN
+  DUP WT-PROGRESS = IF DROP W-W@ 1 MAX 0 DO
+    CH-TRACK I 0 DF-PUT LOOP EXIT THEN
   DUP WT-CHECK = IF DROP CH-LBRACK CH-RBRACK CH-X
   ELSE WT-RADIO = IF CH-LPAR CH-RPAR CH-STAR
   ELSE EXIT THEN THEN
@@ -380,7 +417,8 @@ VARIABLE DF-W  VARIABLE DF-H
   W-LOFF@ W-LLEN@ POOL-STR
   W-X@ 4 + W-Y@ RW-ATTR DRAW-AT ;
 : DL-FOCUS? ( type -- flag )
-  DUP WT-CHECK = SWAP WT-RADIO = OR ;
+  DUP WT-CHECK = OVER WT-RADIO = OR
+  SWAP WT-LINK = OR ;
 
 \ Space on the focused one: a checkbox
 \ flips; a radio is set and every other
@@ -502,6 +540,9 @@ VARIABLE DV-B
     THEN
     FOCUSED-TYPE WT-DROPBOX = IF
       DL-TRY-OPEN
+    THEN
+    FOCUSED-TYPE WT-LINK = IF
+      DR-CID DR-END
     THEN
   THEN ;
 
