@@ -1507,8 +1507,10 @@ ntfs-read-volume: $(NTFS_READ_IMG)
 # the private suite $(PRIVATE_REPO)/tests/forth/ntfs-read.fth on its own
 # test image, with build/ntfs-read.img on AHCI. Private: skips whole in a
 # public clone (run_mode), whose free tier pulls in no prerequisite.
+# After it, xl-block.fth and xl-block-cases.fth (private
+# TASK_S3A_FIRST_TRANSLATED_LEAF): the S3a program block, from test blocks.
 TEST_NTFS_IMG = $(BUILD)/test-ntfs.img
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-block.fth $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth
 $(TEST_NTFS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@

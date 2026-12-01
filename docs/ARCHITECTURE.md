@@ -63,6 +63,12 @@ Address Range           Size        Purpose
                                     map has no room past 0x800000, so the whole image stays <= 4 MB
                                     (3983 blocks fit, 3984 refused; measured 2026-11-10)
 0x1000000 - 0x23FFFFF   20 MB       FILE-BROWSER's NTFS maps (MAP-BASE and its offsets)
+0x2400000 - 0x24FFFFF   1 MB        S3a's program block (private TASK_S3A_FIRST_TRANSLATED_LEAF, owner
+                                    2026-11-30): one translated program's block, fixed for the proof (an
+                                    allocator waits for a second block). Free under OVMF (900000-1E93F000
+                                    type 1) and in the HP's UEFI map (100000-741DA000 type 1); QEMU's runs
+                                    have 256 MB. Its overlap case: XL-BLOCK W2 (no row of this table) and
+                                    W3 (no window the kernel owns)
 0x2800000 - 0x33FFFFF   12 MB       Application region: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
 VBE LFB (PhysBasePtr)               BIOS VBE framebuffer when a `vbe` boot set a mode (MMIO)
