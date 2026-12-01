@@ -1509,12 +1509,26 @@ ntfs-read-volume: $(NTFS_READ_IMG)
 # public clone (run_mode), whose free tier pulls in no prerequisite.
 # After it, xl-block.fth, build/mem-rows.fth and xl-block-cases.fth (private
 # TASK_S3A_FIRST_TRANSLATED_LEAF): the S3a program block, from test blocks.
+# Stage 3: build/leaf-407c67.fth, between the rows and the cases.
 TEST_NTFS_IMG = $(BUILD)/test-ntfs.img
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-block.fth $(BUILD)/mem-rows.fth $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth
+LEAF_FTH = $(BUILD)/leaf-407c67.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-block.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
 	python3 tools/mem-rows.py docs/ARCHITECTURE.md > $@.tmp && mv $@.tmp $@
+# The translated function under test (stage 3, owner 2026-12-01): the
+# translator's own output for ReactOS notepad's 0x407c67, made here at build
+# time, never a committed copy; defined into XL-BLOCK. The translator under
+# tools/translator/ (private, copied in) is rebuilt when its sources change;
+# notepad is read from the corpus, never copied into a repository.
+TRANSLATOR_BIN = tools/translator/bin/translator
+$(TRANSLATOR_BIN): $(wildcard tools/translator/src/*/*.c tools/translator/include/*.h) tools/translator/Makefile
+	$(MAKE) -s -C tools/translator >/dev/null
+$(LEAF_FTH): $(TRANSLATOR_BIN) | $(BUILD)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t leaf -f 0x407c67 && \
+	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 $(TEST_NTFS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
