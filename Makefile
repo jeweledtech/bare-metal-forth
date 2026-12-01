@@ -1557,7 +1557,7 @@ test-urw-fonts: $(call FULL_ONLY,$(TEST_URW_FONTS_IMG) $(URW_FILES_IMG))
 test-translator:
 	@$(RUN_MODE) test-translator --tree tools/translator/Makefile; $(RUN_MODE_END); \
 	echo "Running UBT translator test suite..."; \
-	$(MAKE) -k -C tools/translator test
+	$(MAKE) -k -C tools/translator test PRIVATE_REPO=$(abspath $(PRIVATE_REPO))
 
 # Offline GRUB cfg gates: drift, converter pin, scan fatality
 # UEFI-2 red (docs/evidence/uefi-2-prereg-2026-09-28.md): at `ok`, QEMU's
