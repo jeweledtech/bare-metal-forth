@@ -1600,6 +1600,19 @@ test-ntfs-read: $(call FULL_ONLY,$(TEST_NTFS_IMG) $(NTFS_READ_IMG))
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-ntfs-read --base $(TEST_PORT_BASE); \
 	echo "Running in-machine NTFS reading suite..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_NTFS_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/ntfs-read-expected.txt $$(($(TEST_PORT_BASE)+136)) 150 --sata $(NTFS_READ_IMG)
+# The reference from the development box's own processor (private
+# TASK_X64_FIRST_LEAF section 8c): our own stubs (stubs.asm), run here at
+# build time, x86-64 hosts only; the checks (check.c) run before it is used.
+# Nothing from any machine's program files runs natively.
+X64REF_SRC = $(PRIVATE_REPO)/tools/x64ref
+X64REF_DIR = $(BUILD)/x64ref
+$(X64REF_DIR)/x64ref: $(X64REF_SRC)/x64ref.c $(X64REF_SRC)/x64ref.h $(X64REF_SRC)/check.c $(X64REF_SRC)/stubs.asm | $(BUILD)
+	@test "$$(uname -m)" = x86_64 || { echo "x64ref: an x86-64 development box only (private TASK_X64_FIRST_LEAF section 8)"; exit 1; }
+	@mkdir -p $(X64REF_DIR)
+	$(NASM) -f elf64 -o $(X64REF_DIR)/stubs.o $(X64REF_SRC)/stubs.asm
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -D_POSIX_C_SOURCE=200809L -I$(X64REF_SRC) -o $(X64REF_DIR)/check $(X64REF_SRC)/check.c $(X64REF_SRC)/x64ref.c $(X64REF_DIR)/stubs.o
+	$(X64REF_DIR)/check
+	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -D_POSIX_C_SOURCE=200809L -DX64REF_MAIN -I$(X64REF_SRC) -o $@.tmp $(X64REF_SRC)/x64ref.c $(X64REF_DIR)/stubs.o && mv $@.tmp $@
 $(TEST_X64_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(X64_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
