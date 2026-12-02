@@ -1518,11 +1518,13 @@ LEAF_FTH = $(BUILD)/leaf-407c67.fth
 XC_FTH = $(BUILD)/xc-notepad.fth
 PROG_FTH = $(BUILD)/prog-401d33.fth
 PROG2_FTH = $(BUILD)/prog-401d14.fth
-# Every flag formula -t prog can emit (-t flagforms, private TASK_S3B section
-# 13), checked in the machine against the processor's setcc by the private
-# suite xl-flags-cases.fth.
-FLAGS_FTH = $(BUILD)/xl-flagforms.fth
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(FLAGS_FTH) $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth
+# Every flag formula -t prog can emit and 26 translated functions that store
+# and read them (-t flagforms, private TASK_S3B section 13), in five parts,
+# each opening its own suite so the runner reclaims it before the next
+# (all at once do not fit), checked in the machine against the processor's
+# own flags by the private suites xl-flags*-cases.fth.
+FLAGS_FTH = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth) $(BUILD)/xl-flagstores-a.fth $(BUILD)/xl-flagstores-b.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
@@ -1557,10 +1559,15 @@ $(PROG2_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
 	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x401d14 && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
-$(FLAGS_FTH): $(TRANSLATOR_BIN) | $(BUILD)
-	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
-	  $(TRANSLATOR_BIN) -t flagforms && \
-	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
+# Each part defines into FORTH (the runner reclaims only FORTH) and opens its
+# suite; the private cases file after it holds the cases and END-SUITE.
+$(BUILD)/xl-flagforms-%.fth: $(TRANSLATOR_BIN) | $(BUILD)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK'; echo 'SUITE XL-FLAGS$*'; \
+	  $(TRANSLATOR_BIN) -t flagforms -f $*; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/xl-flagstores-%.fth: $(TRANSLATOR_BIN) | $(BUILD)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK'; \
+	  echo 'SUITE XL-FSTORE-$(shell echo $* | tr a-z A-Z)'; \
+	  $(TRANSLATOR_BIN) -t flagforms -f $*; } > $@.tmp && mv $@.tmp $@
 $(TEST_NTFS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
