@@ -47,6 +47,9 @@ forth/dict/res-form.fth
 forth/dict/ntfs-path.fth
 # A program's forms shown in turn, demo 1 (private TASK_READ_AND_REBUILD_FORMS step 8)
 forth/dict/form-show.fth
+# The program block for translated program logic, and the call table's words (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS, the catalog step)
+forth/dict/xl-block.fth
+forth/dict/xl-win32.fth
 
 # Tier 3: Full Hardware Pack (additional)
 forth/dict/atapi-ahci.fth

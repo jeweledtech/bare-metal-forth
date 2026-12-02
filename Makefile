@@ -1507,12 +1507,15 @@ ntfs-read-volume: $(NTFS_READ_IMG)
 # the private suite $(PRIVATE_REPO)/tests/forth/ntfs-read.fth on its own
 # test image, with build/ntfs-read.img on AHCI. Private: skips whole in a
 # public clone (run_mode), whose free tier pulls in no prerequisite.
-# After it, xl-block.fth, build/mem-rows.fth and xl-block-cases.fth (private
-# TASK_S3A_FIRST_TRANSLATED_LEAF): the S3a program block, from test blocks.
-# Stage 3: build/leaf-407c67.fth, between the rows and the cases.
+# After it, xl-native.fth, build/mem-rows.fth and xl-block-cases.fth (private
+# TASK_S3A_FIRST_TRANSLATED_LEAF): the S3a program block. Stage 3:
+# build/leaf-407c67.fth, between the rows and the cases. Since TASK_S3B's
+# catalog step the runtime is the product vocabulary XL-BLOCK, loaded by
+# xl-native.fth's PRELOAD on the start line; xl-native.fth holds XL-NATIVE,
+# its trampoline and its checked list, in test blocks only.
 TEST_NTFS_IMG = $(BUILD)/test-ntfs.img
 LEAF_FTH = $(BUILD)/leaf-407c67.fth
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-block.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
