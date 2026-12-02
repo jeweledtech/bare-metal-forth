@@ -3,8 +3,10 @@
 
 Clones both repos at fixed commits into CLONES snapshot folders under
 $TMPDIR/forthos-snapshot, builds in each, and runs every target on the
-Makefile's test: line, split across the clones by the last timing
-table; each clone runs its share one target at a time. The real trees
+Makefile's test: line, split across the clones by the timing table
+(TIMING: one file outside every tree, written back after each passing
+run; a target with no entry is named and costed at 30 s); each clone
+runs its share one target at a time. The real trees
 are only read, apart from one result file, build/test-snapshot.txt.
 
 Gate: every clone must build the same image hashes. A difference from
@@ -38,6 +40,36 @@ OUTSIDE_GIT = ['tools/translator/tests/data/' + n + '.sys'
                for n in ('i8042prt', 'beep', 'floppy', 'pci', 'serial')]
 SKIP = re.compile(r'^\s*\[?SKIP(PED)?\b')
 running, stop = {}, threading.Event()
+# The timing table: one place for every tree, worktree and clone (owner
+# 2026-12-02); FORTHOS_TIMING names another. Each passing run writes its
+# measured seconds back; a target with no entry is named, at the default.
+TIMING = os.environ.get('FORTHOS_TIMING') or os.path.join(
+    os.path.expanduser('~'), '.local', 'state', 'forthos', 'test-timing.tsv')
+DEFAULT_COST = 30
+
+
+def read_table(path):
+    rows = {}
+    if os.path.exists(path):
+        for ln in open(path):
+            s, rc, t = ln.rstrip('\n').split('\t')
+            rows[t] = (int(s), rc)
+    return rows
+
+
+def load_costs(path, targets):
+    known = read_table(path)
+    notes = [f'timing: no entry for {t}; costed at {DEFAULT_COST} s (the default)'
+             for t in targets if t not in known]
+    return {t: known[t][0] if t in known else DEFAULT_COST for t in targets}, notes
+
+
+def save_costs(path, measured):
+    rows = read_table(path)
+    rows.update({t: (s, '0') for t, s in measured.items()})
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path + '.tmp', 'w').write(''.join(f'{s}\t{rc}\t{t}\n' for t, (s, rc) in rows.items()))
+    os.replace(path + '.tmp', path)
 
 
 def sh(args, cwd, **kw):
@@ -170,12 +202,11 @@ def main():
                 return 1
             targets = [t for t in targets if t in a.targets.split()]
             head.append(f'SUBSET: {len(targets)} targets, not a full run')
-        cost = {}
-        tsv = os.path.join(PUB, 'build', 'test-timing.tsv')
-        if os.path.exists(tsv):
-            for ln in open(tsv):
-                s, _, t = ln.rstrip('\n').split('\t')
-                cost[t] = int(s)
+        cost, notes = load_costs(TIMING, targets)
+        head.append(f'timing  {TIMING}')
+        head += notes
+        for n in notes:
+            print(n, flush=True)
         groups = [[t] for t in targets if t not in ('test-mirror', 'test-vocabs')]
         groups.append(['test-mirror', 'test-vocabs'])
         load, share = [0] * a.clones, [set() for _ in range(a.clones)]
@@ -193,6 +224,9 @@ def main():
                 th.join(1)
         bad = [t for t in targets if t not in results or results[t][1] != 0 or results[t][2]]
         rc_all = 1 if bad or stop.is_set() else 0
+        if rc_all == 0:
+            save_costs(TIMING, {t: results[t][0] for t in targets})
+            head.append(f'timing  written back: {len(targets)} targets')
         rows = ['seconds\texit\tskips\tlane\ttarget']
         for t in targets:
             s, rc, sk, ln, _ = results.get(t, (0, 'not run', [], '-', []))
