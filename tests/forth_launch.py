@@ -8,9 +8,16 @@ the build wrote to TEST_IMG.start, waits, kills its own QEMU by PID, and
 compares RESULT lines with EXPECTED. It knows nothing about the tests.
 
 It reads until every suite in EXPECTED has printed its RESULT line, or a
-RESULT FAIL or ABORT line appears, or TIMEOUT. A RESULT line passes when
-it reads `RESULT <NAME> PASS n/n` and EXPECTED holds `<NAME> PASS n`. A
-missing suite, an unlisted suite, a wrong or missing banner each fail.
+RESULT FAIL or ABORT line appears that EXPECTED does not hold, or TIMEOUT.
+A RESULT line passes when it reads `RESULT <NAME> PASS n/n` and EXPECTED
+holds `<NAME> PASS n`. A missing suite, an unlisted suite, a wrong or
+missing banner each fail.
+
+A suite that fails on purpose (the runner's own check, RUNNER-SKIP; private
+FUTURE-TODO entry 27) is listed as `<NAME> FAIL n LABEL k m`: its RESULT
+line must read `RESULT <NAME> FAIL case LABEL k/n`, and the run must print
+exactly m `FAIL <NAME> case ...` lines for it (one: the first failure; a
+case skipped after it must print none).
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
 
@@ -33,6 +40,7 @@ import qemu_pid                      # noqa: E402
 import serial as ser                 # noqa: E402
 
 RESULT = re.compile(r'^RESULT (\S+) (PASS|FAIL|ABORT)\b(.*)$')
+FAIL_LINE = re.compile(r'^FAIL (\S+) case ')
 
 
 def stamp(what):
@@ -54,8 +62,11 @@ def main(argv):
     want = {}
     for ln in open(expected_path).read().splitlines():
         if ln.strip():
-            name, verdict, n = ln.split()
-            want[name] = (verdict, int(n))
+            t = ln.split()
+            if len(t) == 3:
+                want[name := t[0]] = (t[1], int(t[2]), None)
+            else:            # NAME FAIL n LABEL k m
+                want[name := t[0]] = (t[1], int(t[2]), (t[3], int(t[4]), int(t[5])))
     stem = os.path.splitext(os.path.basename(img))[0]
     work = os.path.join(os.path.dirname(os.path.abspath(img)), 'forth.d' if stem == 'test' else stem + '.d')
     os.makedirs(work, exist_ok=True)
@@ -81,6 +92,7 @@ def main(argv):
                         '-daemonize', '-pidfile', pf] + disk, capture_output=True)
     qemu_pid.check_launch(q, pf, port, 'test-forth')
     seen, banner, why = {}, None, 'timeout'
+    fails = {}                       # suite -> its FAIL ... case lines
     try:
         s = ser.connect_and_sync(port, budget=60)
         deadline = t0 + timeout
@@ -115,10 +127,14 @@ def main(argv):
                 print(f'  | {ln}', flush=True)
                 if ln.startswith('TEST-IMAGE ') and banner is None:
                     banner = ln.split()[1]
+                fm = FAIL_LINE.match(ln)
+                if fm:
+                    fails[fm.group(1)] = fails.get(fm.group(1), 0) + 1
                 m = RESULT.match(ln)
                 if m:
                     seen.setdefault(m.group(1), []).append((m.group(2), m.group(3).strip()))
-                    if m.group(2) != 'PASS':
+                    meant = want.get(m.group(1), ('PASS',))[0] == 'FAIL'
+                    if m.group(2) != 'PASS' and not meant:
                         done, why = True, f'RESULT {m.group(2)}'
                     elif set(want) <= set(seen):
                         done, why = True, 'every suite reported'
@@ -135,16 +151,21 @@ def main(argv):
     bad, matched = [], 0
     if banner != tag:
         bad.append(f'banner: want TEST-IMAGE {tag}, got {banner}')
-    for name, (verdict, n) in want.items():
+    for name, (verdict, n, f) in want.items():
         got = seen.get(name)
         if not got:
             bad.append(f'{name}: no RESULT line')
             continue
         v, rest = got[-1]
-        if len(got) > 1 or v != verdict or rest != f'{n}/{n}':
-            bad.append(f'{name}: want {verdict} {n}/{n}, got {v} {rest}')
+        tail = f'{n}/{n}' if f is None else f'case {f[0]} {f[1]}/{n}'
+        nf = fails.get(name, 0)
+        if len(got) > 1 or v != verdict or rest != tail:
+            bad.append(f'{name}: want {verdict} {tail}, got {v} {rest}')
+        elif f is not None and nf != f[2]:
+            bad.append(f'{name}: want {f[2]} FAIL line(s), got {nf}')
         else:
-            print(f'  match: {name} {verdict} {n}/{n}', flush=True)
+            print(f'  match: {name} {verdict} {tail}'
+                  + (f', {nf} FAIL line(s)' if f is not None else ''), flush=True)
             matched += 1
     for name in seen:
         if name not in want:
