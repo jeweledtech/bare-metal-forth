@@ -61,6 +61,11 @@ in the register 2026-10-12.
   U18 / L16: the same start with len 0x100 (ends 0xFFFFF) passes, silent;
       0xFFFFFF00 len 0x800 passes (the end saturates at 4 GiB: no wrap into
       window 1); FW-FOLLOW? at 0xFFF00 (the start alone) passes.
+  U19 (OVMF): S3a's program window, 0x2400000-0x24FFFFF, on a UEFI boot
+      (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS ruling 9): XL-BLOCK loads
+      from blocks, XL-CLAIM 0, the window ours, MB2-OWNED-IN 0 over it,
+      MB2-MEMTYPE 1 at its first and last byte, the module start owned
+      (3); XL-FREE, DEPTH 0.
   U16 / L14: BIOS. reads the type 0 QEMU was told (-smbios type=0,
       vendor=ForthGateBIOS,version=P0.1).
   U9 / L9: PCI-TYPES on the xHCI: under OVMF its 64-bit BAR printed in full,
@@ -343,8 +348,10 @@ passed = 0
 # banner cites, 2026-11-13), H1-H4 4; OVMF top level B2-B5, I1, F1,
 # C1-C4 10; common() 18 per leg (1-4, 9, 30, discovery 5, span 2,
 # screens 5), OVMF only fwmem 2 and S1/S2 2: U 22, L 18; L0 1.
+# U19 (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS, the catalog step,
+# owner 2026-12-01): OVMF only, 1: U 23.
 # A check that did not run counts as not passed.
-EXPECTED = 1 + 4 + 10 + 22 + 1 + 18
+EXPECTED = 1 + 4 + 10 + 23 + 1 + 18
 
 
 def check(label, cond, detail=''):
@@ -609,6 +616,7 @@ try:
         span(s, 'U' if fw == 'ovmf' else 'L')
         if fw == 'ovmf':
             fwmem(s)
+            xlwin(s)
         b = send(s, 'ONLY FORTH DEFINITIONS DECIMAL DEPTH .')
         check(f'{tag}13 DEPTH 0 after discovery', last_num(b) == '0', f'({b.strip()!r})')
 
@@ -634,6 +642,30 @@ try:
               all(last_num(x) == '-1' and 'Probe' not in x and '?' not in x for x in (b1, b2, b3)),
               f'({b1.strip()!r}; {b2.strip()!r}; {b3.strip()!r})')
         send(s, 'PREVIOUS DECIMAL')
+
+    def xlwin(s):
+        """U19 (OVMF; private TASK_S3B_FIRST_FUNCTION_WITH_CALLS ruling 9):
+        S3a's program window on a UEFI boot, where the boot module is in
+        memory. XL-BLOCK loads from blocks; XL-CLAIM answers 0 and the
+        window is ours; the kernel owns nothing in it (MB2-OWNED-IN 0); its
+        first and last byte are usable RAM in the firmware's map
+        (MB2-MEMTYPE 1); the control: the module's own start is owned (3);
+        XL-FREE writes the whole window, and then DEPTH 0."""
+        mod = boot5.get('mod', 0)
+        b0 = send(s, 'ONLY FORTH DEFINITIONS DECIMAL S" XL-BLOCK" LOAD-VOCAB', 120)
+        b = send(s, 'ALSO XL-BLOCK HEX XL-CLAIM . XL-MINE @ . '
+                    'XL-WIN XL-WSIZE MB2-OWNED-IN . XL-WIN MB2-MEMTYPE . '
+                    f'XL-WIN XL-WSIZE + 1- MB2-MEMTYPE . {mod:X} 1000 MB2-OWNED-IN .', 60)
+        m = re.findall(r'((?:-?[0-9A-F]+ ){6})ok', b)
+        got = m[-1].split() if m else None
+        b2 = send(s, 'XL-FREE ONLY FORTH DEFINITIONS DECIMAL DEPTH .', 60)
+        check('U19 the S3a window on UEFI: XL-BLOCK loads, the claim answers 0 and holds, '
+              'the kernel owns none of it, its first and last byte are usable RAM (type 1), '
+              'the module start is owned (3, control); XL-FREE, DEPTH 0',
+              got == ['0', '-1', '0', '1', '1', '3'] and mod > 0 and last_num(b2) == '0'
+              and 'XL fault' not in b,
+              f'(got {got}, module {mod:#x}; {b0.strip()[-120:]!r}; {b.strip()[-160:]!r}; '
+              f'{b2.strip()!r})')
 
     def fwmem(s):
         """U14/U15 (docs/TASK_HAL_FWMEM.md): firmware addresses are looked

@@ -267,6 +267,27 @@ check(f'entries on the LAST catalog block ({last_blk}) resolve '
       f'-- {len(tail)} entries, incl. {tail[-1]}',
       not tail_missing, ', '.join(tail_missing))
 
+# C1-C2 (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS, the catalog step,
+# owner 2026-12-01): XL-BLOCK and XL-WIN32 open the 9th catalog block.
+# C1: the image has as many catalog blocks as write-catalog's rule gives
+# (ceil(entries/15)), and at least 9. C2: every entry on catalog block 9
+# resolves through the block scan (not the registry) to its catalogued
+# range, and there is at least one. Both red with 8 catalog blocks.
+n_cat = max(v[2] for v in detail.values()) if detail else 0
+check(f'C1 catalog blocks = ceil(entries/15) and at least 9 '
+      f'({n_cat} for {len(entries)} entries)',
+      n_cat == -(-len(entries) // 15) and n_cat >= 9,
+      f'{n_cat} catalog blocks')
+on9 = sorted(n for n, v in detail.items() if v[2] == 9)
+bad9 = []
+for n in on9:
+    got = resolve(n)
+    if got is None or got[2] or (got[0], got[1]) != detail[n][:2]:
+        bad9.append(f'{n} {got}')
+check(f'C2 entries on catalog block 9 resolve through the block scan '
+      f'-- {len(on9)} entries {" ".join(on9)}',
+      bool(on9) and not bad9, ', '.join(bad9) or 'none on block 9')
+
 check('system alive after sweep', '3' in send('1 2 + .', 1))
 check('stack clean after sweep', '<>' in send('.S', 1))
 
