@@ -1516,7 +1516,7 @@ ntfs-read-volume: $(NTFS_READ_IMG)
 TEST_NTFS_IMG = $(BUILD)/test-ntfs.img
 LEAF_FTH = $(BUILD)/leaf-407c67.fth
 XC_FTH = $(BUILD)/xc-notepad.fth
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
