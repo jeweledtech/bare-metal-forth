@@ -1513,6 +1513,10 @@ ntfs-read-volume: $(NTFS_READ_IMG)
 # catalog step the runtime is the product vocabulary XL-BLOCK, loaded by
 # xl-native.fth's PRELOAD on the start line; xl-native.fth holds XL-NATIVE,
 # its trampoline and its checked list, in test blocks only.
+# Last, xl-block64.fth and xl-block64-cases.fth (private TASK_X64_FIRST_LEAF
+# section 7): XL-BLOCK64, the 64-bit register file and program block, in
+# test blocks only until stage 5's proof, and its cases on a synthetic PE32+
+# image built in memory (nothing added to the volume).
 TEST_NTFS_IMG = $(BUILD)/test-ntfs.img
 LEAF_FTH = $(BUILD)/leaf-407c67.fth
 XC_FTH = $(BUILD)/xc-notepad.fth
@@ -1526,7 +1530,7 @@ PROG4_FTH = $(BUILD)/prog-40429c.fth
 # (all at once do not fit), checked in the machine against the processor's
 # own flags by the private suites xl-flags*-cases.fth.
 FLAGS_FTH = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth) $(BUILD)/xl-flagstores-a.fth $(BUILD)/xl-flagstores-b.fth
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
