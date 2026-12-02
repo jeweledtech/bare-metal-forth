@@ -1530,6 +1530,10 @@ PROG4_FTH = $(BUILD)/prog-40429c.fth
 # (all at once do not fit), checked in the machine against the processor's
 # own flags by the private suites xl-flags*-cases.fth.
 FLAGS_FTH = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth) $(BUILD)/xl-flagstores-a.fth $(BUILD)/xl-flagstores-b.fth
+# test-ntfs-read's image is closed to new translated functions (owner
+# 2026-12-02): its floor, XL-40429C's case Z0, is 8,192 B free where that
+# suite starts. Another 32-bit function to run in the machine: ask the owner
+# about moving these suites to an image of their own first.
 NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth
 # test-x64 (private TASK_X64_FIRST_LEAF section 8; owner 2026-12-02, a
 # one-time exception to the rule against new targets that boot QEMU, made
