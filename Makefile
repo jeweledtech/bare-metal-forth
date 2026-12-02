@@ -1530,7 +1530,14 @@ PROG4_FTH = $(BUILD)/prog-40429c.fth
 # (all at once do not fit), checked in the machine against the processor's
 # own flags by the private suites xl-flags*-cases.fth.
 FLAGS_FTH = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth) $(BUILD)/xl-flagstores-a.fth $(BUILD)/xl-flagstores-b.fth
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth
+# test-x64 (private TASK_X64_FIRST_LEAF section 8; owner 2026-12-02, a
+# one-time exception to the rule against new targets that boot QEMU, made
+# because test-ntfs-read's image had about 4 KB of dictionary left where its
+# last suites start): the 64-bit suites in an image of their own, XL-BLOCK64
+# moved here from test-ntfs-read; the last suite, X64-FLOOR, is the floor.
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+TEST_X64_IMG = $(BUILD)/test-x64.img
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
@@ -1593,6 +1600,15 @@ test-ntfs-read: $(call FULL_ONLY,$(TEST_NTFS_IMG) $(NTFS_READ_IMG))
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-ntfs-read --base $(TEST_PORT_BASE); \
 	echo "Running in-machine NTFS reading suite..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_NTFS_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/ntfs-read-expected.txt $$(($(TEST_PORT_BASE)+136)) 150 --sata $(NTFS_READ_IMG)
+$(TEST_X64_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(X64_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+test-x64: $(call FULL_ONLY,$(TEST_X64_IMG) $(NTFS_READ_IMG))
+	@$(RUN_MODE) test-x64 --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64 --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites..."; \
+	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_X64_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64-expected.txt $$(($(TEST_PORT_BASE)+138)) 150 --sata $(NTFS_READ_IMG)
 
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
@@ -1918,7 +1934,7 @@ test-urw-canvas: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-ntfs-read test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-ntfs-read test-x64 test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per
