@@ -406,5 +406,27 @@ check('embed-vocabs.py refuses unclosed ( with named diagnostic',
       f'rc={proc.returncode} stderr={proc.stderr.strip()!r} -- '
       f'the refusal branch is gone or no longer names its evidence')
 
+# The snapshot's timing table (owner 2026-12-02, private TASK_X64_FIRST_LEAF
+# 8g): a target with no entry is named with the default it is costed at,
+# not costed silently; a passing run writes the measured seconds back.
+try:
+    from importlib.machinery import SourceFileLoader
+    snap = SourceFileLoader('test_snapshot', os.path.join(
+        ROOT, 'tools', 'test_snapshot.py')).load_module()
+    with tempfile.TemporaryDirectory() as d:
+        tab = os.path.join(d, 't.tsv')
+        open(tab, 'w').write('12\t0\ttest-a\n')
+        cost, notes = snap.load_costs(tab, ['test-a', 'test-b'])
+        snap.save_costs(tab, {'test-b': 7, 'test-a': 15})
+        cost2, notes2 = snap.load_costs(tab, ['test-a', 'test-b'])
+    ok = (cost == {'test-a': 12, 'test-b': 30} and notes ==
+          ['timing: no entry for test-b; costed at 30 s (the default)']
+          and cost2 == {'test-a': 15, 'test-b': 7} and notes2 == [])
+    detail = f'{cost} {notes} then {cost2} {notes2}'
+except Exception as e:  # the red: no load_costs / save_costs yet
+    ok, detail = False, repr(e)
+check('test_snapshot.py names a target with no timing entry and its '
+      'default; a passing run writes the seconds back', ok, detail)
+
 print(f'\nPassed: {passed}/{passed + failed}')
 sys.exit(0 if failed == 0 else 1)
