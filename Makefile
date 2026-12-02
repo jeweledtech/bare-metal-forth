@@ -1538,7 +1538,9 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # moved here from test-ntfs-read; the last suite, X64-FLOOR, is the floor.
 # XL-ARITH64 (section 8d): the reference's arith lines (build/x64-ref-arith.fth,
 # build-time only, opening the suite) run through xl-x64-check.fth's words.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+# XL-FLAGS64 (section 8e): every width-64 flag formula (-t flagforms -f 8,
+# opening the suite) against the reference's flags lines, through XF.
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
@@ -1618,6 +1620,9 @@ $(X64REF_DIR)/x64ref: $(X64REF_SRC)/x64ref.c $(X64REF_SRC)/x64ref.h $(X64REF_SRC
 # A part of the reference (arith, flags), checked against its pinned sha256
 # before use: another hash is a finding (owner 2026-12-02): stop and report
 # it, never re-pin. arith opens XL-ARITH64; flags runs inside XL-FLAGS64.
+$(BUILD)/xl-flagforms64.fth: $(TRANSLATOR_BIN) | $(BUILD)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; echo 'SUITE XL-FLAGS64'; \
+	  $(TRANSLATOR_BIN) -t flagforms -f 8; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	$(X64REF_DIR)/x64ref $* > $@.raw
 	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
