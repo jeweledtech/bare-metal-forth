@@ -1517,7 +1517,8 @@ TEST_NTFS_IMG = $(BUILD)/test-ntfs.img
 LEAF_FTH = $(BUILD)/leaf-407c67.fth
 XC_FTH = $(BUILD)/xc-notepad.fth
 PROG_FTH = $(BUILD)/prog-401d33.fth
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth
+PROG2_FTH = $(BUILD)/prog-401d14.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
@@ -1546,6 +1547,11 @@ $(XC_FTH): $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_impor
 $(PROG_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
 	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x401d33 && \
+	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
+# 0x401d14, the file-exists check (private TASK_S3B section 10), the same way.
+$(PROG2_FTH): $(TRANSLATOR_BIN) | $(BUILD)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x401d14 && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 $(TEST_NTFS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(NTFS_READ_FTH)
