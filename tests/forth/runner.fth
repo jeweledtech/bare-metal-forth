@@ -38,7 +38,14 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
   DUP 9 > IF DUP 100 MOD 10 / T-D. THEN 10 MOD T-D. ;
 : T-DIRTY ( -- mask ) 0 4 0 DO T-BHDR I 12 * + 4 + @
   2 AND IF 1 I LSHIFT OR THEN LOOP ;
-: T-EOL ( -- ) ADDR-TOIN @ 64 / 1+ 64 * ADDR-TOIN ! ;
+\ T-PAST}T: a case skipped after a failure is read up to its
+\ }T, on as many lines as it takes (private FUTURE-TODO 27; it
+\ was the end of the line). At the block's end it stops with
+\ >IN there, so the next block is read as before;
+\ make-test-image.py keeps every case inside one block.
+: T-PAST}T ( -- ) BEGIN WORD DUP 0= IF DROP 1024 ADDR-TOIN !
+  EXIT THEN DUP C@ 125 = OVER 1+ C@ 84 = AND SWAP 2 + C@ 0=
+  AND UNTIL ;
 : T-ABORTED ( -- ) T-OLDHK @ ABORT-HOOK ! CR ." RESULT "
   T-SNM T-TYPEZ ."  ABORT case " T-LBL T-TYPEZ CR ;
 : SUITE ( "name" -- ) WORD T-SNM 15 CMOVE 0 T-SNM 15 + C!
@@ -49,7 +56,7 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
 : DIRTIES ( -- ) 1 T-DRT ! ;
 : BASES ( -- ) 1 T-BSE ! ;
 : T{ ( "label" -- ) WORD T-LBL 11 CMOVE 0 T-LBL 11 + C!
-  1 T# +! T-SKIP @ IF T-EOL EXIT THEN T-LBL T-TYPEZ SPACE
+  1 T# +! T-SKIP @ IF T-PAST}T EXIT THEN T-LBL T-TYPEZ SPACE
   DEPTH T-D0 ! RP@ T-RP ! HERE @ T-H ! LATEST @ T-L !
   T-SDEP @ T-SO ! T-SCUR @ T-CUR ! BASE @ T-B0 ! ;
 : T-DROP ( -- ) BEGIN DEPTH T-D0 @ > WHILE DROP REPEAT ;

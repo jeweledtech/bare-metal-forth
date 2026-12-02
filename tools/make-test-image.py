@@ -49,6 +49,13 @@ image and the start line are exactly as they were.
 A test source holding any byte over 0x7F is refused, naming the file
 and line: write-block.py would write each such byte as ?, silently.
 
+No case is split across two blocks (private FUTURE-TODO entry 27): a case
+runs from a line starting `T{` to the first line holding `}T`, and when it
+would start in one block and end in the next, blank lines move it whole to
+the next. The runner skips a case after a suite's first failure by reading
+up to its `}T`, which it cannot do across a block's end. A case of more
+than 16 lines, or one with no `}T`, is refused, naming the file and line.
+
 Usage:
   make-test-image.py PRODUCT OUT [SOURCE.fth ...]   build, print first block
   make-test-image.py --verify PRODUCT OUT           re-read OUT from disk;
@@ -124,6 +131,36 @@ def first_block(product_len):
         sys.exit(f'make-test-image: product is {product_len} B; minus the '
                  f'{hdr} B header that is not a whole number of blocks')
     return rest // BLOCK
+
+
+def keep_cases_whole(text, path):
+    """The source's lines, with blank lines put in front of any case that
+    would start in one block and end in the next (FUTURE-TODO 27)."""
+    lines = text.splitlines()
+    out, i = [], 0
+    while i < len(lines):
+        ln = lines[i]
+        toks = ln.split()
+        if toks and toks[0] == 'T{':
+            j = i
+            while j < len(lines) and '}T' not in lines[j].split():
+                j += 1
+            if j == len(lines):
+                sys.exit(f'make-test-image: {path}:{i + 1} a case with no }}T; '
+                         f'nothing built')
+            k = j - i + 1
+            if k > WB.SCREEN_LINES:
+                sys.exit(f'make-test-image: {path}:{i + 1} a case of {k} lines, '
+                         f'over a block\'s {WB.SCREEN_LINES}; nothing built')
+            pos = len(out) % WB.SCREEN_LINES
+            if pos + k > WB.SCREEN_LINES:
+                out += [''] * (WB.SCREEN_LINES - pos)
+            out += lines[i:j + 1]
+            i = j + 1
+        else:
+            out.append(ln)
+            i += 1
+    return '\n'.join(out)
 
 
 def build(product_path, out_path, sources):
@@ -213,7 +250,7 @@ def build(product_path, out_path, sources):
                 sys.exit(f'make-test-image: {path}:{n} uses '
                          f'{" ".join(sorted(hit))}; test source must '
                          f'not load blocks (nested-load limitation)')
-        src_blocks += WB.source_to_blocks(text)
+        src_blocks += WB.source_to_blocks(keep_cases_whole(text, path))
     for v in setups:
         if v not in preloads:
             sys.exit(f'make-test-image: SETUP names {v}, which no PRELOAD '
