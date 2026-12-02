@@ -1620,6 +1620,8 @@ $(X64REF_DIR)/x64ref: $(X64REF_SRC)/x64ref.c $(X64REF_SRC)/x64ref.h $(X64REF_SRC
 # A part of the reference (arith, flags), checked against its pinned sha256
 # before use: another hash is a finding (owner 2026-12-02): stop and report
 # it, never re-pin. arith opens XL-ARITH64; flags runs inside XL-FLAGS64.
+# Its lines hold numbers and the checker words, all in FORTH, so only FORTH
+# is searched (XL-BLOCK has a word XF of its own: the fault check).
 $(BUILD)/xl-flagforms64.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; echo 'SUITE XL-FLAGS64'; \
 	  $(TRANSLATOR_BIN) -t flagforms -f 8; } > $@.tmp && mv $@.tmp $@
@@ -1627,7 +1629,7 @@ $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	$(X64REF_DIR)/x64ref $* > $@.raw
 	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; rm -f $@.raw; exit 1; fi
-	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; \
+	{ echo 'ONLY FORTH DEFINITIONS HEX'; \
 	  if [ "$*" = arith ]; then echo 'SUITE XL-ARITH64'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && rm -f $@.raw && mv $@.tmp $@
 $(TEST_X64_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(X64_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64_FTH)
