@@ -1536,7 +1536,9 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # because test-ntfs-read's image had about 4 KB of dictionary left where its
 # last suites start): the 64-bit suites in an image of their own, XL-BLOCK64
 # moved here from test-ntfs-read; the last suite, X64-FLOOR, is the floor.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+# XL-ARITH64 (section 8d): the reference's arith lines (build/x64-ref-arith.fth,
+# build-time only, opening the suite) run through xl-x64-check.fth's words.
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
@@ -1613,6 +1615,15 @@ $(X64REF_DIR)/x64ref: $(X64REF_SRC)/x64ref.c $(X64REF_SRC)/x64ref.h $(X64REF_SRC
 	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -D_POSIX_C_SOURCE=200809L -I$(X64REF_SRC) -o $(X64REF_DIR)/check $(X64REF_SRC)/check.c $(X64REF_SRC)/x64ref.c $(X64REF_DIR)/stubs.o
 	$(X64REF_DIR)/check
 	$(CC) -O2 -Wall -Wextra -Werror -std=c11 -D_POSIX_C_SOURCE=200809L -DX64REF_MAIN -I$(X64REF_SRC) -o $@.tmp $(X64REF_SRC)/x64ref.c $(X64REF_DIR)/stubs.o && mv $@.tmp $@
+# A part of the reference (arith, flags), checked against its pinned sha256
+# before use: another hash is a finding (owner 2026-12-02): stop and report
+# it, never re-pin. arith opens XL-ARITH64; flags runs inside XL-FLAGS64.
+$(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; rm -f $@.raw; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; \
+	  if [ "$*" = arith ]; then echo 'SUITE XL-ARITH64'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && rm -f $@.raw && mv $@.tmp $@
 $(TEST_X64_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(X64_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
