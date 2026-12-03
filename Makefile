@@ -1690,12 +1690,12 @@ $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
 # 0x140022220 of the HP's notepad and the two callees its proof puts in its
-# table, 0x140023A10 and 0x1400238F0 (private TASK_X64_FIRST_LEAF 16c), each a
+# table, 0x140023A10 and 0x140023930 (private TASK_X64_FIRST_LEAF 16c, 16e), each a
 # program of its own, -t prog64 on the corpus file at build time; each
 # program's XQREG line appended here, after the translator's text.
 $(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for a in 140022220 140023A10 1400238F0; do \
+	  for a in 140022220 140023A10 140023930; do \
 	    $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x$$a || exit 1; \
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-6f0-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
