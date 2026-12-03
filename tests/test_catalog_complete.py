@@ -288,6 +288,33 @@ check(f'C2 entries on catalog block 9 resolve through the block scan '
       f'-- {len(on9)} entries {" ".join(on9)}',
       bool(on9) and not bad9, ', '.join(bad9) or 'none on block 9')
 
+# C3 (owner 2026-12-03, private TASK_X64_FIRST_LEAF 16a): a vocabulary
+# source newer than build/blocks.img makes the image out of date, so
+# `make build/blocks.img` cannot say "up to date" over a changed source.
+# Host-side, `make -q` only (nothing is built; the image the machine runs is
+# left alone): one source's time is moved past the image's, then put back.
+import glob
+import subprocess
+src = sorted(glob.glob(os.path.join(ROOT, 'forth', 'dict', '*.fth')))[0]
+img = os.path.join(ROOT, 'build', 'blocks.img')
+st = os.stat(src)
+
+
+def make_q():
+    return subprocess.run(['make', '-q', '-C', ROOT, 'build/blocks.img'],
+                          capture_output=True).returncode
+
+
+before = make_q()
+try:
+    os.utime(src, ns=(st.st_atime_ns, max(st.st_mtime_ns, os.stat(img).st_mtime_ns) + 10**9))
+    after = make_q()
+finally:
+    os.utime(src, ns=(st.st_atime_ns, st.st_mtime_ns))
+check(f'C3 build/blocks.img out of date once {os.path.basename(src)} is newer '
+      f'(make -q: before {before}, after {after}; want 0 then 1)',
+      before == 0 and after == 1)
+
 check('system alive after sweep', '3' in send('1 2 + .', 1))
 check('stack clean after sweep', '<>' in send('.S', 1))
 
