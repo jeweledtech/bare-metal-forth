@@ -1646,12 +1646,12 @@ $(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth: $(BUILD)/x64-ref-%.fth: $
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ if [ "$*" = image ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-FSTORE64'; \
 	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
-# The 39 functions of store.asm, one slot of 40h each from 140001000 (27-30,
+# The 46 functions of store.asm, one slot of 40h each from 140001000 (27-30,
 # private TASK_X64_FIRST_LEAF 9b: r8-r15 in every role; 31-38, 11c: writes to
-# memory, a write to .text, a loop that never ends).
+# memory, a write to .text, a loop that never ends; 39-45, 12b: calls).
 $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for i in $$(seq 0 38); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
+	  for i in $$(seq 0 45); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; done; } > $@.tmp && mv $@.tmp $@
 # 0x14000175C of the HP's notepad (private TASK_X64_FIRST_LEAF 9d), -t prog64
 # on the corpus file at build time: build-time only, never committed, never
