@@ -1641,10 +1641,11 @@ $(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth: $(BUILD)/x64-ref-%.fth: $
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ if [ "$*" = image ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-FSTORE64'; \
 	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
-# The 27 functions of store.asm, one slot of 40h each from 140001000.
+# The 31 functions of store.asm, one slot of 40h each from 140001000 (27-30,
+# private TASK_X64_FIRST_LEAF 9b: r8-r15 in every role, checked by register).
 $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for i in $$(seq 0 26); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
+	  for i in $$(seq 0 30); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; done; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/xl-flagforms64.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; echo 'SUITE XL-FLAGS64'; \
