@@ -42,6 +42,13 @@ def rows(text):
     return out
 
 
+def hx(v):
+    """A number for HEX: a leading 0 when its first digit is a letter, so it
+    is never found as a word (owner ruling 2026-12-03)."""
+    t = f'{v:X}'
+    return '0' + t if t[0] in 'ABCDEF' else t
+
+
 def main():
     rs = rows(open(sys.argv[1], encoding='utf-8').read())
     lines = ['\\ mem-rows.fth - made by tools/mem-rows.py from',
@@ -50,14 +57,14 @@ def main():
              'HEX', 'CREATE MEM-ROWS']
     cur = ''
     for lo, hi in rs:
-        item = f'{lo:X} , {hi:X} , '
+        item = f'{hx(lo)} , {hx(hi)} , '
         if len(cur) + len(item) > 62:
             lines.append(cur.rstrip())
             cur = ''
         cur += item
     if cur:
         lines.append(cur.rstrip())
-    lines += [f'{len(rs):X} CONSTANT MEM-NROWS', 'DECIMAL']
+    lines += [f'{hx(len(rs))} CONSTANT MEM-NROWS', 'DECIMAL']
     sys.stdout.write('\n'.join(lines) + '\n')
 
 
