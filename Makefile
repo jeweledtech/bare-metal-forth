@@ -1544,7 +1544,11 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # build-time only, opening the suite) run through xl-x64-check.fth's words.
 # XL-FLAGS64 (section 8e): every width-64 flag formula (-t flagforms -f 8,
 # opening the suite) against the reference's flags lines, through XF.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+# XL-FSTORE64 (section 8i): our own functions (tools/x64ref/store.asm, a PE32+
+# image built by NASM), run natively by x64ref (store) and translated by
+# -t prog64 (build/x64-store-prog.fth); the image written into the stage and
+# mapped by build/x64-ref-image.fth, which opens the suite.
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
@@ -1626,6 +1630,22 @@ $(X64REF_DIR)/x64ref: $(X64REF_SRC)/x64ref.c $(X64REF_SRC)/x64ref.h $(X64REF_SRC
 # it, never re-pin. arith opens XL-ARITH64; flags runs inside XL-FLAGS64.
 # Its lines hold numbers and the checker words, all in FORTH, so only FORTH
 # is searched (XL-BLOCK has a word XF of its own: the fault check).
+$(BUILD)/x64store.exe: $(X64REF_SRC)/store.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+# The image (its bytes into the stage, then XL-MAP64) and the processor's
+# results for store.asm's functions, each checked against its pin; the raw
+# output is kept beside the file.
+$(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64store.exe $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64store.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = image ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-FSTORE64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# The 27 functions of store.asm, one slot of 40h each from 140001000.
+$(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  for i in $$(seq 0 26); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; done; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/xl-flagforms64.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; echo 'SUITE XL-FLAGS64'; \
 	  $(TRANSLATOR_BIN) -t flagforms -f 8; } > $@.tmp && mv $@.tmp $@
