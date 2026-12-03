@@ -274,9 +274,18 @@ VOCAB_SOURCES := $(wildcard forth/dict/*.fth) \
 # Create blank 3.875MB blocks disk (3968 x 1K blocks; code store past block 2048, MIRROR 216-535; fonts):
 # with the kernel the image stays under 4 MB, the UEFI module-move cap (forth.asm MB2_MOVE_TO; 3983 max)
 BLOCKS_COUNT = 3968
+# The image depends on what it carries (private TASK_X64_FIRST_LEAF 16a, owner
+# 2026-12-03): every vocabulary source, the catalog writer and the raw
+# payloads, so `make $(BLOCKS)` remakes it after any of them changes instead
+# of saying "up to date". Zeroed first, every time: write-catalog writes only
+# the blocks it places, so a reused image kept old source in reserved ranges
+# and its old size. A failed write removes the image, so it is never left
+# half-written and "up to date". (Its prerequisites are listed after URN1's
+# definition below, where URF1, URS1 and URN1 are known.)
 $(BLOCKS): | $(BUILD)
-	dd if=/dev/zero of=$(BLOCKS) bs=1024 count=$(BLOCKS_COUNT)
-	@echo "Block disk created: $(BLOCKS) (3.875MB, $(BLOCKS_COUNT) blocks)"
+	@echo "Populating catalog into $(BLOCKS)..."
+	dd if=/dev/zero of=$(BLOCKS) bs=1024 count=$(BLOCKS_COUNT) 2>/dev/null
+	$(MAKE) write-catalog || { rm -f $(BLOCKS); exit 1; }
 blocks: $(BLOCKS)
 
 # Stamp file proves the catalog has been written into $(BLOCKS)
@@ -302,13 +311,11 @@ URS1 = $(wildcard forth/spell/us.wl)
 # NOTICES.txt beside it; a raw payload like URS1, absent in a
 # public-only clone.
 URN1 = $(wildcard forth/notices/notices.urn)
-$(BUILD)/.catalog.stamp: $(BLOCKS) $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1) $(URS1) $(URN1)
-	@echo "Populating catalog into $(BLOCKS)..."
-	@# Zeroed first, every time: write-catalog writes only the blocks it
-	@# places, so a reused image kept old source in reserved ranges and its
-	@# old size; the image now depends on the sources, not on build history.
-	dd if=/dev/zero of=$(BLOCKS) bs=1024 count=$(BLOCKS_COUNT) 2>/dev/null
-	$(MAKE) write-catalog && touch $@
+$(BLOCKS): $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1) $(URS1) $(URN1)
+# The stamp now only marks that $(BLOCKS) was made (16a): the image itself
+# depends on the sources and writes the catalog.
+$(BUILD)/.catalog.stamp: $(BLOCKS)
+	@touch $@
 
 # Run with block storage attached (combined image)
 run-blocks: $(COMBINED) $(COMBINED_IDE)
