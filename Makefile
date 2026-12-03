@@ -1555,6 +1555,9 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # (build/x64-ref-leaf.fth) run it; then the cases.
 X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
+# Each generated file a test image loads is checked first by
+# tools/letter-hex.awk: no number whose first digit is a letter (owner ruling
+# 2026-12-03, private TASK_X64_FIRST_LEAF 13a).
 # The memory map's rows, made from docs/ARCHITECTURE.md at build time: the
 # program block's window is checked against the one table, never a copy.
 $(BUILD)/mem-rows.fth: docs/ARCHITECTURE.md tools/mem-rows.py | $(BUILD)
@@ -1608,7 +1611,8 @@ $(BUILD)/xl-flagstores-%.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK'; \
 	  echo 'SUITE XL-FSTORE-$(shell echo $* | tr a-z A-Z)'; \
 	  $(TRANSLATOR_BIN) -t flagforms -f $*; } > $@.tmp && mv $@.tmp $@
-$(TEST_NTFS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(NTFS_READ_FTH)
+$(TEST_NTFS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(NTFS_READ_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(NTFS_READ_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(NTFS_READ_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 test-ntfs-read: $(call FULL_ONLY,$(TEST_NTFS_IMG) $(NTFS_READ_IMG))
@@ -1673,7 +1677,8 @@ $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; rm -f $@.raw; exit 1; fi
 	{ echo 'ONLY FORTH DEFINITIONS HEX'; \
 	  if [ "$*" = arith ]; then echo 'SUITE XL-ARITH64'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && rm -f $@.raw && mv $@.tmp $@
-$(TEST_X64_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(X64_FTH)
+$(TEST_X64_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 test-x64: $(call FULL_ONLY,$(TEST_X64_IMG) $(NTFS_READ_IMG))
