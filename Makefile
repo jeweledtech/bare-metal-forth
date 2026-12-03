@@ -1564,12 +1564,17 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # maps the file from the volume; its -t prog64 Forth (build/x64-6f0-prog.fth);
 # its call table (build/xc-hp64.fth); the host model's lines
 # (build/x64-ref-6f0.fth, which bind the table first); then the cases.
+# XL-140022220 (section 16c): the HP's notepad's 0x140022220, an indirect call
+# through the call guard to the function in its table, with two callees, each a
+# program of its own (build/x64-22220-prog.fth, the registrations appended);
+# the call table and the guard's list (build/xc-hp64.fth); the host model's
+# lines (build/x64-ref-22220.fth, which bind both first); then the cases.
 # XL-14000175C (section 9d): the HP's notepad's 0x14000175C, the first 64-bit
 # function from a real program run and checked: xl-leaf64-check.fth opens the
 # suite and maps the file from the volume; its -t prog64 Forth
 # (build/x64-leaf-prog.fth, build-time only); the host model's lines
 # (build/x64-ref-leaf.fth) run it; then the cases.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # Each generated file a test image loads is checked first by
 # tools/letter-hex.awk: no number whose first digit is a letter (owner ruling
@@ -1684,6 +1689,15 @@ $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 # 0x1400206F0 of the HP's notepad (private TASK_X64_FIRST_LEAF 13c), -t prog64
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
+# 0x140022220 of the HP's notepad and the two callees its proof puts in its
+# table, 0x140023A10 and 0x1400238F0 (private TASK_X64_FIRST_LEAF 16c), each a
+# program of its own, -t prog64 on the corpus file at build time; each
+# program's XQREG line appended here, after the translator's text.
+$(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  for a in 140022220 140023A10 1400238F0; do \
+	    $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-6f0-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
 	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x1400206F0 || exit 1; } > $@.tmp && mv $@.tmp $@
