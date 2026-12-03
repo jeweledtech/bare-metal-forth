@@ -1548,12 +1548,16 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # image built by NASM), run natively by x64ref (store) and translated by
 # -t prog64 (build/x64-store-prog.fth); the image written into the stage and
 # mapped by build/x64-ref-image.fth, which opens the suite.
+# Import calls (section 13b): tests/forth/xl-win64.fth (XQIMP, the call table's
+# words) after xl-block64.fth, before any translated program; the store image's
+# call table, build/xc-store64.fth, made at build time from x64store.exe's import
+# and delay-load tables by the private tools/xl_calltable.py, before the checker.
 # XL-14000175C (section 9d): the HP's notepad's 0x14000175C, the first 64-bit
 # function from a real program run and checked: xl-leaf64-check.fth opens the
 # suite and maps the file from the volume; its -t prog64 Forth
 # (build/x64-leaf-prog.fth, build-time only); the host model's lines
 # (build/x64-ref-leaf.fth) run it; then the cases.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # Each generated file a test image loads is checked first by
 # tools/letter-hex.awk: no number whose first digit is a letter (owner ruling
@@ -1650,13 +1654,19 @@ $(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth: $(BUILD)/x64-ref-%.fth: $
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ if [ "$*" = image ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-FSTORE64'; \
 	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
-# The 46 functions of store.asm, one slot of 40h each from 140001000 (27-30,
+# The 51 functions of store.asm, one slot of 40h each from 140001000 (27-30,
 # private TASK_X64_FIRST_LEAF 9b: r8-r15 in every role; 31-38, 11c: writes to
-# memory, a write to .text, a loop that never ends; 39-45, 12b: calls).
+# memory, a write to .text, a loop that never ends; 39-45, 12b: calls; 46-50,
+# 13b: calls to imports of our own).
 $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for i in $$(seq 0 45); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
+	  for i in $$(seq 0 50); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; done; } > $@.tmp && mv $@.tmp $@
+# The store image's call table (private TASK_X64_FIRST_LEAF 13b): one row per
+# import and delay-load slot, by name, from xl-win64.fth's MAP64 lines and
+# names.txt, bound to the file's CRC-32.
+$(BUILD)/xc-store64.fth: $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth > $@.tmp && mv $@.tmp $@
 # 0x14000175C of the HP's notepad (private TASK_X64_FIRST_LEAF 9d), -t prog64
 # on the corpus file at build time: build-time only, never committed, never
 # run natively anywhere; the machine maps the same file from the volume.
