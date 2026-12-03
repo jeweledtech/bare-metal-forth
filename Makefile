@@ -1659,14 +1659,21 @@ $(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth: $(BUILD)/x64-ref-%.fth: $
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ if [ "$*" = image ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-FSTORE64'; \
 	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
-# The 61 functions of store.asm, one slot of 40h each from 140001000 (27-30,
+# The 73 slots of store.asm, 40h each from 140001000, from 64 on at 140005000 (27-30,
 # private TASK_X64_FIRST_LEAF 9b: r8-r15 in every role; 31-38, 11c: writes to
 # memory, a write to .text, a loop that never ends; 39-45, 12b: calls; 46-50,
-# 13b: calls to imports of our own; 51-53, 14a: tail jumps through import slots; 54-58, 14b: rotates; 59-60, 14c: licensing-shaped names at and over the record's room).
+# 13b: calls to imports of our own; 51-53, 14a: tail jumps through import slots; 54-58, 14b: rotates; 59-60, 14c: licensing-shaped names at and over the record's room; 61-72,
+# 15a: the call guard's plumbing and its callers). 61 (the dispatch, jmp rax)
+# and 64 (a target left untranslated on purpose) are not translated. Each
+# program's registration for indirect calls (XQREG) is appended here, after
+# the translator's text, which it leaves as it is.
 $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for i in $$(seq 0 60); do a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
-	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; done; } > $@.tmp && mv $@.tmp $@
+	  for i in $$(seq 0 72); do [ $$i = 61 ] || [ $$i = 64 ] && continue; \
+	    if [ $$i -lt 64 ]; then a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
+	    else a=$$(printf '%X' $$((0x140005000 + (i - 64) * 0x40))); fi; \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
 # 0x1400206F0 of the HP's notepad (private TASK_X64_FIRST_LEAF 13c), -t prog64
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
