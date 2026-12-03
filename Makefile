@@ -281,11 +281,19 @@ BLOCKS_COUNT = 3968
 # the blocks it places, so a reused image kept old source in reserved ranges
 # and its old size. A failed write removes the image, so it is never left
 # half-written and "up to date". (Its prerequisites are listed after URN1's
-# definition below, where URF1, URS1 and URN1 are known.)
+# definition below, where URF1, URS1 and URN1 are known.) The writer runs here
+# itself (WRITE_CATALOG, shared with write-catalog), never through a recursive
+# $(MAKE): make runs a $(MAKE) line even under -n, which skips the dd, so a
+# `make -n` that reached it recursed without end (16a's first form; found by
+# test-public-clone taking 6275 s in the snapshot).
+WRITE_CATALOG = python3 tools/write-catalog.py $(BLOCKS) forth/dict/ \
+	        --raw VBR-TEMPLATE=$(VBR) $(if $(URF1),--raw URF1=$(URF1)) \
+	        $(if $(URS1),--raw URS1=$(URS1)) \
+	        $(if $(URN1),--raw URN1=$(URN1))
 $(BLOCKS): | $(BUILD)
 	@echo "Populating catalog into $(BLOCKS)..."
 	dd if=/dev/zero of=$(BLOCKS) bs=1024 count=$(BLOCKS_COUNT) 2>/dev/null
-	$(MAKE) write-catalog || { rm -f $(BLOCKS); exit 1; }
+	$(WRITE_CATALOG) || { rm -f $(BLOCKS); exit 1; }
 blocks: $(BLOCKS)
 
 # Stamp file proves the catalog has been written into $(BLOCKS)
@@ -342,10 +350,7 @@ write-block: $(BLOCKS)
 # This is what lets INSTALL arm VBR-TPL with zero pokes, replacing
 # the 512 hand-typed C! lines that blocked the iron session.
 write-catalog: $(BLOCKS) $(VBR) $(URF1) $(URS1) $(URN1)
-	python3 tools/write-catalog.py $(BLOCKS) forth/dict/ \
-	        --raw VBR-TEMPLATE=$(VBR) $(if $(URF1),--raw URF1=$(URF1)) \
-	        $(if $(URS1),--raw URS1=$(URS1)) \
-	        $(if $(URN1),--raw URN1=$(URN1))
+	$(WRITE_CATALOG)
 
 # --- Combined Image ---
 
