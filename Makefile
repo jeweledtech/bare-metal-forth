@@ -1717,14 +1717,24 @@ $(BUILD)/x64-ref-store-hi.fth $(BUILD)/x64-ref-store-lo.fth &: $(BUILD)/x64-ref-
 # slot, here from the same list, so no hand-kept list can disagree with it.
 # x64-store2-prog.fth (XL-MEM64, not split) is as it was: its check file
 # keeps its own FXT and FX! lines.
+# FX_DEF(cells): FXT, the table XSA runs a line's slot from, and FX!, which
+# binds a program into it; an index outside the table fails by name (the
+# index and the table's size) instead of writing past FXT's end (private
+# TASK_X64_FIRST_LEAF 20g; owner 2026-12-03: slot 16 once bound one past a
+# 70h-cell FXT and every later word was unfound). The heap's table is 80h.
+FX_DEF = echo 'HEX $(1) CONSTANT FXN  CREATE FXT FXN CELLS ALLOT'; \
+	  echo 'FXT FXN CELLS 0 FILL'; \
+	  echo ': FX! ( xt i -- ) DUP 0< OVER FXN < 0= OR IF CR'; \
+	  echo '  ." FX!: index " DUP . ." is past FXT, " FXN .'; \
+	  echo '  ." cells" CR -1 ABORT" FX!: FXT too small" THEN'; \
+	  echo '  CELLS FXT + ! ; DECIMAL'
 $(BUILD)/x64-store-prog.fth: SLOTS = $(X64_STORE_SLOTS)
 $(BUILD)/x64-store0-prog.fth: SLOTS = $(X64_STORE0_SLOTS)
 $(BUILD)/x64-store-prog.fth $(BUILD)/x64-store0-prog.fth: FXBIND = 1
 $(BUILD)/x64-store2-prog.fth: SLOTS = $(X64_STORE2_SLOTS)
 $(BUILD)/x64-store-prog.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/x64-store2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  if [ -n "$(FXBIND)" ]; then echo 'HEX CREATE FXT 50 CELLS ALLOT  FXT 50 CELLS 0 FILL'; \
-	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; fi; \
+	  if [ -n "$(FXBIND)" ]; then $(call FX_DEF,50); fi; \
 	  for i in $(SLOTS); do \
 	    if [ $$i -lt 64 ]; then a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    else a=$$(printf '%X' $$((0x140005000 + (i - 64) * 0x40))); fi; \
@@ -1757,8 +1767,7 @@ $(BUILD)/x64-heap-prog.fth: SLOTS = $(X64_HEAP_SLOTS)
 $(BUILD)/x64-heap2-prog.fth: SLOTS = $(X64_HEAP2_SLOTS)
 $(BUILD)/x64-heap-prog.fth $(BUILD)/x64-heap2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64heap.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  echo 'HEX CREATE FXT 80 CELLS ALLOT  FXT 80 CELLS 0 FILL'; \
-	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; \
+	  $(call FX_DEF,80); \
 	  for i in $(SLOTS); do a=$$(printf '%X' $$((0x140001000 + i * 0x100))); \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64heap.exe -t prog64 -f 0x$$a || exit 1; \
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$((96 + i)) FX!"; done; } > $@.tmp && mv $@.tmp $@
