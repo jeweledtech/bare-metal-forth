@@ -445,16 +445,18 @@ check('test_snapshot.py limit: 3 x the entry, floor 60 s, ceiling 600 s',
 try:
     with tempfile.TemporaryDirectory() as d:
         tab = os.path.join(d, 't.tsv')
-        open(tab, 'w').write('2\t0\ttest-a\n100\t0\ttest-c\n12\t0\ttest-d\n')
+        open(tab, 'w').write('2\t0\ttest-a\n100\t0\ttest-c\n12\t0\ttest-d\n'
+                             '2\t0\ttest-e\n')
         notes = snap.save_costs(tab, {'test-a': 6275, 'test-b': 7,
-                                      'test-c': 250, 'test-d': 31})
+                                      'test-c': 250, 'test-d': 37,
+                                      'test-e': 29})
         rows = snap.read_table(tab)
     want_rows = {'test-a': (2, '0'), 'test-b': (7, '0'), 'test-c': (250, '0'),
-                 'test-d': (12, '0')}
+                 'test-d': (12, '0'), 'test-e': (29, '0')}
     want_notes = [
         'timing: test-a measured 6275 s, entry 2 s: over 3 x the entry '
         '(at least 30 s); the entry is left for the owner',
-        'timing: test-d measured 31 s, entry 12 s: over 3 x the entry '
+        'timing: test-d measured 37 s, entry 12 s: over 3 x the entry '
         '(at least 30 s); the entry is left for the owner']
     ok = rows == want_rows and notes == want_notes
     detail = f'{rows} {notes}'
