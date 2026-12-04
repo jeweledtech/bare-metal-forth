@@ -44,6 +44,7 @@ import os
 import re
 import subprocess
 import sys
+import shutil
 import time
 import tempfile
 
@@ -610,35 +611,58 @@ for cut, files in CUTS.items():
 check(f'each input whose recipe carries a list, address or mode depends on its '
       f'stamp ({len(CARRIED)})', not no_stamp and not unlisted,
       f'no stamp: {" ".join(no_stamp)}; carries but not named here: {" ".join(unlisted)}')
+# The stamp check's evidence (private TASK_X64_FIRST_LEAF 20f; owner
+# 2026-12-03): each parse's stamp folder is kept in build/wiring-stamps/pNN
+# (cleared here first), and "moved" means the stamp's file time or its
+# content changed. When the check fails, every stamp that moved in each step
+# is printed after the Passed: line (inside the snapshot's last 30 lines),
+# with both times, whether the content is the same, and both contents; the
+# same text goes to build/wiring-stamps/evidence.txt.
+STAMP_KEEP = os.path.join(ROOT_DIR, 'build', 'wiring-stamps')
+STAMP_STEPS, STAMP_EVIDENCE = [], []
 try:
+    shutil.rmtree(STAMP_KEEP, ignore_errors=True)
+    os.makedirs(STAMP_KEEP, exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         tb = os.path.join(d, 'build')
+        nparse = [0]
 
         def _parse(extra=(), mk=MAKEFILE):
             subprocess.run(['make', '-s', '--no-print-directory', '-f', mk, f'BUILD={tb}']
                            + list(extra) + ['--eval', 'pv-stamps: ; @:', 'pv-stamps'],
                            cwd=ROOT_DIR, capture_output=True, text=True)
             sd = os.path.join(tb, 'stamps')
-            return {n: (os.stat(os.path.join(sd, n)).st_mtime_ns,
-                        open(os.path.join(sd, n)).read())
-                    for n in (os.listdir(sd) if os.path.isdir(sd) else [])}
+            got = {n: (os.stat(os.path.join(sd, n)).st_mtime_ns,
+                       open(os.path.join(sd, n)).read())
+                   for n in (os.listdir(sd) if os.path.isdir(sd) else [])}
+            nparse[0] += 1
+            keep = os.path.join(STAMP_KEEP, f'p{nparse[0]:02d}')
+            if os.path.isdir(sd):
+                shutil.copytree(sd, keep, copy_function=shutil.copy2)
+            with open(keep + '.args', 'w') as f:
+                f.write(' '.join(list(extra) + ([f'-f {mk}'] if mk != MAKEFILE else [])) + '\n')
+            return got
 
-        def _moved(a, b):
-            return sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+        def _moved(a, b, step=None):
+            mv = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+            if step:
+                STAMP_STEPS.append((step, a, b, mv))
+            return mv
         s0 = _parse()
-        same = _moved(s0, _parse())
+        same = _moved(s0, _parse(), 'an unchanged parse')
         progs = _parse(['X64_22220_PROGS=140022220 140023A10'])
-        one = _moved(s0, progs)
+        one = _moved(s0, progs, 'a changed program list (X64_22220_PROGS)')
         s1 = _parse()
-        lst = _moved(s1, _parse(['URW_FONTS_FTH=tests/forth/runner.fth']))
+        lst = _moved(s1, _parse(['URW_FONTS_FTH=tests/forth/runner.fth']),
+                     'a changed image list (URW_FONTS_FTH)')
         s3 = _parse()
-        cutmv = _moved(s3, _parse(['X64_STORE_CUT=30']))
+        cutmv = _moved(s3, _parse(['X64_STORE_CUT=30']), 'a changed store cut (X64_STORE_CUT)')
         s2 = _parse()
         mk2 = os.path.join(d, 'Makefile')
         txt = open(MAKEFILE).read().replace('Running Makefile wiring gate...',
                                             'Running the Makefile wiring gate...')
         open(mk2, 'w').write(txt + '\n# an unrelated edit\n')
-        other = _moved(s2, _parse(mk=mk2))
+        other = _moved(s2, _parse(mk=mk2), 'an unrelated Makefile edit')
     ok = (len(s0) == len(CARRIED) + len(CUTS) and not same
           and one == ['x64-22220-prog.fth.stamp'] and lst == ['test-urw-fonts.img.stamp']
           and cutmv == ['x64-ref-store-cut.stamp', 'x64-store-prog.fth.stamp',
@@ -652,6 +676,17 @@ except Exception as e:
 check('a changed list moves its one stamp, a changed cut both its parts; an unrelated '
       'Makefile edit moves none',
       ok, detail)
+if not ok:
+    for step, a, b, mv in STAMP_STEPS:
+        for n in mv:
+            ta, ca = a.get(n, (None, None))
+            tb_, cb = b.get(n, (None, None))
+            STAMP_EVIDENCE += [
+                f'{step}: {n} time {ta} -> {tb_}, content '
+                + ('the same' if ca == cb else 'differs'),
+                f'  before: {ca!r}', f'  after:  {cb!r}']
+    with open(os.path.join(STAMP_KEEP, 'evidence.txt'), 'w') as f:
+        f.write('\n'.join(STAMP_EVIDENCE) + '\n')
 check('every generated test input lists the corpus files it reads',
       not no_corpus, f'{len(no_corpus)} missing: {"; ".join(no_corpus)}')
 no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
@@ -776,4 +811,7 @@ check('test_snapshot.py fails by name when no free port block is left',
       ok, detail)
 
 print(f'\nPassed: {passed}/{passed + failed}')
+if STAMP_EVIDENCE:
+    print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
+    print('\n'.join(STAMP_EVIDENCE))
 sys.exit(0 if failed == 0 else 1)
