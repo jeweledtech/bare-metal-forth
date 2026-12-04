@@ -501,5 +501,85 @@ check('build/x64-22220-prog.fth lists the Makefile and the corpus file',
       'Makefile' in pre and any(p.endswith('hp_19045_notepad/notepad.exe')
                                 for p in pre), f'prerequisites {pre}')
 
+# Every generated test input depends on what it carries (owner 2026-12-03,
+# private TASK_X64_FIRST_LEAF 17a): the build/ files in the in-machine test
+# images' lists, the four images and the volumes they attach list the
+# Makefile (their lists, addresses and flags are its text), and every corpus
+# file their recipe names or the script it runs reads; the two boot images
+# list the boot gate their recipe runs on them.
+def _rules(text):
+    rules, cur = {}, None
+    for ln in text.split('\n'):
+        if ln.startswith('\t') and cur:
+            rules[cur][1].append(ln[1:])
+            continue
+        if ln.startswith('#') and cur:   # make's notes between a rule and its recipe
+            continue
+        cur = None
+        m = re.match(r'^([^#\s:=][^:=]*?):(?![:=])(.*)$', ln)
+        if m and not ln.startswith('.'):
+            for t in m.group(1).split():
+                r = rules.setdefault(t, [[], []])
+                r[0] += [p for p in m.group(2).split() if p != '|']
+            cur = m.group(1).split()[0] if len(m.group(1).split()) == 1 else None
+    return rules
+
+
+def _prereqs(rules, t):
+    pre, rec = list(rules.get(t, [[], []])[0]), list(rules.get(t, [[], []])[1])
+    for pat, (pp, rr) in rules.items():
+        if '%' in pat and pat != t:
+            a, b = pat.split('%', 1)
+            if t.startswith(a) and t.endswith(b) and len(t) >= len(a) + len(b):
+                stem = t[len(a):len(t) - len(b)]
+                pre += [p.replace('%', stem) for p in pp]
+                rec = rec or [x.replace('$*', stem) for x in rr]
+    return pre, rec
+
+
+def _mk_var(v):
+    return subprocess.run(['make', '-s', '--no-print-directory', '-f', MAKEFILE,
+                           '--eval', f'pv-wiring: ; @echo $({v})', 'pv-wiring'],
+                          cwd=ROOT_DIR, capture_output=True, text=True).stdout.split()
+
+
+_vars = {}
+
+
+def _var(v):
+    if v not in _vars:
+        _vars[v] = _mk_var(v)
+    return _vars[v]
+
+
+rules = _rules(db)
+corpus = (_mk_var('CORPUS_ROOT') or [''])[0]
+inputs = sorted({f for v in ('TEST_FTH', 'NTFS_READ_FTH', 'X64_FTH', 'URW_FONTS_FTH')
+                 for f in _mk_var(v) if f.startswith('build/')}
+                | {f for v in ('TEST_IMG', 'TEST_NTFS_IMG', 'TEST_X64_IMG',
+                               'TEST_URW_FONTS_IMG', 'NTFS_READ_IMG', 'URW_FILES_IMG')
+                   for f in _mk_var(v)})
+no_mk, no_corpus = [], []
+for t in inputs:
+    pre, rec = _prereqs(rules, t)
+    if 'Makefile' not in pre:
+        no_mk.append(t)
+    # make's database prints recipes unexpanded: expand their variables first
+    text = re.sub(r'\$\((\w+)\)', lambda m: ' '.join(_var(m.group(1))), ' '.join(rec))
+    named = set(re.findall(re.escape(corpus) + r'/[\w./-]+', text)) if corpus else set()
+    for sc in re.findall(r'bash (\S+\.sh)', text):
+        sc = os.path.join(ROOT_DIR, sc)
+        if os.path.isfile(sc):
+            named |= {corpus + '/' + p for p in
+                      re.findall(r'\$CORPUS/([\w./-]+)', open(sc).read())}
+    no_corpus += [f'{t} <- {c}' for c in sorted(named) if c not in pre]
+check(f'every generated test input lists the Makefile ({len(inputs)} inputs)',
+      len(inputs) >= 30 and not no_mk, f'{len(no_mk)} do not: {" ".join(no_mk)}')
+check('every generated test input lists the corpus files it reads',
+      not no_corpus, f'{len(no_corpus)} missing: {"; ".join(no_corpus)}')
+no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
+           if 'tools/boot_gate.py' not in _prereqs(rules, t)[0]]
+check('the two boot images list the boot gate', not no_gate, f'missing: {no_gate}')
+
 print(f'\nPassed: {passed}/{passed + failed}')
 sys.exit(0 if failed == 0 else 1)
