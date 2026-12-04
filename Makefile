@@ -1698,9 +1698,14 @@ $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 # table, 0x140023A10 and 0x140023930 (private TASK_X64_FIRST_LEAF 16c, 16e), each a
 # program of its own, -t prog64 on the corpus file at build time; each
 # program's XQREG line appended here, after the translator's text.
-$(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
+# The file depends on what it carries (16f): its list of programs is here,
+# so the Makefile is a prerequisite (16e's first run used a copy still
+# holding 0x1400238F0), and so is the corpus file, listed after
+# CORPUS_ROOT's definition below. X64_22220_PROGS names the list once.
+X64_22220_PROGS = 140022220 140023A10 140023930
+$(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) Makefile | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for a in 140022220 140023A10 140023930; do \
+	  for a in $(X64_22220_PROGS); do \
 	    $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x$$a || exit 1; \
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-6f0-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
@@ -1902,6 +1907,8 @@ test-kill-traps:
 # UBT LLM validation (single-binary, requires NVIDIA_API_KEY)
 # The driver corpus is read from CORPUS_ROOT and never copied into this repo.
 CORPUS_ROOT ?= $(HOME)/corpus
+# Prerequisites that name the corpus, here where CORPUS_ROOT is known.
+$(BUILD)/x64-22220-prog.fth: $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe
 ubt-llm-validate:
 	@echo "Running UBT LLM validation on i8042prt.sys..."
 	@cd tools/ubt-llm && python3 ubt_llm_validate.py \
