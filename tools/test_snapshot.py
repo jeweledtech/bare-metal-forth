@@ -15,6 +15,13 @@ own log has a line starting with SKIP or SKIPPED (optionally indented
 or in brackets) fails the run; test-public-clone's checks start with
 PASS:/FAIL:, so the skips it checks for do not count.
 
+Limits (owner 2026-12-03, private TASK_X64_FIRST_LEAF 16f): each target
+runs in a session of its own, with a limit of 3 x its timing entry, at
+least 60 s and never over 600 s. Past it, the target is stopped by its
+recorded PID (every process in that session, TERM then KILL) and fails,
+with a LIMIT line. A passing run writes back no time over 3 x the entry
+(at least 30 s): it names the target with both times and leaves the entry.
+
 Usage: test_snapshot.py --private-repo PATH [--clones N]
                         [--public REF] [--private REF] [--targets 'T ...']
 """
@@ -46,6 +53,9 @@ running, stop = {}, threading.Event()
 TIMING = os.environ.get('FORTHOS_TIMING') or os.path.join(
     os.path.expanduser('~'), '.local', 'state', 'forthos', 'test-timing.tsv')
 DEFAULT_COST = 30
+LIMIT_X, LIMIT_FLOOR, LIMIT_CEILING = 3, 60, 600
+WRITE_X, WRITE_FLOOR = 3, 30
+GRACE = 10   # seconds between TERM (the recipes' traps kill their QEMUs) and KILL
 
 
 def read_table(path):
@@ -64,12 +74,80 @@ def load_costs(path, targets):
     return {t: known[t][0] if t in known else DEFAULT_COST for t in targets}, notes
 
 
+def limit_for(entry):
+    return min(LIMIT_CEILING, max(LIMIT_FLOOR, LIMIT_X * entry))
+
+
 def save_costs(path, measured):
-    rows = read_table(path)
-    rows.update({t: (s, '0') for t, s in measured.items()})
+    rows, notes = read_table(path), []
+    for t, s in measured.items():
+        if t in rows and s > max(WRITE_FLOOR, WRITE_X * rows[t][0]):
+            notes.append(f'timing: {t} measured {s} s, entry {rows[t][0]} s: over 3 x the entry '
+                         f'(at least {WRITE_FLOOR} s); the entry is left for the owner')
+            continue
+        rows[t] = (s, '0')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path + '.tmp', 'w').write(''.join(f'{s}\t{rc}\t{t}\n' for t, (s, rc) in rows.items()))
     os.replace(path + '.tmp', path)
+    return notes
+
+
+def in_session(sid):
+    pids = []
+    for d in os.listdir('/proc'):
+        if d.isdigit():
+            try:
+                if os.getsid(int(d)) == sid:
+                    pids.append(int(d))
+            except OSError:
+                pass
+    return pids
+
+
+def stop_session(p):
+    """Every process in the session p leads: TERM to its group, then KILL to
+    each, again until none is left (a fork chain still makes new ones)."""
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        p.wait(GRACE)
+    except subprocess.TimeoutExpired:
+        pass
+    for _ in range(100):
+        left = [q for q in in_session(p.pid) if q != os.getpid()]
+        if not left:
+            break
+        for q in left:
+            try:
+                os.kill(q, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.1)
+    p.wait()
+    return in_session(p.pid)
+
+
+def run_target(cmd, cwd, env, log, limit, name, slot=None):
+    """One target in a session of its own, its output to log. Returns
+    (seconds, exit, note, pid); past limit, exit is 'limit' and the note says so."""
+    s = time.time()
+    with open(log, 'w') as f:
+        p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=f, stderr=subprocess.STDOUT,
+                             start_new_session=True)
+        if slot is not None:
+            running[slot] = p
+        try:
+            rc, note = p.wait(limit), ''
+        except subprocess.TimeoutExpired:
+            left = stop_session(p)
+            rc = 'limit'
+            note = (f'LIMIT {name} stopped at {round(time.time() - s)} s: its limit {limit} s '
+                    f'(3 x its entry, at least {LIMIT_FLOOR}, at most {LIMIT_CEILING}); pid {p.pid}; '
+                    f'counted a failure' + (f'; still running: {left}' if left else ''))
+        running.pop(slot, None)
+    return round(time.time() - s), rc, note, p.pid
 
 
 def sh(args, cwd, **kw):
@@ -102,7 +180,7 @@ def lane_build(i, pub_c, priv_c, priv_real):
     return lane, pub, priv, {n: sha(os.path.join(pub, 'build', n)) for n in IMAGES}
 
 
-def run_lane(i, lane, pub, priv, base, share, results):
+def run_lane(i, lane, pub, priv, base, share, results, cost, limits):
     logs = os.path.join(lane, 'logs')
     os.makedirs(logs, exist_ok=True)
     env = dict(os.environ, PRIVATE_REPO=priv)
@@ -112,16 +190,15 @@ def run_lane(i, lane, pub, priv, base, share, results):
             continue
         extra = ['-o', 'test-mirror'] if t == 'test-vocabs' and 'test-mirror' in share else []
         log = os.path.join(logs, t + '.log')
-        s = time.time()
-        with open(log, 'w') as f:
-            p = subprocess.Popen(['make', '--no-print-directory', t, f'PRIVATE_REPO={priv}',
-                                  f'TEST_PORT_BASE={base}'] + extra, cwd=pub, env=env,
-                                 stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
-            running[i] = p
-            rc = p.wait()
-            running.pop(i, None)
+        # test-mirror runs inside test-vocabs here, so that run's limit holds both
+        lim = limit_for(cost.get(t, DEFAULT_COST) + (cost.get('test-mirror', DEFAULT_COST) if extra else 0))
+        secs, rc, note, _ = run_target(['make', '--no-print-directory', t, f'PRIVATE_REPO={priv}',
+                                        f'TEST_PORT_BASE={base}'] + extra, pub, env, log, lim, t, i)
+        if note:
+            limits.append(note)
+            print(note, flush=True)
         lines = open(log, errors='replace').read().splitlines()
-        results[t] = (round(time.time() - s), rc, [ln for ln in lines if SKIP.match(ln)], i, lines[-30:])
+        results[t] = (secs, rc, [ln for ln in lines if SKIP.match(ln)], i, lines[-30:])
 
 
 def interrupt(signum, _frame):
@@ -214,8 +291,9 @@ def main():
             k = load.index(min(load))
             share[k].update(g)
             load[k] += sum(cost.get(t, 30) for t in g)
+        limits = []
         threads = [threading.Thread(target=run_lane, args=(i, b[0], b[1], b[2], bases[i],
-                                    [t for t in targets if t in share[i]], results))
+                                    [t for t in targets if t in share[i]], results, cost, limits))
                    for i, b in enumerate(built)]
         for th in threads:
             th.start()
@@ -224,9 +302,13 @@ def main():
                 th.join(1)
         bad = [t for t in targets if t not in results or results[t][1] != 0 or results[t][2]]
         rc_all = 1 if bad or stop.is_set() else 0
+        head += limits
         if rc_all == 0:
-            save_costs(TIMING, {t: results[t][0] for t in targets})
-            head.append(f'timing  written back: {len(targets)} targets')
+            kept = save_costs(TIMING, {t: results[t][0] for t in targets})
+            head.append(f'timing  written back: {len(targets) - len(kept)} targets')
+            head += kept
+            for n in kept:
+                print(n, flush=True)
         rows = ['seconds\texit\tskips\tlane\ttarget']
         for t in targets:
             s, rc, sk, ln, _ = results.get(t, (0, 'not run', [], '-', []))
