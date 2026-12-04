@@ -2078,7 +2078,11 @@ STAMPS = $(BUILD)/stamps
 $(if $(wildcard $(STAMPS)/.),,$(shell mkdir -p $(STAMPS)))
 # $(call stamp,name,value): the stamp's path, its file rewritten only when
 # value differs from what it holds (equal when each contains the other).
-stamp = $(eval STAMP_OLD := $$(file <$(STAMPS)/$(1).stamp))$(if $(and $(findstring x$(strip $(2))x,x$(STAMP_OLD)x),$(findstring x$(STAMP_OLD)x,x$(strip $(2))x)),,$(file >$(STAMPS)/$(1).stamp,$(strip $(2))))$(STAMPS)/$(1).stamp
+# What it holds is stripped like value: make 4.3's $(file <) keeps the
+# file's trailing newline in some parses, depending on string lengths,
+# and the stamp was then rewritten unchanged (private TASK_X64_FIRST_LEAF
+# 20i, the wiring gate's open failure).
+stamp = $(eval STAMP_OLD := $$(strip $$(file <$(STAMPS)/$(1).stamp)))$(if $(and $(findstring x$(strip $(2))x,x$(STAMP_OLD)x),$(findstring x$(STAMP_OLD)x,x$(strip $(2))x)),,$(file >$(STAMPS)/$(1).stamp,$(strip $(2))))$(STAMPS)/$(1).stamp
 $(LEAF_FTH): $(call stamp,leaf-407c67.fth,$(LEAF_ARGS))
 $(PROG_FTH): $(call stamp,prog-401d33.fth,$(PROG_ARGS))
 $(PROG2_FTH): $(call stamp,prog-401d14.fth,$(PROG2_ARGS))
