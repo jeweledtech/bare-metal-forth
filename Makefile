@@ -1712,22 +1712,25 @@ $(BUILD)/x64-ref-store-hi.fth $(BUILD)/x64-ref-store-lo.fth &: $(BUILD)/x64-ref-
 # x64-store2-prog.fth, XL-MEM64's, a suite of its own: XL-FSTORE64's programs
 # leave its cases too little of the dictionary for five more. 18c: XL-FSTORE64
 # itself was under the runner's 8,192 B margin; slots below X64_STORE_CUT are
-# x64-store0-prog.fth, XL-FSTORE64B's. Each file opens with FXT, the table XSA
-# runs a line's slot from, and binds each program into it by its slot, here
-# from the same list, so no hand-kept list can disagree with it.
+# x64-store0-prog.fth, XL-FSTORE64B's. Those two files (FXBIND) open with FXT,
+# the table XSA runs a line's slot from, and bind each program into it by its
+# slot, here from the same list, so no hand-kept list can disagree with it.
+# x64-store2-prog.fth (XL-MEM64, not split) is as it was: its check file
+# keeps its own FXT and FX! lines.
 $(BUILD)/x64-store-prog.fth: SLOTS = $(X64_STORE_SLOTS)
 $(BUILD)/x64-store0-prog.fth: SLOTS = $(X64_STORE0_SLOTS)
+$(BUILD)/x64-store-prog.fth $(BUILD)/x64-store0-prog.fth: FXBIND = 1
 $(BUILD)/x64-store2-prog.fth: SLOTS = $(X64_STORE2_SLOTS)
 $(BUILD)/x64-store-prog.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/x64-store2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  echo 'HEX CREATE FXT 50 CELLS ALLOT  FXT 50 CELLS 0 FILL'; \
-	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; \
+	  if [ -n "$(FXBIND)" ]; then echo 'HEX CREATE FXT 50 CELLS ALLOT  FXT 50 CELLS 0 FILL'; \
+	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; fi; \
 	  for i in $(SLOTS); do \
 	    if [ $$i -lt 64 ]; then a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    else a=$$(printf '%X' $$((0x140005000 + (i - 64) * 0x40))); fi; \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; \
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; \
-	    echo "' X64-$$a $$i FX!"; done; } > $@.tmp && mv $@.tmp $@
+	    if [ -n "$(FXBIND)" ]; then echo "' X64-$$a $$i FX!"; fi; done; } > $@.tmp && mv $@.tmp $@
 # 0x1400206F0 of the HP's notepad (private TASK_X64_FIRST_LEAF 13c), -t prog64
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
