@@ -118,7 +118,7 @@ $(KERNEL): $(SRC_KERNEL)/forth.asm $(EMBEDDED) tools/pad_report.py | $(BUILD)
 
 # Create disk image
 # Bootloader at sector 0, kernel starting at sector 1
-$(IMAGE): $(BOOTLOADER) $(KERNEL)
+$(IMAGE): $(BOOTLOADER) $(KERNEL) tools/boot_gate.py
 	@echo "Creating disk image..."
 	cat $(BOOTLOADER) $(KERNEL) > $@
 	@# Pad to 1.44MB floppy size (optional, helps with some emulators)
@@ -142,7 +142,7 @@ $(EMBEDDED_FREE): $(EMBED_VOCABS_FREE) tools/embed-vocabs.py $(BUILD)/embed-voca
 $(KERNEL_FREE): $(SRC_KERNEL)/forth.asm $(EMBEDDED_FREE) | $(BUILD)
 	$(NASM) -f bin -dEMBED_FILE='"build/embedded-free.bin"' -o $@ $<
 
-$(IMAGE_FREE): $(BOOTLOADER) $(KERNEL_FREE)
+$(IMAGE_FREE): $(BOOTLOADER) $(KERNEL_FREE) tools/boot_gate.py
 	@echo "Creating free-tier disk image..."
 	cat $(BOOTLOADER) $(KERNEL_FREE) > $@
 	@echo "Free-tier image: $@ ($$(stat -c%s $@) bytes)"
@@ -1698,12 +1698,10 @@ $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 # table, 0x140023A10 and 0x140023930 (private TASK_X64_FIRST_LEAF 16c, 16e), each a
 # program of its own, -t prog64 on the corpus file at build time; each
 # program's XQREG line appended here, after the translator's text.
-# The file depends on what it carries (16f): its list of programs is here,
-# so the Makefile is a prerequisite (16e's first run used a copy still
-# holding 0x1400238F0), and so is the corpus file, listed after
-# CORPUS_ROOT's definition below. X64_22220_PROGS names the list once.
+# It depends on what it carries (16f, 17a): see GEN_TEST_INPUTS below.
+# X64_22220_PROGS names its list once.
 X64_22220_PROGS = 140022220 140023A10 140023930
-$(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) Makefile | $(BUILD)
+$(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
 	  for a in $(X64_22220_PROGS); do \
 	    $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x$$a || exit 1; \
@@ -1907,8 +1905,29 @@ test-kill-traps:
 # UBT LLM validation (single-binary, requires NVIDIA_API_KEY)
 # The driver corpus is read from CORPUS_ROOT and never copied into this repo.
 CORPUS_ROOT ?= $(HOME)/corpus
-# Prerequisites that name the corpus, here where CORPUS_ROOT is known.
-$(BUILD)/x64-22220-prog.fth: $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe
+# Every generated test input depends on what it carries (private
+# TASK_X64_FIRST_LEAF 16f, 17a; tests/test_make_wiring.py checks it): the
+# build/ files on the in-machine test images' lists, the four images and the
+# two volumes they attach. Their lists, addresses, flags and suite names are
+# this Makefile's text, so it is a prerequisite of each; and each lists the
+# corpus files it reads. Listed here, after every list and CORPUS_ROOT are
+# known (make expands a prerequisite list as it reads it). A fresh clone
+# never had the gap; a tree that built before did (16e's first run used a
+# build/x64-22220-prog.fth still holding 0x1400238F0).
+GEN_TEST_INPUTS = $(filter $(BUILD)/%,$(TEST_FTH) $(NTFS_READ_FTH) $(X64_FTH) $(URW_FONTS_FTH)) \
+	$(TEST_IMG) $(TEST_NTFS_IMG) $(TEST_X64_IMG) $(TEST_URW_FONTS_IMG) \
+	$(NTFS_READ_IMG) $(URW_FILES_IMG)
+$(GEN_TEST_INPUTS): Makefile
+REACTOS_NOTEPAD = $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe
+HP_NOTEPAD = $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe
+$(LEAF_FTH) $(XC_FTH) $(PROG_FTH) $(PROG2_FTH) $(PROG3_FTH) $(PROG4_FTH): $(REACTOS_NOTEPAD)
+$(addprefix $(BUILD)/,x64-22220-prog.fth x64-6f0-prog.fth x64-a10-prog.fth \
+	x64-leaf-prog.fth xc-hp64.fth): $(HP_NOTEPAD)
+# The corpus files make-volume.sh reads (its $$CORPUS/ lines).
+$(NTFS_READ_IMG): $(REACTOS_NOTEPAD) $(HP_NOTEPAD) \
+	$(addprefix $(CORPUS_ROOT)/,dell_26100_system32/notepad.exe \
+	hp_19045_input/en-US/input.dll.mui hp_19045_input/input.dll \
+	hp_19045_wordpad/en-US/wordpad.exe.mui hp_19045_notepad/en-US/notepad.exe.mui)
 ubt-llm-validate:
 	@echo "Running UBT LLM validation on i8042prt.sys..."
 	@cd tools/ubt-llm && python3 ubt_llm_validate.py \
