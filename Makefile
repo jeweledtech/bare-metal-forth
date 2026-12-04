@@ -1580,7 +1580,7 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # suite and maps the file from the volume; its -t prog64 Forth
 # (build/x64-leaf-prog.fth, build-time only); the host model's lines
 # (build/x64-ref-leaf.fth) run it; then the cases.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-hi.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(BUILD)/x64-ref-image3.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-lo.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64b-cases.fth $(BUILD)/x64-ref-image2.fth $(BUILD)/x64-store2-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-mem.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-check.fth $(BUILD)/x64-22a8-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22a8.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-hi.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(BUILD)/x64-ref-image3.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-lo.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64b-cases.fth $(BUILD)/x64-ref-image2.fth $(BUILD)/x64-store2-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-mem.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-cases.fth $(BUILD)/x64-ref-image4.fth $(BUILD)/x64-heap-prog.fth $(BUILD)/xc-heap64.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(PRIVATE_REPO)/tests/forth/xl-hsa64.fth $(BUILD)/x64-ref-heap.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-cases.fth $(BUILD)/x64-ref-image5.fth $(BUILD)/x64-heap2-prog.fth $(BUILD)/xc-heap64.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-check.fth $(PRIVATE_REPO)/tests/forth/xl-heap64b-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-check.fth $(BUILD)/x64-22a8-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22a8.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # Each generated file a test image loads is checked first by
 # tools/letter-hex.awk: no number whose first digit is a letter (owner ruling
@@ -1731,6 +1731,38 @@ $(BUILD)/x64-store-prog.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/x64-store2-pro
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; \
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; \
 	    if [ -n "$(FXBIND)" ]; then echo "' X64-$$a $$i FX!"; fi; done; } > $@.tmp && mv $@.tmp $@
+# XL-HEAP64 (private TASK_X64_FIRST_LEAF 20; owner 2026-12-03, the heap's
+# rulings): heapstore.asm, an image of our own apart from store.asm, assembled
+# here; its bytes into the stage and mapped (x64ref image, pinned as
+# heapimage) in a suite of its own; slots X64_HEAP_SLOTS (0-9, run natively
+# too) translated, each registered (XQREG) and bound into FXT at 60h + its
+# slot (group D0h + slot, XSA's FXT index); its call table from its own import
+# table, as the store image's; x64ref's heap part (slots 0-9 run natively on
+# the host model, pinned as heap). XL-HEAP64B maps the same image again for
+# the refusals, slots X64_HEAP2_SLOTS (10-20, the machine only): one suite
+# loading all 21 programs overran the dictionary at the 17th.
+$(BUILD)/x64heap.exe: $(X64REF_SRC)/heapstore.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+$(BUILD)/x64-ref-heap.fth $(BUILD)/x64-ref-image4.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64heap.exe $(X64REF_SRC)/x64ref.sha256
+	@part=$$(case $@ in *image4*) echo image;; *) echo heap;; esac); pin=$$(case $@ in *image4*) echo heapimage;; *) echo heap;; esac); \
+	$(X64REF_DIR)/x64ref $$part $(BUILD)/x64heap.exe > $@.raw || exit 1; \
+	want=$$(awk -v p=$$pin '$$2 == p { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $$pin reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi; \
+	{ if [ $$part = image ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-HEAP64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-image5.fth: $(BUILD)/x64-ref-image4.fth
+	sed 's/^SUITE XL-HEAP64$$/SUITE XL-HEAP64B/' $< > $@.tmp && grep -qx 'SUITE XL-HEAP64B' $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-heap-prog.fth: SLOTS = $(X64_HEAP_SLOTS)
+$(BUILD)/x64-heap2-prog.fth: SLOTS = $(X64_HEAP2_SLOTS)
+$(BUILD)/x64-heap-prog.fth $(BUILD)/x64-heap2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64heap.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  echo 'HEX CREATE FXT 70 CELLS ALLOT  FXT 70 CELLS 0 FILL'; \
+	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; \
+	  for i in $(SLOTS); do a=$$(printf '%X' $$((0x140001000 + i * 0x100))); \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64heap.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$((96 + i)) FX!"; done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-heap64.fth: $(BUILD)/x64heap.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64heap.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth > $@.tmp && mv $@.tmp $@
 # 0x1400206F0 of the HP's notepad (private TASK_X64_FIRST_LEAF 13c), -t prog64
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
@@ -1990,6 +2022,8 @@ X64_STORE_LOW = $(shell seq 0 $$(($(X64_STORE_CUT) - 1)))
 X64_STORE_SLOTS = $(filter-out $(X64_STORE_LOW),$(X64_STORE_ALL))
 X64_STORE0_SLOTS = $(filter $(X64_STORE_LOW),$(X64_STORE_ALL))
 X64_STORE2_SLOTS = 75 76 77 78 79
+X64_HEAP_SLOTS = $(shell seq 0 9)
+X64_HEAP2_SLOTS = $(shell seq 10 20)
 STAMPS = $(BUILD)/stamps
 $(if $(wildcard $(STAMPS)/.),,$(shell mkdir -p $(STAMPS)))
 # $(call stamp,name,value): the stamp's path, its file rewritten only when
@@ -2008,6 +2042,8 @@ $(BUILD)/x64-22220-prog.fth: $(call stamp,x64-22220-prog.fth,$(X64_22220_PROGS))
 $(BUILD)/x64-store-prog.fth: $(call stamp,x64-store-prog.fth,$(X64_STORE_SLOTS))
 $(BUILD)/x64-store2-prog.fth: $(call stamp,x64-store2-prog.fth,$(X64_STORE2_SLOTS))
 $(BUILD)/x64-store0-prog.fth: $(call stamp,x64-store0-prog.fth,$(X64_STORE0_SLOTS))
+$(BUILD)/x64-heap-prog.fth: $(call stamp,x64-heap-prog.fth,$(X64_HEAP_SLOTS))
+$(BUILD)/x64-heap2-prog.fth: $(call stamp,x64-heap2-prog.fth,$(X64_HEAP2_SLOTS))
 $(BUILD)/x64-ref-store-hi.fth $(BUILD)/x64-ref-store-lo.fth: $(call stamp,x64-ref-store-cut,$(X64_STORE_CUT))
 $(FLAGS_FORMS): $(call stamp,flag-kind-cut,$(FLAG_KIND_CUT))
 $(BUILD)/xl-flagforms64.fth: $(call stamp,xl-flagforms64.fth,$(FLAGFORMS64_ARGS))
