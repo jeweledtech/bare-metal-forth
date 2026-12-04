@@ -26,6 +26,7 @@ VARIABLE T-H   VARIABLE T-L     VARIABLE T-OLDHK
 VARIABLE T-DEF VARIABLE T-DRT
 VARIABLE T-SO  VARIABLE T-CUR
 VARIABLE T-B0  VARIABLE T-B1  VARIABLE T-BSE
+VARIABLE T-WIDE \ results past T-ACT's 16, or 0
 CREATE T-ACT 16 CELLS ALLOT
 CREATE T-LBL 12 ALLOT  CREATE T-SNM 16 ALLOT
 CREATE T-FLBL 12 ALLOT \ label of the first failing case
@@ -62,16 +63,20 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
 : T{ ( "label" -- ) WORD T-LBL 11 CMOVE 0 T-LBL 11 + C!
   1 T# +! T-SKIP @ IF T-PAST}T EXIT THEN T-LBL T-TYPEZ SPACE
   DEPTH T-D0 ! RP@ T-RP ! HERE @ T-H ! LATEST @ T-L !
-  T-SDEP @ T-SO ! T-SCUR @ T-CUR ! BASE @ T-B0 ! ;
+  T-SDEP @ T-SO ! T-SCUR @ T-CUR ! BASE @ T-B0 ! 0 T-WIDE ! ;
 : T-DROP ( -- ) BEGIN DEPTH T-D0 @ > WHILE DROP REPEAT ;
 : -> ( i*x -- ) BASE @ T-B1 ! T-B0 @ BASE !
   DEPTH T-D0 @ - DUP T-D1 ! DUP 0 > IF
-  DUP 16 > IF DROP T-DROP ELSE 0 DO T-ACT I CELLS + !
+  DUP 16 > IF T-WIDE ! T-DROP ELSE 0 DO T-ACT I CELLS + !
   LOOP THEN ELSE DROP THEN ; IMMEDIATE
 : T-HDR ( -- ) T-BAD @ 0= IF CR ." FAIL " T-SNM T-TYPEZ
   ."  case " T-LBL T-TYPEZ CR T-FAIL @ 0= IF T# @ T-FAIL !
   T-LBL T-FLBL 12 CMOVE THEN THEN 1 T-BAD ! ;
-: T-CMP ( j*x -- ) DEPTH T-D0 @ - DUP T-NE ! T-D1 @ <> IF
+\ T-CMP: more than 16 results (T-WIDE) fails the case by
+\ name; they were never kept, so nothing is compared.
+: T-CMP ( j*x -- ) T-WIDE @ IF T-HDR ."   results: "
+  T-WIDE @ T-N. ." , more than 16" CR T-DROP EXIT THEN
+  DEPTH T-D0 @ - DUP T-NE ! T-D1 @ <> IF
   T-HDR ."   results: want " T-NE @ . ." got " T-D1 @ . CR
   ELSE T-NE @ 0 > IF T-NE @ 0 DO T-ACT I CELLS + @ OVER <>
   IF T-HDR ."   item " I . ." want " DUP . ." got "
