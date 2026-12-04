@@ -585,7 +585,7 @@ check(f'no generated test input lists the whole Makefile ({len(inputs)} inputs)'
 CARRIED = ['build/' + n for n in (
     'leaf-407c67.fth', 'prog-401d33.fth', 'prog-401d14.fth', 'prog-401648.fth',
     'prog-40429c.fth', 'x64-6f0-prog.fth', 'x64-a10-prog.fth', 'x64-leaf-prog.fth',
-    'x64-22220-prog.fth', 'x64-store-prog.fth', 'xl-flagforms64.fth',
+    'x64-22220-prog.fth', 'x64-store-prog.fth', 'x64-store2-prog.fth', 'xl-flagforms64.fth',
     'test.img', 'test-ntfs.img', 'test-x64.img', 'test-urw-fonts.img')]
 no_stamp, unlisted = [], []
 for t in inputs:
