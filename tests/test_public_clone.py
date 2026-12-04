@@ -17,6 +17,15 @@ no QEMU is started.
           it and tools/translator absent FAILS.
   P5 (2)  VOCAB_SOURCES follows PRIVATE_REPO, not ../forthos-vocabularies.
   P6 (1)  port_inventory.py --check: 0 problems.
+  P7 (4)  make -n on each image target ends within N_LIMIT seconds and starts
+          no nested make that calls itself (private TASK_X64_FIRST_LEAF 16f:
+          16a's first rule for build/blocks.img ran `$(MAKE) write-catalog`,
+          which make runs even under -n while skipping the dd before it, so
+          each level found the image missing and recursed without end;
+          test-public-clone took 6275 s in a snapshot).
+Every make -n here has N_LIMIT seconds; a timeout fails its check, and each
+command runs in a process group of its own, killed whole on a timeout (a
+timeout used to kill only the top make and leave the chain running).
 
 Usage: test_public_clone.py [<patch>]
 With a patch (`git diff HEAD`, saved to a file), the clone of HEAD has it
@@ -27,12 +36,15 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOTAL = 127
+TOTAL = 131
+N_LIMIT = 10
 
 # The 32 that run in a public clone: 31 on the free kernel, and the host-only
 # test-sync-copies (private TASK_SYNC_COPIES). (Measured, M1/M2;
@@ -98,12 +110,17 @@ ENV = {k: v for k, v in os.environ.items()
 
 
 def run(cmd, cwd, timeout=300):
+    # A group of its own, in the caller's session: a timeout kills the group
+    # whole, and the snapshot's limit, which stops the session, still reaches it.
+    p = subprocess.Popen(cmd, cwd=cwd, env=ENV, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, process_group=0)
     try:
-        p = subprocess.run(cmd, cwd=cwd, env=ENV, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=timeout)
-        return p.returncode, p.stdout.decode('utf-8', 'replace')
-    except subprocess.TimeoutExpired as e:
-        return 124, (e.stdout or b'').decode('utf-8', 'replace') + '\n[timeout]'
+        out = p.communicate(timeout=timeout)[0]
+        return p.returncode, out.decode('utf-8', 'replace')
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        out = p.communicate()[0]
+        return 124, (out or b'').decode('utf-8', 'replace') + '\n[timeout]'
 
 
 def make(args, cwd, timeout=300):
@@ -142,15 +159,39 @@ try:
     src = open(os.path.join(PUB, 'Makefile')).read().replace('\\\n', ' ')
     wired = re.search(r'^test:(.*)$', src, re.M).group(1).split()
     for t in ALL + [t for t in wired if t not in ALL]:
-        rc, out = make(['-n', t], PUB)
+        rc, out = make(['-n', t], PUB, N_LIMIT)
         bad = [ln for ln in out.split('\n') if 'No rule to make target' in ln]
-        check(f'P1 {t}: make -n starts it', not bad and t in wired,
-              bad[0].strip() if bad else (f'not on test:' if t not in wired else ''))
+        check(f'P1 {t}: make -n starts it', not bad and t in wired and rc != 124,
+              bad[0].strip() if bad else (f'not on test:' if t not in wired else
+                                          f'[timeout] past {N_LIMIT} s' if rc == 124 else ''))
+
+    print('\nP7: make -n on the image targets ends, and no nested make calls itself')
+    log = os.path.join(TMP, 'makes.log')
+    wrap = os.path.join(TMP, 'make-w')
+    # Each make, this one and any nested one, logs its level and arguments;
+    # past level 4 it refuses, so a recursion is caught, not left to run.
+    open(wrap, 'w').write(f'#!/bin/sh\necho "${{MAKELEVEL:-0}} $*" >> {log}\n'
+                          f'[ "${{MAKELEVEL:-0}}" -ge 4 ] && exit 2\n'
+                          f'exec {shutil.which("make")} "$@"\n')
+    os.chmod(wrap, 0o755)
+    for t in ('build/bmforth.img', 'build/blocks.img', 'build/combined.img', 'forth-test-image'):
+        open(log, 'w').close()
+        t0 = time.time()
+        rc, out = run([wrap, '--no-print-directory', '-n', t, f'MAKE={wrap}'], PUB, N_LIMIT)
+        secs = time.time() - t0
+        calls = [ln.split(' ', 1) for ln in open(log).read().splitlines()]
+        args = [a.replace(f'MAKE={wrap}', '').split() for _, a in calls]
+        again = [' '.join(a) for i, a in enumerate(args) if i and a in args[:i]]
+        deep = max((int(lv) for lv, _ in calls), default=0)
+        check(f'P7 {t}: make -n ends within {N_LIMIT} s, no nested make calls itself',
+              rc == 0 and not again and deep < 4,
+              f'exit {rc}, {secs:.1f} s, {len(calls)} makes, deepest level {deep}, '
+              f'repeated: {again[:2]}')
 
     print('\nP2: each skip-whole target skips by its guard, naming the mode')
     for t, reason in SKIP.items():
         want = f'SKIPPED (public mode: PRIVATE_REPO absent): {t}, {reason}'
-        rc, out = make(['-n', t], PUB)
+        rc, out = make(['-n', t], PUB, N_LIMIT)
         first = next((ln.strip() for ln in out.split('\n') if ln.strip()), '')
         if f'tests/run_mode.py {t}' not in first:
             check(f'P2 {t}: guard first, then "{want}"', False,
