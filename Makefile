@@ -1598,7 +1598,7 @@ $(TRANSLATOR_BIN): $(wildcard tools/translator/src/*/*.c tools/translator/includ
 	$(MAKE) -s -C tools/translator >/dev/null
 $(LEAF_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t leaf -f 0x407c67 && \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe $(LEAF_ARGS) && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 # The call table of ReactOS notepad (private TASK_S3B stage 4): one row per
 # import slot, made here at build time from the corpus file by the private
@@ -1611,22 +1611,22 @@ $(XC_FTH): $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_impor
 # XL-BLOCK, never a committed copy (ruling 8).
 $(PROG_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x401d33 && \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe $(PROG_ARGS) && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 # 0x401d14, the file-exists check (private TASK_S3B section 10), the same way.
 $(PROG2_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x401d14 && \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe $(PROG2_ARGS) && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 # 0x401648, StringCchPrintfW (private TASK_S3B section 14a), the same way.
 $(PROG3_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x401648 && \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe $(PROG3_ARGS) && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 # 0x40429c, DIALOG_Printing_DialogProc (private TASK_S3B section 14b), the same way.
 $(PROG4_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK DEFINITIONS'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe -t prog -f 0x40429c && \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe $(PROG4_ARGS) && \
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 # Each part defines into FORTH (the runner reclaims only FORTH) and opens its
 # suite; the private cases file after it holds the cases and END-SUITE.
@@ -1686,7 +1686,7 @@ $(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth: $(BUILD)/x64-ref-%.fth: $
 # the translator's text, which it leaves as it is.
 $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  for i in $$(seq 0 74); do [ $$i = 61 ] || [ $$i = 64 ] && continue; \
+	  for i in $(X64_STORE_SLOTS); do \
 	    if [ $$i -lt 64 ]; then a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    else a=$$(printf '%X' $$((0x140005000 + (i - 64) * 0x40))); fi; \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; \
@@ -1698,7 +1698,7 @@ $(BUILD)/x64-store-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 # table, 0x140023A10 and 0x140023930 (private TASK_X64_FIRST_LEAF 16c, 16e), each a
 # program of its own, -t prog64 on the corpus file at build time; each
 # program's XQREG line appended here, after the translator's text.
-# It depends on what it carries (16f, 17a): see GEN_TEST_INPUTS below.
+# It depends on what it carries (16f, 17a): its stamp, below.
 # X64_22220_PROGS names its list once.
 X64_22220_PROGS = 140022220 140023A10 140023930
 $(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
@@ -1708,7 +1708,7 @@ $(BUILD)/x64-22220-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-6f0-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x1400206F0 || exit 1; } > $@.tmp && mv $@.tmp $@
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe $(X64_6F0_ARGS) || exit 1; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/xc-hp64.fth: $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth | $(BUILD)
 	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth > $@.tmp && mv $@.tmp $@
 # The store image's call table (private TASK_X64_FIRST_LEAF 13b): one row per
@@ -1723,13 +1723,13 @@ $(BUILD)/xc-store64.fth: $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/xl_calltabl
 # call tree, direct calls, -t prog64 on the corpus file: build-time only.
 $(BUILD)/x64-a10-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x140023A10 || exit 1; } > $@.tmp && mv $@.tmp $@
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe $(X64_A10_ARGS) || exit 1; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-leaf-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe -t prog64 -f 0x14000175C || exit 1; } > $@.tmp && mv $@.tmp $@
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe $(X64_LEAF_ARGS) || exit 1; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/xl-flagforms64.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; echo 'SUITE XL-FLAGS64'; \
-	  $(TRANSLATOR_BIN) -t flagforms -f 8; } > $@.tmp && mv $@.tmp $@
+	  $(TRANSLATOR_BIN) $(FLAGFORMS64_ARGS); } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	$(X64REF_DIR)/x64ref $* > $@.raw
 	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
@@ -1905,19 +1905,48 @@ test-kill-traps:
 # UBT LLM validation (single-binary, requires NVIDIA_API_KEY)
 # The driver corpus is read from CORPUS_ROOT and never copied into this repo.
 CORPUS_ROOT ?= $(HOME)/corpus
-# Every generated test input depends on what it carries (private
-# TASK_X64_FIRST_LEAF 16f, 17a; tests/test_make_wiring.py checks it): the
-# build/ files on the in-machine test images' lists, the four images and the
-# two volumes they attach. Their lists, addresses, flags and suite names are
-# this Makefile's text, so it is a prerequisite of each; and each lists the
-# corpus files it reads. Listed here, after every list and CORPUS_ROOT are
-# known (make expands a prerequisite list as it reads it). A fresh clone
-# never had the gap; a tree that built before did (16e's first run used a
-# build/x64-22220-prog.fth still holding 0x1400238F0).
-GEN_TEST_INPUTS = $(filter $(BUILD)/%,$(TEST_FTH) $(NTFS_READ_FTH) $(X64_FTH) $(URW_FONTS_FTH)) \
-	$(TEST_IMG) $(TEST_NTFS_IMG) $(TEST_X64_IMG) $(TEST_URW_FONTS_IMG) \
-	$(NTFS_READ_IMG) $(URW_FILES_IMG)
-$(GEN_TEST_INPUTS): Makefile
+# Every generated test input depends on exactly what carries its inputs
+# (private TASK_X64_FIRST_LEAF 16f, 17a, revised by the owner 2026-12-03;
+# tests/test_make_wiring.py checks it). A recipe's list, address or mode
+# lives in a variable here, written to a stamp, $(STAMPS)/<name>.stamp, at
+# parse time and only when its content differs, so the file depends on the
+# stamp and an unrelated Makefile edit rebuilds nothing. ($(file ...) reads
+# and writes without a fork; a FORCE rule, as embed-vocabs.list's, would
+# leave make -q saying "out of date" for ever. Even make -n writes a stamp
+# whose value changed.) The pattern-rule inputs (xl-flagforms-N,
+# xl-flagstores-x, x64-ref-*) carry theirs in their own name. Each file also
+# lists the corpus files it reads. Listed here, after every list and
+# CORPUS_ROOT are known (make expands a prerequisite list as it reads it).
+LEAF_ARGS = -t leaf -f 0x407c67
+PROG_ARGS = -t prog -f 0x401d33
+PROG2_ARGS = -t prog -f 0x401d14
+PROG3_ARGS = -t prog -f 0x401648
+PROG4_ARGS = -t prog -f 0x40429c
+X64_6F0_ARGS = -t prog64 -f 0x1400206F0
+X64_A10_ARGS = -t prog64 -f 0x140023A10
+X64_LEAF_ARGS = -t prog64 -f 0x14000175C
+FLAGFORMS64_ARGS = -t flagforms -f 8
+X64_STORE_SLOTS = $(filter-out 61 64,$(shell seq 0 74))
+STAMPS = $(BUILD)/stamps
+$(if $(wildcard $(STAMPS)/.),,$(shell mkdir -p $(STAMPS)))
+# $(call stamp,name,value): the stamp's path, its file rewritten only when
+# value differs from what it holds (equal when each contains the other).
+stamp = $(if $(and $(findstring x$(strip $(2))x,x$(file <$(STAMPS)/$(1).stamp)x),$(findstring x$(file <$(STAMPS)/$(1).stamp)x,x$(strip $(2))x)),,$(file >$(STAMPS)/$(1).stamp,$(strip $(2))))$(STAMPS)/$(1).stamp
+$(LEAF_FTH): $(call stamp,leaf-407c67.fth,$(LEAF_ARGS))
+$(PROG_FTH): $(call stamp,prog-401d33.fth,$(PROG_ARGS))
+$(PROG2_FTH): $(call stamp,prog-401d14.fth,$(PROG2_ARGS))
+$(PROG3_FTH): $(call stamp,prog-401648.fth,$(PROG3_ARGS))
+$(PROG4_FTH): $(call stamp,prog-40429c.fth,$(PROG4_ARGS))
+$(BUILD)/x64-6f0-prog.fth: $(call stamp,x64-6f0-prog.fth,$(X64_6F0_ARGS))
+$(BUILD)/x64-a10-prog.fth: $(call stamp,x64-a10-prog.fth,$(X64_A10_ARGS))
+$(BUILD)/x64-leaf-prog.fth: $(call stamp,x64-leaf-prog.fth,$(X64_LEAF_ARGS))
+$(BUILD)/x64-22220-prog.fth: $(call stamp,x64-22220-prog.fth,$(X64_22220_PROGS))
+$(BUILD)/x64-store-prog.fth: $(call stamp,x64-store-prog.fth,$(X64_STORE_SLOTS))
+$(BUILD)/xl-flagforms64.fth: $(call stamp,xl-flagforms64.fth,$(FLAGFORMS64_ARGS))
+$(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
+$(TEST_NTFS_IMG): $(call stamp,test-ntfs.img,$(NTFS_READ_FTH))
+$(TEST_X64_IMG): $(call stamp,test-x64.img,$(X64_FTH))
+$(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
 REACTOS_NOTEPAD = $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe
 HP_NOTEPAD = $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe
 $(LEAF_FTH) $(XC_FTH) $(PROG_FTH) $(PROG2_FTH) $(PROG3_FTH) $(PROG4_FTH): $(REACTOS_NOTEPAD)

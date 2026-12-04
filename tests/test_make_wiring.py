@@ -497,8 +497,9 @@ db = subprocess.run(['make', '-pRrq', '-f', MAKEFILE, '.WIRING-NONE'],
                     cwd=ROOT_DIR, capture_output=True, text=True).stdout
 m = re.search(r'^build/x64-22220-prog\.fth:(.*)$', db, re.M)
 pre = m.group(1).split() if m else []
-check('build/x64-22220-prog.fth lists the Makefile and the corpus file',
-      'Makefile' in pre and any(p.endswith('hp_19045_notepad/notepad.exe')
+# (17a, the owner's revision: its stamp, not the whole Makefile)
+check('build/x64-22220-prog.fth lists its stamp and the corpus file',
+      'build/stamps/x64-22220-prog.fth.stamp' in pre and any(p.endswith('hp_19045_notepad/notepad.exe')
                                 for p in pre), f'prerequisites {pre}')
 
 # Every generated test input depends on what it carries (owner 2026-12-03,
