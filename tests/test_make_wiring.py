@@ -44,6 +44,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tempfile
 
 MAKEFILE = os.path.normpath(os.path.join(
@@ -427,6 +428,76 @@ except Exception as e:  # the red: no load_costs / save_costs yet
     ok, detail = False, repr(e)
 check('test_snapshot.py names a target with no timing entry and its '
       'default; a passing run writes the seconds back', ok, detail)
+
+# The snapshot's limits (owner 2026-12-03, private TASK_X64_FIRST_LEAF 16f):
+# test-public-clone ran 6275 s against an entry of 2 s, passed, and wrote
+# 6275 back as its normal time. A target's limit is 3 x its entry, at least
+# 60 s, never over 600 s; a run past it is stopped by its recorded PID and
+# fails. A passing run writes back no time over 3 x the entry (at least 30 s):
+# it names the target, the old and the new time, and leaves the entry.
+try:
+    got = {e: snap.limit_for(e) for e in (2, 30, 100, 448, 6275)}
+    ok, detail = got == {2: 60, 30: 90, 100: 300, 448: 600, 6275: 600}, str(got)
+except Exception as e:
+    ok, detail = False, repr(e)
+check('test_snapshot.py limit: 3 x the entry, floor 60 s, ceiling 600 s',
+      ok, detail)
+try:
+    with tempfile.TemporaryDirectory() as d:
+        tab = os.path.join(d, 't.tsv')
+        open(tab, 'w').write('2\t0\ttest-a\n100\t0\ttest-c\n12\t0\ttest-d\n')
+        notes = snap.save_costs(tab, {'test-a': 6275, 'test-b': 7,
+                                      'test-c': 250, 'test-d': 31})
+        rows = snap.read_table(tab)
+    want_rows = {'test-a': (2, '0'), 'test-b': (7, '0'), 'test-c': (250, '0'),
+                 'test-d': (12, '0')}
+    want_notes = [
+        'timing: test-a measured 6275 s, entry 2 s: over 3 x the entry '
+        '(at least 30 s); the entry is left for the owner',
+        'timing: test-d measured 31 s, entry 12 s: over 3 x the entry '
+        '(at least 30 s); the entry is left for the owner']
+    ok = rows == want_rows and notes == want_notes
+    detail = f'{rows} {notes}'
+except Exception as e:
+    ok, detail = False, repr(e)
+check('test_snapshot.py writes back no time over 3 x the entry (floor 30 s), '
+      'names it and leaves the entry', ok, detail)
+try:
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, 'x.log')
+        t0 = time.time()
+        s, rc, note, pid = snap.run_target(
+            ['sh', '-c', 'sleep 600 & sleep 600 & wait'], d, dict(os.environ),
+            log, 2, 'test-x')
+        took = time.time() - t0
+        time.sleep(0.5)
+        left = []
+        for p in os.listdir('/proc'):
+            if p.isdigit():
+                try:
+                    if os.getsid(int(p)) == pid:
+                        left.append(p)
+                except OSError:
+                    pass
+    ok = (rc == 'limit' and took < 2 + 15 and f'pid {pid}' in note
+          and note.startswith('LIMIT test-x') and not left)
+    detail = f'rc {rc!r}, {took:.1f} s, note {note!r}, left {left}'
+except Exception as e:
+    ok, detail = False, repr(e)
+check('test_snapshot.py stops a target past its limit by its recorded PID, '
+      'fails it, leaves no process', ok, detail)
+
+# A generated test input depends on what it carries (owner 2026-12-03,
+# private TASK_X64_FIRST_LEAF 16f): build/x64-22220-prog.fth's list of
+# programs is in its recipe, so the Makefile is a prerequisite, and so is the
+# corpus file it translates. 16e's first run used a stale copy.
+db = subprocess.run(['make', '-pRrq', '-f', MAKEFILE, '.WIRING-NONE'],
+                    cwd=ROOT_DIR, capture_output=True, text=True).stdout
+m = re.search(r'^build/x64-22220-prog\.fth:(.*)$', db, re.M)
+pre = m.group(1).split() if m else []
+check('build/x64-22220-prog.fth lists the Makefile and the corpus file',
+      'Makefile' in pre and any(p.endswith('hp_19045_notepad/notepad.exe')
+                                for p in pre), f'prerequisites {pre}')
 
 print(f'\nPassed: {passed}/{passed + failed}')
 sys.exit(0 if failed == 0 else 1)
