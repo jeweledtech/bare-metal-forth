@@ -210,16 +210,33 @@ def interrupt(signum, _frame):
             pass
 
 
-def qemu_left():
+def qemu_left(root=None):
+    root = root or ROOT
     left = []
     for d in os.listdir('/proc'):
+        if not d.isdigit() or int(d) == os.getpid():
+            continue
         try:
             cmd = open(f'/proc/{d}/cmdline', 'rb').read().replace(b'\0', b' ').decode(errors='replace')
         except (OSError, ValueError):
             continue
-        if 'qemu-system' in cmd and ROOT in cmd:
+        if 'qemu-system' in cmd and root in cmd:
             left.append(d)
     return left
+
+
+def remove_root(root, wait):
+    """Remove the snapshot's folder once no QEMU of its own is left, waiting
+    up to `wait` seconds for the recipes' traps to end them (private
+    TASK_X64_FIRST_LEAF 17b: a stopped run kept the folder for a QEMU already
+    on its way out). Returns whether it was removed."""
+    t0 = time.time()
+    while qemu_left(root) and time.time() - t0 < wait:
+        time.sleep(0.2)
+    if qemu_left(root) or not os.path.isfile(os.path.join(root, MARK)):
+        return False
+    shutil.rmtree(root)
+    return True
 
 
 def main():
@@ -325,11 +342,9 @@ def main():
     except subprocess.CalledProcessError as e:
         head.append(f'SETUP FAIL: {" ".join(e.cmd)}\n{e.stdout}\n{e.stderr}')
     finally:
-        left = qemu_left()
-        if left:
-            head.append(f'QEMU still running from the snapshot (pids {" ".join(left)}); {ROOT} kept')
-        elif os.path.isfile(os.path.join(ROOT, MARK)):
-            shutil.rmtree(ROOT)
+        if not remove_root(ROOT, GRACE) and os.path.isdir(ROOT):
+            head.append(f'QEMU still running from the snapshot after {GRACE} s '
+                        f'(pids {" ".join(qemu_left())}); {ROOT} kept')
         os.makedirs(os.path.join(PUB, 'build'), exist_ok=True)
         out = os.path.join(PUB, 'build', 'test-snapshot.txt')
         open(out, 'w').write('\n'.join(head) + '\n')

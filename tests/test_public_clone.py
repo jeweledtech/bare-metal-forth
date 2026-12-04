@@ -109,11 +109,15 @@ ENV = {k: v for k, v in os.environ.items()
                     'PRIVATE_REPO', 'PRIVATE_REPO_ORIGIN')}
 
 
+CHILD = []   # the command running now, for the stop handler
+
+
 def run(cmd, cwd, timeout=300):
     # A group of its own, in the caller's session: a timeout kills the group
     # whole, and the snapshot's limit, which stops the session, still reaches it.
     p = subprocess.Popen(cmd, cwd=cwd, env=ENV, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, process_group=0)
+    CHILD[:] = [p]
     try:
         out = p.communicate(timeout=timeout)[0]
         return p.returncode, out.decode('utf-8', 'replace')
@@ -121,6 +125,26 @@ def run(cmd, cwd, timeout=300):
         os.killpg(p.pid, signal.SIGKILL)
         out = p.communicate()[0]
         return 124, (out or b'').decode('utf-8', 'replace') + '\n[timeout]'
+    finally:
+        CHILD[:] = []
+
+
+def stopped(signum, _frame):
+    # Stopped from outside (the snapshot's limit, a TERM, Ctrl+C): the running
+    # command's group is killed, then SystemExit runs the finally below, which
+    # removes the clone (private TASK_X64_FIRST_LEAF 17b: a TERM used to end
+    # this script before it, leaving a 91 MB clone).
+    for p in CHILD:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    print(f'\nstopped by signal {signum}: the clone is removed', flush=True)
+    raise SystemExit(128 + signum)
+
+
+for _s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    signal.signal(_s, stopped)
 
 
 def make(args, cwd, timeout=300):
