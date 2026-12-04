@@ -19,3 +19,17 @@ T{ S4 4 5 +
   -> 9 }T
 T{ S5 7 -> 7 }T
 END-SUITE
+\ RUNNER-WIDE (private TASK_X64_FIRST_LEAF 19b, owner
+\ 2026-12-03): a case with more than 16 results fails by name.
+\ The runner keeps 16 (T-ACT); W1's 17 were dropped and its
+\ expected values compared with W0's stale ones and the cell
+\ after T-ACT, so it passed by accident. forth_launch.py
+\ expects RESULT RUNNER-WIDE FAIL case W1 2/3.
+SUITE RUNNER-WIDE
+T{ W0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+  -> 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 }T
+T{ W1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  -> T-ACT 16 CELLS + @
+  1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 }T
+T{ W2 7 -> 7 }T
+END-SUITE
