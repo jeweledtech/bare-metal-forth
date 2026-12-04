@@ -581,5 +581,71 @@ no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
            if 'tools/boot_gate.py' not in _prereqs(rules, t)[0]]
 check('the two boot images list the boot gate', not no_gate, f'missing: {no_gate}')
 
+# A stopped run removes its temporary clone (owner 2026-12-03, private
+# TASK_X64_FIRST_LEAF 17b): 16f's limit stopped test_public_clone and left
+# its 91 MB clone, and a stopped snapshot kept its folder while a QEMU was
+# still on its way out.
+def _session_left(sid):
+    left = []
+    for p in os.listdir('/proc'):
+        if p.isdigit():
+            try:
+                if os.getsid(int(p)) == sid:
+                    left.append(p)
+            except OSError:
+                pass
+    return left
+
+
+try:
+    import glob
+    import signal
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, TMPDIR=d)
+        for k in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'PRIVATE_REPO'):
+            env.pop(k, None)
+        p = subprocess.Popen([sys.executable, os.path.join(ROOT, 'tests', 'test_public_clone.py')],
+                             cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        t0 = time.time()
+        while time.time() - t0 < 60 and not glob.glob(os.path.join(d, 'pubclone-*', 'w', 'pub', 'Makefile')):
+            time.sleep(0.1)
+        made = bool(glob.glob(os.path.join(d, 'pubclone-*')))
+        os.kill(p.pid, signal.SIGTERM)
+        try:
+            rc = p.wait(20)
+        except subprocess.TimeoutExpired:
+            rc = 'still running'
+        time.sleep(0.3)
+        kept = glob.glob(os.path.join(d, 'pubclone-*'))
+        left = _session_left(p.pid)
+        for q in left:
+            try:
+                os.kill(int(q), signal.SIGKILL)
+            except OSError:
+                pass
+    ok, detail = made and rc != 'still running' and not kept and not left, \
+        f'clone made {made}, exit {rc}, kept {kept}, processes left {left}'
+except Exception as e:
+    ok, detail = False, repr(e)
+check('test_public_clone, stopped by TERM, removes its clone and leaves no process', ok, detail)
+
+try:
+    with tempfile.TemporaryDirectory() as d:
+        root = os.path.join(d, 'forthos-snapshot')
+        os.makedirs(os.path.join(root, 'lane0'))
+        open(os.path.join(root, snap.MARK), 'w').write('0\n')
+        q = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(2)',
+                              'qemu-system-x86_64', root])
+        t0 = time.time()
+        gone = snap.remove_root(root, 10)
+        took = time.time() - t0
+        q.wait()
+    ok = gone and not os.path.exists(root) and 1.5 < took < 10
+    detail = f'removed {gone}, exists {os.path.exists(root)}, {took:.1f} s'
+except Exception as e:
+    ok, detail = False, repr(e)
+check('test_snapshot.py waits for its QEMUs to go, then removes its folder', ok, detail)
+
 print(f'\nPassed: {passed}/{passed + failed}')
 sys.exit(0 if failed == 0 else 1)
