@@ -1838,7 +1838,6 @@ $(BUILD)/x64-ref-mcpys.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	{ echo 'ONLY FORTH DEFINITIONS HEX'; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/xc-dell64.fth: $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
 	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(DELL_NOTEPAD) $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
-$(addprefix $(BUILD)/,x64-mcpys-prog.fth x64-ref-mcpys.fth xc-dell64.fth): $(DELL_NOTEPAD)
 # The rows the call-table maker reads (private TASK_X64_FIRST_LEAF 20):
 # xl-win64.fth's MAP64 comments and xl-win64-rows.txt's (rows longer than a
 # block line, never loaded into the machine), as one file.
@@ -2110,6 +2109,7 @@ $(LEAF_FTH) $(XC_FTH) $(PROG_FTH) $(PROG2_FTH) $(PROG3_FTH) $(PROG4_FTH): $(REAC
 $(addprefix $(BUILD)/,x64-22220-prog.fth x64-6f0-prog.fth x64-a10-prog.fth \
 	x64-leaf-prog.fth x64-22a8-prog.fth x64-ref-22a8.fth xc-hp64.fth \
 	x64-hfree-prog.fth x64-ref-hfree.fth): $(HP_NOTEPAD)
+$(addprefix $(BUILD)/,x64-mcpys-prog.fth x64-ref-mcpys.fth xc-dell64.fth): $(DELL_NOTEPAD)
 # The corpus files make-volume.sh reads (its $$CORPUS/ lines).
 $(NTFS_READ_IMG): $(REACTOS_NOTEPAD) $(HP_NOTEPAD) \
 	$(addprefix $(CORPUS_ROOT)/,dell_26100_system32/notepad.exe \
