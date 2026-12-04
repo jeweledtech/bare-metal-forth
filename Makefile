@@ -1541,12 +1541,13 @@ PROG4_FTH = $(BUILD)/prog-40429c.fth
 # each opening its own suite so the runner reclaims it before the next
 # (all at once do not fit), checked in the machine against the processor's
 # own flags by the private suites xl-flags*-cases.fth.
-FLAGS_FTH = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth) $(BUILD)/xl-flagstores-a.fth $(BUILD)/xl-flagstores-b.fth
+FLAGS_FORMS = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth $(BUILD)/xl-flagshifts-$(p).fth)
+FLAGS_FTH = $(foreach p,4 2 1,$(BUILD)/xl-flagforms-$(p).fth $(BUILD)/xl-flagshifts-$(p).fth) $(BUILD)/xl-flagstores-a.fth $(BUILD)/xl-flagstores-b.fth
 # test-ntfs-read's image is closed to new translated functions (owner
 # 2026-12-02): its floor, XL-40429C's case Z0, is 8,192 B free where that
 # suite starts. Another 32-bit function to run in the machine: ask the owner
 # about moving these suites to an image of their own first.
-NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth
+NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/forth/xl-native.fth $(BUILD)/mem-rows.fth $(LEAF_FTH) $(PRIVATE_REPO)/tests/forth/xl-block-cases.fth $(XC_FTH) $(PRIVATE_REPO)/tests/forth/xl-win32-cases.fth $(PROG_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d33-cases.fth $(PROG2_FTH) $(PRIVATE_REPO)/tests/forth/xl-401d14-cases.fth $(PRIVATE_REPO)/tests/forth/xl-flags-cases.fth $(BUILD)/xl-flagforms-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4-cases.fth $(BUILD)/xl-flagshifts-4.fth $(PRIVATE_REPO)/tests/forth/xl-flags-4b-cases.fth $(BUILD)/xl-flagforms-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2-cases.fth $(BUILD)/xl-flagshifts-2.fth $(PRIVATE_REPO)/tests/forth/xl-flags-2b-cases.fth $(BUILD)/xl-flagforms-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1-cases.fth $(BUILD)/xl-flagshifts-1.fth $(PRIVATE_REPO)/tests/forth/xl-flags-1b-cases.fth $(BUILD)/xl-flagstores-a.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sa-cases.fth $(BUILD)/xl-flagstores-b.fth $(PRIVATE_REPO)/tests/forth/xl-flags-sb-cases.fth $(PROG3_FTH) $(PRIVATE_REPO)/tests/forth/xl-401648-cases.fth $(PROG4_FTH) $(PRIVATE_REPO)/tests/forth/xl-40429c-cases.fth
 # test-x64 (private TASK_X64_FIRST_LEAF section 8; owner 2026-12-02, a
 # one-time exception to the rule against new targets that boot QEMU, made
 # because test-ntfs-read's image had about 4 KB of dictionary left where its
@@ -1579,7 +1580,7 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # suite and maps the file from the volume; its -t prog64 Forth
 # (build/x64-leaf-prog.fth, build-time only); the host model's lines
 # (build/x64-ref-leaf.fth) run it; then the cases.
-X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(BUILD)/x64-ref-image2.fth $(BUILD)/x64-store2-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-mem.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+X64_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-hi.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(BUILD)/x64-ref-image3.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-lo.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64b-cases.fth $(BUILD)/x64-ref-image2.fth $(BUILD)/x64-store2-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-mem.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # Each generated file a test image loads is checked first by
 # tools/letter-hex.awk: no number whose first digit is a letter (owner ruling
@@ -1630,9 +1631,17 @@ $(PROG4_FTH): $(TRANSLATOR_BIN) | $(BUILD)
 	  echo 'ONLY FORTH DEFINITIONS'; } > $@.tmp && mv $@.tmp $@
 # Each part defines into FORTH (the runner reclaims only FORTH) and opens its
 # suite; the private cases file after it holds the cases and END-SUITE.
-$(BUILD)/xl-flagforms-%.fth: $(TRANSLATOR_BIN) | $(BUILD)
+# Each width's formulas are two suites (private TASK_X64_FIRST_LEAF 18c: one
+# suite was under the runner's 8,192 B margin): xl-flagforms-N (XL-FLAGSN,
+# kinds below FLAG_KIND_CUT) and xl-flagshifts-N (XL-FLAGSNB, the shifts), both
+# written by one pass of tools/flag-cut.awk over one run of the translator.
+$(BUILD)/xl-flagforms-%.fth $(BUILD)/xl-flagshifts-%.fth: $(TRANSLATOR_BIN) tools/flag-cut.awk | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK'; echo 'SUITE XL-FLAGS$*'; \
-	  $(TRANSLATOR_BIN) -t flagforms -f $*; } > $@.tmp && mv $@.tmp $@
+	  $(TRANSLATOR_BIN) -t flagforms -f $*; } > $(BUILD)/xl-flagforms-$*.all
+	awk -v cut=$(FLAG_KIND_CUT) -v lo=$(BUILD)/xl-flagforms-$*.tmp \
+	  -v hi=$(BUILD)/xl-flagshifts-$*.tmp -f tools/flag-cut.awk $(BUILD)/xl-flagforms-$*.all
+	mv $(BUILD)/xl-flagforms-$*.tmp $(BUILD)/xl-flagforms-$*.fth
+	mv $(BUILD)/xl-flagshifts-$*.tmp $(BUILD)/xl-flagshifts-$*.fth
 $(BUILD)/xl-flagstores-%.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK'; \
 	  echo 'SUITE XL-FSTORE-$(shell echo $* | tr a-z A-Z)'; \
@@ -1681,6 +1690,16 @@ $(BUILD)/x64-ref-image.fth $(BUILD)/x64-ref-store.fth $(BUILD)/x64-ref-mem.fth: 
 # XL-MEM64 (17d) maps the same image again, in a suite of its own.
 $(BUILD)/x64-ref-image2.fth: $(BUILD)/x64-ref-image.fth
 	sed 's/^SUITE XL-FSTORE64$$/SUITE XL-MEM64/' $< > $@.tmp && grep -qx 'SUITE XL-MEM64' $@.tmp && mv $@.tmp $@
+# XL-FSTORE64B (18c): store.asm's slots below X64_STORE_CUT, the same image
+# mapped again; their x64ref lines split from the pinned whole by one pass of
+# tools/store-cut.awk at the same cut, so programs and lines agree.
+$(BUILD)/x64-ref-image3.fth: $(BUILD)/x64-ref-image.fth
+	sed 's/^SUITE XL-FSTORE64$$/SUITE XL-FSTORE64B/' $< > $@.tmp && grep -qx 'SUITE XL-FSTORE64B' $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-store-hi.fth $(BUILD)/x64-ref-store-lo.fth &: $(BUILD)/x64-ref-store.fth tools/store-cut.awk
+	awk -v cut=$(X64_STORE_CUT) -v lo=$(BUILD)/x64-ref-store-lo.tmp -v hi=$(BUILD)/x64-ref-store-hi.tmp \
+	  -f tools/store-cut.awk $(BUILD)/x64-ref-store.fth
+	mv $(BUILD)/x64-ref-store-lo.tmp $(BUILD)/x64-ref-store-lo.fth
+	mv $(BUILD)/x64-ref-store-hi.tmp $(BUILD)/x64-ref-store-hi.fth
 # The 75 slots of store.asm (73-74, 16b: pointers as assembled), 40h each from 140001000, from 64 on at 140005000 (27-30,
 # private TASK_X64_FIRST_LEAF 9b: r8-r15 in every role; 31-38, 11c: writes to
 # memory, a write to .text, a loop that never ends; 39-45, 12b: calls; 46-50,
@@ -1691,16 +1710,24 @@ $(BUILD)/x64-ref-image2.fth: $(BUILD)/x64-ref-image.fth
 # the translator's text, which it leaves as it is. Slots 75-79 (17d: memset,
 # memcpy, SetLastError, GetLastError; 78 and 79 their faults) are
 # x64-store2-prog.fth, XL-MEM64's, a suite of its own: XL-FSTORE64's programs
-# leave its cases too little of the dictionary for five more.
+# leave its cases too little of the dictionary for five more. 18c: XL-FSTORE64
+# itself was under the runner's 8,192 B margin; slots below X64_STORE_CUT are
+# x64-store0-prog.fth, XL-FSTORE64B's. Each file opens with FXT, the table XSA
+# runs a line's slot from, and binds each program into it by its slot, here
+# from the same list, so no hand-kept list can disagree with it.
 $(BUILD)/x64-store-prog.fth: SLOTS = $(X64_STORE_SLOTS)
+$(BUILD)/x64-store0-prog.fth: SLOTS = $(X64_STORE0_SLOTS)
 $(BUILD)/x64-store2-prog.fth: SLOTS = $(X64_STORE2_SLOTS)
-$(BUILD)/x64-store-prog.fth $(BUILD)/x64-store2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
+$(BUILD)/x64-store-prog.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/x64-store2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64store.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  echo 'HEX CREATE FXT 50 CELLS ALLOT  FXT 50 CELLS 0 FILL'; \
+	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; \
 	  for i in $(SLOTS); do \
 	    if [ $$i -lt 64 ]; then a=$$(printf '%X' $$((0x140001000 + i * 0x40))); \
 	    else a=$$(printf '%X' $$((0x140005000 + (i - 64) * 0x40))); fi; \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64store.exe -t prog64 -f 0x$$a || exit 1; \
-	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; \
+	    echo "' X64-$$a $$i FX!"; done; } > $@.tmp && mv $@.tmp $@
 # 0x1400206F0 of the HP's notepad (private TASK_X64_FIRST_LEAF 13c), -t prog64
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
@@ -1924,7 +1951,8 @@ CORPUS_ROOT ?= $(HOME)/corpus
 # and writes without a fork; a FORCE rule, as embed-vocabs.list's, would
 # leave make -q saying "out of date" for ever. Even make -n writes a stamp
 # whose value changed.) The pattern-rule inputs (xl-flagforms-N,
-# xl-flagstores-x, x64-ref-*) carry theirs in their own name. Each file also
+# xl-flagstores-x, x64-ref-*) carry theirs in their own name; the flag forms
+# and the store's split lines also carry a cut, stamped below. Each file also
 # lists the corpus files it reads. Listed here, after every list and
 # CORPUS_ROOT are known (make expands a prerequisite list as it reads it).
 LEAF_ARGS = -t leaf -f 0x407c67
@@ -1936,13 +1964,21 @@ X64_6F0_ARGS = -t prog64 -f 0x1400206F0
 X64_A10_ARGS = -t prog64 -f 0x140023A10
 X64_LEAF_ARGS = -t prog64 -f 0x14000175C
 FLAGFORMS64_ARGS = -t flagforms -f 8
-X64_STORE_SLOTS = $(filter-out 61 64,$(shell seq 0 74))
+# 18c: one cut splits store.asm's slots between XL-FSTORE64 (at or above)
+# and XL-FSTORE64B (below), the programs here and the x64ref lines by
+# tools/store-cut.awk; one cut splits each width's flag formulas by kind.
+X64_STORE_CUT = 31
+FLAG_KIND_CUT = 6
+X64_STORE_ALL = $(filter-out 61 64,$(shell seq 0 74))
+X64_STORE_LOW = $(shell seq 0 $$(($(X64_STORE_CUT) - 1)))
+X64_STORE_SLOTS = $(filter-out $(X64_STORE_LOW),$(X64_STORE_ALL))
+X64_STORE0_SLOTS = $(filter $(X64_STORE_LOW),$(X64_STORE_ALL))
 X64_STORE2_SLOTS = 75 76 77 78 79
 STAMPS = $(BUILD)/stamps
 $(if $(wildcard $(STAMPS)/.),,$(shell mkdir -p $(STAMPS)))
 # $(call stamp,name,value): the stamp's path, its file rewritten only when
 # value differs from what it holds (equal when each contains the other).
-stamp = $(if $(and $(findstring x$(strip $(2))x,x$(file <$(STAMPS)/$(1).stamp)x),$(findstring x$(file <$(STAMPS)/$(1).stamp)x,x$(strip $(2))x)),,$(file >$(STAMPS)/$(1).stamp,$(strip $(2))))$(STAMPS)/$(1).stamp
+stamp = $(eval STAMP_OLD := $$(file <$(STAMPS)/$(1).stamp))$(if $(and $(findstring x$(strip $(2))x,x$(STAMP_OLD)x),$(findstring x$(STAMP_OLD)x,x$(strip $(2))x)),,$(file >$(STAMPS)/$(1).stamp,$(strip $(2))))$(STAMPS)/$(1).stamp
 $(LEAF_FTH): $(call stamp,leaf-407c67.fth,$(LEAF_ARGS))
 $(PROG_FTH): $(call stamp,prog-401d33.fth,$(PROG_ARGS))
 $(PROG2_FTH): $(call stamp,prog-401d14.fth,$(PROG2_ARGS))
@@ -1954,6 +1990,9 @@ $(BUILD)/x64-leaf-prog.fth: $(call stamp,x64-leaf-prog.fth,$(X64_LEAF_ARGS))
 $(BUILD)/x64-22220-prog.fth: $(call stamp,x64-22220-prog.fth,$(X64_22220_PROGS))
 $(BUILD)/x64-store-prog.fth: $(call stamp,x64-store-prog.fth,$(X64_STORE_SLOTS))
 $(BUILD)/x64-store2-prog.fth: $(call stamp,x64-store2-prog.fth,$(X64_STORE2_SLOTS))
+$(BUILD)/x64-store0-prog.fth: $(call stamp,x64-store0-prog.fth,$(X64_STORE0_SLOTS))
+$(BUILD)/x64-ref-store-hi.fth $(BUILD)/x64-ref-store-lo.fth: $(call stamp,x64-ref-store-cut,$(X64_STORE_CUT))
+$(FLAGS_FORMS): $(call stamp,flag-kind-cut,$(FLAG_KIND_CUT))
 $(BUILD)/xl-flagforms64.fth: $(call stamp,xl-flagforms64.fth,$(FLAGFORMS64_ARGS))
 $(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
 $(TEST_NTFS_IMG): $(call stamp,test-ntfs.img,$(NTFS_READ_FTH))
