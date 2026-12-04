@@ -562,7 +562,7 @@ inputs = sorted({f for v in ('TEST_FTH', 'NTFS_READ_FTH', 'X64_FTH', 'URW_FONTS_
 no_mk, no_corpus = [], []
 for t in inputs:
     pre, rec = _prereqs(rules, t)
-    if 'Makefile' not in pre:
+    if 'Makefile' in pre:
         no_mk.append(t)
     # make's database prints recipes unexpanded: expand their variables first
     text = re.sub(r'\$\((\w+)\)', lambda m: ' '.join(_var(m.group(1))), ' '.join(rec))
@@ -573,8 +573,68 @@ for t in inputs:
             named |= {corpus + '/' + p for p in
                       re.findall(r'\$CORPUS/([\w./-]+)', open(sc).read())}
     no_corpus += [f'{t} <- {c}' for c in sorted(named) if c not in pre]
-check(f'every generated test input lists the Makefile ({len(inputs)} inputs)',
-      len(inputs) >= 30 and not no_mk, f'{len(no_mk)} do not: {" ".join(no_mk)}')
+check(f'no generated test input lists the whole Makefile ({len(inputs)} inputs)',
+      len(inputs) >= 30 and not no_mk, f'{len(no_mk)} do: {" ".join(no_mk)}')
+# 17a, revised by the owner (2026-12-03): each input depends on exactly what
+# carries its inputs. A recipe's list, address or mode in this Makefile is
+# written to a stamp, build/stamps/<name>.stamp, rewritten only when its
+# content changes, and the input depends on it; an unrelated edit rebuilds
+# nothing. The pattern-rule inputs (xl-flagforms-N, xl-flagstores-x,
+# x64-ref-*) carry theirs in their own name.
+CARRIED = ['build/' + n for n in (
+    'leaf-407c67.fth', 'prog-401d33.fth', 'prog-401d14.fth', 'prog-401648.fth',
+    'prog-40429c.fth', 'x64-6f0-prog.fth', 'x64-a10-prog.fth', 'x64-leaf-prog.fth',
+    'x64-22220-prog.fth', 'x64-store-prog.fth', 'xl-flagforms64.fth',
+    'test.img', 'test-ntfs.img', 'test-x64.img', 'test-urw-fonts.img')]
+no_stamp, unlisted = [], []
+for t in inputs:
+    pre, rec = _prereqs(rules, t)
+    explicit = bool(rules.get(t, [[], []])[1])
+    text = ' '.join(rec)
+    carries = explicit and bool(re.search(r'-t \w+|\bfor \w+ in\b|make-test-image', text))
+    if carries and t not in CARRIED:
+        unlisted.append(t)
+    if t in CARRIED and f'build/stamps/{os.path.basename(t)}.stamp' not in pre:
+        no_stamp.append(t)
+check(f'each input whose recipe carries a list, address or mode depends on its '
+      f'stamp ({len(CARRIED)})', not no_stamp and not unlisted,
+      f'no stamp: {" ".join(no_stamp)}; carries but not named here: {" ".join(unlisted)}')
+try:
+    with tempfile.TemporaryDirectory() as d:
+        tb = os.path.join(d, 'build')
+
+        def _parse(extra=(), mk=MAKEFILE):
+            subprocess.run(['make', '-s', '--no-print-directory', '-f', mk, f'BUILD={tb}']
+                           + list(extra) + ['--eval', 'pv-stamps: ; @:', 'pv-stamps'],
+                           cwd=ROOT_DIR, capture_output=True, text=True)
+            sd = os.path.join(tb, 'stamps')
+            return {n: (os.stat(os.path.join(sd, n)).st_mtime_ns,
+                        open(os.path.join(sd, n)).read())
+                    for n in (os.listdir(sd) if os.path.isdir(sd) else [])}
+
+        def _moved(a, b):
+            return sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
+        s0 = _parse()
+        same = _moved(s0, _parse())
+        progs = _parse(['X64_22220_PROGS=140022220 140023A10'])
+        one = _moved(s0, progs)
+        s1 = _parse()
+        lst = _moved(s1, _parse(['URW_FONTS_FTH=tests/forth/runner.fth']))
+        s2 = _parse()
+        mk2 = os.path.join(d, 'Makefile')
+        txt = open(MAKEFILE).read().replace('Running Makefile wiring gate...',
+                                            'Running the Makefile wiring gate...')
+        open(mk2, 'w').write(txt + '\n# an unrelated edit\n')
+        other = _moved(s2, _parse(mk=mk2))
+    ok = (len(s0) == len(CARRIED) and not same
+          and one == ['x64-22220-prog.fth.stamp'] and lst == ['test-urw-fonts.img.stamp']
+          and not other)
+    detail = (f'{len(s0)} stamps; unchanged parse moved {same}; a changed program list '
+              f'moved {one}; a changed image list moved {lst}; an unrelated edit moved {other}')
+except Exception as e:
+    ok, detail = False, repr(e)
+check('a changed list moves its one stamp; an unrelated Makefile edit moves none',
+      ok, detail)
 check('every generated test input lists the corpus files it reads',
       not no_corpus, f'{len(no_corpus)} missing: {"; ".join(no_corpus)}')
 no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
