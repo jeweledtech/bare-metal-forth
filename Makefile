@@ -1756,13 +1756,13 @@ $(BUILD)/x64-heap-prog.fth: SLOTS = $(X64_HEAP_SLOTS)
 $(BUILD)/x64-heap2-prog.fth: SLOTS = $(X64_HEAP2_SLOTS)
 $(BUILD)/x64-heap-prog.fth $(BUILD)/x64-heap2-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64heap.exe
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
-	  echo 'HEX CREATE FXT 70 CELLS ALLOT  FXT 70 CELLS 0 FILL'; \
+	  echo 'HEX CREATE FXT 80 CELLS ALLOT  FXT 80 CELLS 0 FILL'; \
 	  echo ': FX! ( xt i -- ) CELLS FXT + ! ; DECIMAL'; \
 	  for i in $(SLOTS); do a=$$(printf '%X' $$((0x140001000 + i * 0x100))); \
 	    $(TRANSLATOR_BIN) $(BUILD)/x64heap.exe -t prog64 -f 0x$$a || exit 1; \
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$((96 + i)) FX!"; done; } > $@.tmp && mv $@.tmp $@
-$(BUILD)/xc-heap64.fth: $(BUILD)/x64heap.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth | $(BUILD)
-	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64heap.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-heap64.fth: $(BUILD)/x64heap.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64heap.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
 # 0x1400206F0 of the HP's notepad (private TASK_X64_FIRST_LEAF 13c), -t prog64
 # on the corpus file at build time, as 0x140023A10's below; and the file's call
 # table, as the store image's.
@@ -1793,13 +1793,18 @@ $(BUILD)/x64-ref-22a8.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	@want=$$(awk '$$2 == "22a8" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the 22a8 reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ echo 'ONLY FORTH DEFINITIONS HEX'; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
-$(BUILD)/xc-hp64.fth: $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth | $(BUILD)
-	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth > $@.tmp && mv $@.tmp $@
+# The rows the call-table maker reads (private TASK_X64_FIRST_LEAF 20):
+# xl-win64.fth's MAP64 comments and xl-win64-rows.txt's (rows longer than a
+# block line, never loaded into the machine), as one file.
+$(BUILD)/xl-win64-rows.txt: $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-win64-rows.txt | $(BUILD)
+	cat $^ > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-hp64.fth: $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
 # The store image's call table (private TASK_X64_FIRST_LEAF 13b): one row per
 # import and delay-load slot, by name, from xl-win64.fth's MAP64 lines and
 # names.txt, bound to the file's CRC-32.
-$(BUILD)/xc-store64.fth: $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth | $(BUILD)
-	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(PRIVATE_REPO)/tests/forth/xl-win64.fth > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-store64.fth: $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64store.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
 # 0x14000175C of the HP's notepad (private TASK_X64_FIRST_LEAF 9d), -t prog64
 # on the corpus file at build time: build-time only, never committed, never
 # run natively anywhere; the machine maps the same file from the volume.
