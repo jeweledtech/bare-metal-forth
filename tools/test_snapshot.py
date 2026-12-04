@@ -164,6 +164,47 @@ def port_base(path):
     return 2200 + (b % 34) * 200
 
 
+def port_uses():
+    """Every (offset, form) any target's QEMU uses from its port base."""
+    import json
+    t = json.load(open(os.path.join(PUB, 'tools', 'qemu_ports.json')))
+    return sorted({(e['offset'], e['form']) for r in t.values()
+                   for f in r.values() for e in f if 'offset' in e})
+
+
+def pick_bases(n, real_base, is_free=None):
+    """n port blocks (200 ports each, 2200 up to 8800), skipping the real
+    tree's and any block where a port some target would use is busy: one
+    line for each block skipped, naming the busy port and the block taken
+    in its place. Whatever holds the port is not touched. No n free blocks:
+    fails by name."""
+    if is_free is None:
+        sys.path.insert(0, os.path.join(PUB, 'tools'))
+        import ports_free
+        is_free = ports_free.free
+    uses, bases, notes, skipped = port_uses(), [], [], []
+    for b in range(2200, 9000, 200):
+        if len(bases) == n:
+            break
+        if b == real_base:
+            continue
+        busy = next((b + o for o, f in uses if not is_free(b + o, f)), None)
+        if busy is None:
+            bases.append(b)
+            while skipped:
+                sb, sp = skipped.pop(0)
+                notes.append(f'ports: port {sp} busy in block {sb}; '
+                             f'clone {len(bases) - 1} moved to block {b} '
+                             f'(the holder is not touched)')
+        else:
+            skipped.append((b, busy))
+    if len(bases) < n:
+        sys.exit(f'test-snapshot: REFUSED: no free port block for clone '
+                 f'{len(bases)} of {n} (2200-8800, every port a target uses '
+                 f'checked; busy: {" ".join(str(p) for _, p in skipped)})')
+    return bases, notes
+
+
 def lane_build(i, pub_c, priv_c, priv_real):
     lane = os.path.join(ROOT, f'lane{i}')
     pub, priv = os.path.join(lane, 'forthos'), os.path.join(lane, 'forthos-vocabularies')
@@ -258,11 +299,9 @@ def main():
     pub_c = sh(['git', 'rev-parse', a.public + '^{commit}'], PUB).strip()
     priv_c = sh(['git', 'rev-parse', a.private + '^{commit}'], priv_real).strip()
     real_base = port_base(PUB)
-    bases = [b for b in range(2200, 9000, 200) if b != real_base][:a.clones]
-    if len(bases) < a.clones or len(set(bases)) != len(bases):
-        sys.exit(f'test-snapshot: REFUSED: no {a.clones} distinct port bases')
+    bases, port_notes = pick_bases(a.clones, real_base)
     head = [f'public  {pub_c}  {PUB}', f'private {priv_c}  {priv_real}', f'clones  {a.clones}',
-            f'ports   {" ".join(map(str, bases))} (real tree {real_base})']
+            f'ports   {" ".join(map(str, bases))} (real tree {real_base})'] + port_notes
     for name, tree in (('public', PUB), ('private', priv_real)):
         st = sh(['git', '--no-optional-locks', 'status', '--porcelain'], tree).splitlines()
         head += [f'not included ({name}, uncommitted): {ln[3:]}' for ln in st if not ln.startswith('??')]

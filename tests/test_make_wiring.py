@@ -724,5 +724,40 @@ except Exception as e:
     ok, detail = False, repr(e)
 check('test_snapshot.py waits for its QEMUs to go, then removes its folder', ok, detail)
 
+# The snapshot's port blocks (owner 2026-12-03, private TASK_X64_FIRST_LEAF
+# 19a): a published port inside a clone's block (3000, then 3010) failed
+# test-smoke by PORT BUSY. A block with any busy port, at any offset a target
+# uses, is skipped with a line naming the port and the block moved to; the
+# holder is never touched; no free block left fails by name.
+import socket as _socket
+try:
+    base0, notes0 = snap.pick_bases(2, None)
+    hold = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+    hold.bind(('127.0.0.1', base0[0] + 10))
+    hold.listen(1)
+    try:
+        base1, notes1 = snap.pick_bases(2, None)
+    finally:
+        hold.close()
+    held = base0[0] + 10
+    ok = (base0[0] not in base1 and base1[0] == base0[1] and len(notes1) == 1
+          and f'port {held} busy' in notes1[0]
+          and f'block {base0[0]}' in notes1[0]
+          and f'moved to block {base1[0]}' in notes1[0])
+    detail = f'{base0} {notes0} then, {held} held: {base1} {notes1}'
+except Exception as e:  # the red: no pick_bases yet
+    ok, detail = False, repr(e)
+check('test_snapshot.py skips a port block with a busy port (offset +10) '
+      'and names the port and the block it moved to', ok, detail)
+try:
+    snap.pick_bases(1, None, is_free=lambda port, form: False)
+    ok, detail = False, 'no refusal'
+except SystemExit as e:
+    ok, detail = 'no free port block' in str(e), str(e)
+except Exception as e:
+    ok, detail = False, repr(e)
+check('test_snapshot.py fails by name when no free port block is left',
+      ok, detail)
+
 print(f'\nPassed: {passed}/{passed + failed}')
 sys.exit(0 if failed == 0 else 1)
