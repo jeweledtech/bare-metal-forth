@@ -731,20 +731,36 @@ check('test_snapshot.py waits for its QEMUs to go, then removes its folder', ok,
 # holder is never touched; no free block left fails by name.
 import socket as _socket
 try:
-    base0, notes0 = snap.pick_bases(2, None)
+    # One real port held at +10 in a block B; only B's ports are measured
+    # (the bind rule of ports_free), every other block counts as free, so
+    # ports other runs hold (a snapshot's own clones) cannot move the answer.
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import ports_free as _pf
     hold = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
-    hold.bind(('127.0.0.1', base0[0] + 10))
+    blk = None
+    for b in range(2200, 8000, 200):
+        if not all(_pf.free(b + o, f) for o, f in snap.port_uses()):
+            continue
+        try:
+            hold.bind(('127.0.0.1', b + 10))
+            blk = b
+            break
+        except OSError:
+            continue
     hold.listen(1)
     try:
-        base1, notes1 = snap.pick_bases(2, None)
+        inb = lambda port, form: (_pf.free(port, form)
+                                  if blk <= port < blk + 200 else True)
+        nb = (blk - 2200) // 200 + 1
+        base1, notes1 = snap.pick_bases(nb, None, is_free=inb)
     finally:
         hold.close()
-    held = base0[0] + 10
-    ok = (base0[0] not in base1 and base1[0] == base0[1] and len(notes1) == 1
-          and f'port {held} busy' in notes1[0]
-          and f'block {base0[0]}' in notes1[0]
-          and f'moved to block {base1[0]}' in notes1[0])
-    detail = f'{base0} {notes0} then, {held} held: {base1} {notes1}'
+    want = [b for b in range(2200, 9000, 200) if b != blk][:nb]
+    held = blk + 10
+    ok = (base1 == want and len(notes1) == 1
+          and f'port {held} busy in block {blk}' in notes1[0]
+          and f'moved to block {blk + 200}' in notes1[0])
+    detail = f'held {held}: {base1} {notes1}, want {want}'
 except Exception as e:  # the red: no pick_bases yet
     ok, detail = False, repr(e)
 check('test_snapshot.py skips a port block with a busy port (offset +10) '
