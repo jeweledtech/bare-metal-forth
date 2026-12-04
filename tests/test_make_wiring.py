@@ -664,18 +664,31 @@ try:
                                             'Running the Makefile wiring gate...')
         open(mk2, 'w').write(txt + '\n# an unrelated edit\n')
         other = _moved(s2, _parse(mk=mk2), 'an unrelated Makefile edit')
+        # A stamp read back with its trailing newline kept (private
+        # TASK_X64_FIRST_LEAF 20i: make 4.3's $(file <) keeps it in some
+        # parses, depending on string lengths) must not be rewritten. Each
+        # stamp gets one more newline; one parse; none may move.
+        s4 = _parse()
+        sd = os.path.join(tb, 'stamps')
+        for n in s4:
+            with open(os.path.join(sd, n), 'a') as f:
+                f.write('\n')
+        s4 = {n: (os.stat(os.path.join(sd, n)).st_mtime_ns,
+                  open(os.path.join(sd, n)).read()) for n in s4}
+        kept = _moved(s4, _parse(), 'a stamp read back with its newline kept')
     ok = (len(s0) == len(CARRIED) + len(CUTS) and not same
           and one == ['x64-22220-prog.fth.stamp'] and lst == ['test-urw-fonts.img.stamp']
           and cutmv == ['x64-ref-store-cut.stamp', 'x64-store-prog.fth.stamp',
                         'x64-store0-prog.fth.stamp']
-          and not other)
+          and not other and not kept)
     detail = (f'{len(s0)} stamps; unchanged parse moved {same}; a changed program list '
               f'moved {one}; a changed image list moved {lst}; a changed store cut moved '
-              f'{cutmv}; an unrelated edit moved {other}')
+              f'{cutmv}; an unrelated edit moved {other}; with a newline kept moved '
+              f'{len(kept)} of {len(s4)}')
 except Exception as e:
     ok, detail = False, repr(e)
 check('a changed list moves its one stamp, a changed cut both its parts; an unrelated '
-      'Makefile edit moves none',
+      'Makefile edit moves none, nor a stamp read back with its newline kept',
       ok, detail)
 if not ok:
     for step, a, b, mv in STAMP_STEPS:
