@@ -11,7 +11,11 @@
 \ checks CURRENT is FORTH and no search-order entry is at or
 \ above SUITE's HERE; if not, the suite fails (case RECLAIM)
 \ and nothing is reclaimed. A word a later file uses goes
-\ above its file's SUITE line.
+\ above its file's SUITE line. Before that it fails the suite
+\ (case DICT) if fewer than T-MARGIN bytes are free (owner
+\ 2026-12-03: 8,192 B, above the kernel's own 2,048 B compile
+\ limit, DICT_BACKSTOP). HERE at END-SUITE is the suite's peak:
+\ a case may not leave HERE moved.
 DECIMAL
 \ RP@ ( -- a ) push ebp ; NEXT = 55 AD FF 20, no assembler
 CREATE RP@ HERE @ HERE @ 4 - ! 85 C, 173 C, 255 C, 32 C,
@@ -96,7 +100,17 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
   T-FAIL @ 0= IF T# @ 1+ T-FAIL ! S" RECLAIM" T-FLBL SWAP
   CMOVE 0 T-FLBL 7 + C! THEN EXIT THEN
   T-MH @ HERE !  T-ML @ LATEST !  T-MF @ T-SFL ! ;
-: END-SUITE ( -- ) T-OLDHK @ ABORT-HOOK ! T-RECLAIM
+\ T-ROOM: the free dictionary (DICT_LIMIT, 80000h, less HERE)
+\ at the suite's end, before anything is reclaimed.
+8192 CONSTANT T-MARGIN  524288 CONSTANT T-DLIM
+: T-DEC. ( n -- ) BASE @ >R DECIMAL . R> BASE ! ;
+: T-ROOM ( -- ) T-DLIM HERE @ - DUP T-MARGIN < IF
+  CR ." FAIL " T-SNM T-TYPEZ ."  case DICT: " T-DEC.
+  ." bytes free, under " T-MARGIN T-DEC. CR
+  T-FAIL @ 0= IF T# @ 1+ T-FAIL !
+  S" DICT" T-FLBL SWAP CMOVE 0 T-FLBL 4 + C! THEN
+  ELSE DROP THEN ;
+: END-SUITE ( -- ) T-OLDHK @ ABORT-HOOK ! T-ROOM T-RECLAIM
   CR ." RESULT "
   T-SNM T-TYPEZ T-FAIL @ IF ."  FAIL case " T-FLBL T-TYPEZ
   SPACE T-FAIL @ T-N. ELSE ."  PASS " T# @ T-N. THEN ." /"
