@@ -124,11 +124,6 @@ asserted so a renamed suite cannot shrink the union silently. The
 | letter | red | suite | what is wrong |
 |---|---|---|---|
 | (f) | `x64_RED_byte_reg_sil_under_rex` | decoder | reg 4-7 at size 1 under REX is SPL/BPL/SIL/DIL |
-| (g) | `x64_RED_truncated_imm32_refused` | decoder | immediate read past the code buffer |
-| (g) | `x64_RED_truncated_disp32_refused` | decoder | displacement read past the code buffer |
-| (r1) | `x64_RED_r1_push_iz_opsize16` | decoder | `66 68` Iz read at a fixed 4 bytes |
-| (r2) | `x64_RED_r2_test_eax_iz_opsize16` | decoder | `66 A9` likewise |
-| (r3) | `x64_RED_r3_test_ev_iz_opsize16` | decoder | `66 F7 /0` likewise |
 | (u) | `x64_RED_u_0f_map_matches_oracle` | decoder | the hand-typed no-ModRM list vs the oracle |
 | (v) | `x86_RED_v_addr_size_prefix_disp16` | decoder | legacy `67` makes mod=10 a disp16 |
 | (y) | `x64_RED_y_lea_register_form_invalid` | decoder | `8D C0` LEA register form is #UD |
@@ -613,7 +608,7 @@ duplicated (d)/(d-k). Where no log survives, the closure is listed as
 **closed, no log**, and its only record is the `FIXED <date>` comment
 written into the suite's `xfail_names[]` when the name was retired.
 
-**With a banked gate log** (43 letters, 78 names, counted from the rows 2026-10-18; before (d') this line said 38 and 73, which no count of the rows gave: the rows give 42 and 77. Logs in `docs/evidence/`; (d')'s is in the private repo's):
+**With a banked gate log** (47 letters, 83 names, counted from the rows 2026-12-05; 43 and 78 on 2026-10-18; before (d') this line said 38 and 73, which no count of the rows gave: the rows give 42 and 77. Logs in `docs/evidence/`; (d')'s is in the private repo's):
 
 | closed | letter(s) | gate log | names on its XPASS lines |
 |---|---|---|---|
@@ -652,6 +647,8 @@ written into the suite's `xfail_names[]` when the name was retired.
 | 2026-09-25 | (bu) | `fix-bu-corrective-xpass-gate-2026-09-25.log` | 1 (MAP-PHYS is `( phys size -- virt )`, with the dropped third argument on a 50-char line of its own. The first build failed U3 on a line past column 64 (`fix-bu-xpass-gate-2026-09-25.log`), and the red was restated. The corrective equals its text prediction on 1,338 of 1,338, with 232 moved) |
 | 2026-09-25 | (bw) | `fix-bw-xpass-gate-2026-09-25.log` | 1 (`walk stopped` on its own line; every (bt) line on all 10 drivers ≤ 64; 1,338 of 1,338 equal the text prediction, 3 moved) |
 | 2026-10-18 | (d') | `fix-dprime-xpass-gate-2026-10-18.log` (private) | 1 (REX.B on PUSH/POP 50+r/58+r and MOV B0+r/B8+r: `41 54` is PUSH R12, `41 B9` is MOV R9D; private TASK_UBT_X64_DECODE_XREF) |
+| 2026-12-04 | (r1) (r2) (r3) | private TASK_X64_FIRST_LEAF 26a (private) | 3 (each Iz read at 2 bytes under a 16-bit operand: `66 68`, `66 A9`, `66 F7 /0`; red a5c1c87, green 0f83017. The rows were left here when the names left the suite; suite-census, not run at the time, found it on 2026-12-05) |
+| 2026-12-04 | (g) | private TASK_X64_FIRST_LEAF 26b (private) | 2 (every decoder reader bounded: a read past the buffer is no instruction; 75c0449, the xfails removed in their own call. Left here likewise, found the same way) |
 
 † **Banked 2026-09-23 from the session's scratch directory**, where the
 gate run had written it. Each is the verbatim gate output, copied
@@ -680,7 +677,7 @@ by name:
 pair): (ai), 2026-09-23, controls in the translator's
 `measure/comparer-controls/`.
 
-**Total closed: 56 letters** (43 + 12 + (ai)), counted from the rows above. The lesson from the "no log" rows is the
+**Total closed: 60 letters** (47 + 12 + (ai)), counted from the rows above. The lesson from the "no log" rows is the
 fourth lineage rule's corollary again: *keep every gate log.* Six of this
 week's logs survived only because the scratch directory had not been
 cleared.
