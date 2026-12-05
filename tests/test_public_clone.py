@@ -5,9 +5,9 @@ TASK_PUBLIC_CLONE_SUITE).
 A clone of this repo's committed HEAD in a mktemp directory, with no
 private repo beside it (public mode at the Makefile default), host only:
 no QEMU is started.
-  P1 (87) make -n <t> never stops at "No rule to make target", for every
-          target on test: (the pinned 87 and the clone's test: line).
-  P2 (33) each skip-whole target runs its run-mode guard first, ends with
+  P1 (88) make -n <t> never stops at "No rule to make target", for every
+          target on test: (the pinned 88 and the clone's test: line).
+  P2 (34) each skip-whole target runs its run-mode guard first, ends with
           its exact SKIPPED line, exits 0 and builds no build/combined.img.
   P3 (1)  the free tier builds the usual names from the free set:
           build/kernel.bin = build/kernel-free.bin.
@@ -43,7 +43,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOTAL = 131
+TOTAL = 133
 N_LIMIT = 10
 
 # The 32 that run in a public clone: 31 on the free kernel, and the host-only
@@ -57,14 +57,14 @@ test-carrier-write-safe test-memdisk test-mirror test-hal test-hal-match test-ne
 test-vocabs test-integration test-file-stream test-net-flush-lf test-console-band
 test-search-order test-vocab-dedup test-window-forms test-double-cell
 test-forth83 test-forth test-vbe-boot test-vbe-nostub test-sync-copies'''.split()
-# The 33 that skip whole, and the reason each names (test-ntfs-read by
-# private TASK_READ_AND_REBUILD_FORMS slice 1, test-x64 by private
-# TASK_X64_FIRST_LEAF section 8, test-urw-fonts by private
+# The 34 that skip whole, and the reason each names (test-ntfs-read by
+# private TASK_READ_AND_REBUILD_FORMS slice 1, test-x64 and test-x64b by
+# private TASK_X64_FIRST_LEAF section 8 (split 2026-12-05), test-urw-fonts by private
 # TASK_UNICORN_WRITER fonts step 3, test-lic-imports by private
 # TASK_PHASE_A_LICENSING_OBSERVER, section 0).
 PRIVATE_TEST = '''test-log-harness test-log-harness-nic test-log-restore test-log-validation
 test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-hal-match-hp test-pipeline-e2e
-test-gui test-translator test-urw-canvas test-ntfs-read test-x64
+test-gui test-translator test-urw-canvas test-ntfs-read test-x64 test-x64b
 test-urw-fonts'''.split()
 NEEDS_VOCABS = '''test-firstboot test-install test-resolve-deps test-uefi-boot test-fat32-read
 test-port-stop test-uefi-netboot test-g6 test-hal-net test-interp-abort test-pad-move
@@ -83,7 +83,7 @@ test-make-wiring test-port-inventory test-kill-traps test-pipeline
 test-free-boot test-public-clone test-nasm-pin test-net-receive-replace
 test-capture-boot-path'''.split()
 ALL = RUN + list(SKIP) + SELF_SKIP + OTHER
-assert (len(RUN), len(SKIP), len(SELF_SKIP), len(OTHER), len(set(ALL))) == (32, 33, 2, 20, 87)
+assert (len(RUN), len(SKIP), len(SELF_SKIP), len(OTHER), len(set(ALL))) == (32, 34, 2, 20, 88)
 
 PASS = FAIL = 0
 

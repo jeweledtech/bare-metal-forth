@@ -556,9 +556,9 @@ def _var(v):
 
 rules = _rules(db)
 corpus = (_mk_var('CORPUS_ROOT') or [''])[0]
-inputs = sorted({f for v in ('TEST_FTH', 'NTFS_READ_FTH', 'X64_FTH', 'URW_FONTS_FTH')
+inputs = sorted({f for v in ('TEST_FTH', 'NTFS_READ_FTH', 'X64A_FTH', 'X64B_FTH', 'URW_FONTS_FTH')
                  for f in _mk_var(v) if f.startswith('build/')}
-                | {f for v in ('TEST_IMG', 'TEST_NTFS_IMG', 'TEST_X64_IMG',
+                | {f for v in ('TEST_IMG', 'TEST_NTFS_IMG', 'TEST_X64_IMG', 'TEST_X64B_IMG',
                                'TEST_URW_FONTS_IMG', 'NTFS_READ_IMG', 'URW_FILES_IMG')
                    for f in _mk_var(v)})
 no_mk, no_corpus = [], []
@@ -589,7 +589,8 @@ CARRIED = ['build/' + n for n in (
     'x64-22220-prog.fth', 'x64-22a8-prog.fth', 'x64-store-prog.fth', 'x64-store0-prog.fth',
     'x64-store2-prog.fth', 'x64-heap-prog.fth', 'x64-heap2-prog.fth', 'x64-hfree-prog.fth',
     'x64-mcpys-prog.fth',
-    'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-urw-fonts.img')]
+    'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-x64b.img',
+    'test-urw-fonts.img')]
 # 18c: a cut that splits one generated whole into two suites is stamped once,
 # and every file it splits depends on that one stamp.
 CUTS = {'x64-ref-store-cut': ['build/x64-ref-store-hi.fth', 'build/x64-ref-store-lo.fth'],
