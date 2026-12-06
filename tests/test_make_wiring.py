@@ -488,6 +488,46 @@ except Exception as e:  # the red: no first_runs / target_limit yet
     ok, detail = False, repr(e)
 check('test_snapshot.py: a target with no entry runs under the ceiling (600 s) '
       'on its first run, and its time is written back', ok, detail)
+# The same, through the path the snapshot takes (owner 2026-12-05): run_lane
+# runs `make <target>` in a folder whose Makefile has two made-up targets that
+# really sleep 3 s. The default limit is made 1 s (default cost 0, floor 1 s)
+# and the ceiling 10 s for the test. test-new has no entry: it must finish and
+# its time be written back as a passing snapshot writes it (save_costs with
+# the lane's seconds). The control, test-old, has an entry of 0 s: it must be
+# stopped at its 1 s limit, with its LIMIT line.
+try:
+    saved = (snap.DEFAULT_COST, snap.LIMIT_FLOOR, snap.LIMIT_CEILING)
+    snap.DEFAULT_COST, snap.LIMIT_FLOOR, snap.LIMIT_CEILING = 0, 1, 10
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, 'Makefile'), 'w').write(
+                'test-new:\n\tsleep 3\ntest-old:\n\tsleep 3\n')
+            tab = os.path.join(d, 't.tsv')
+            open(tab, 'w').write('0\t0\ttest-old\n')
+            names = ['test-new', 'test-old']
+            cost, _ = snap.load_costs(tab, names)
+            first = snap.first_runs(tab, names)
+            results, limits = {}, []
+            snap.run_lane(0, os.path.join(d, 'lane'), d, d, 0, names, results,
+                          cost, limits, first)
+            snap.save_costs(tab, {t: results[t][0] for t in names
+                                  if results[t][1] == 0})
+            rows = snap.read_table(tab)
+    finally:
+        snap.DEFAULT_COST, snap.LIMIT_FLOOR, snap.LIMIT_CEILING = saved
+    new, old = results['test-new'], results['test-old']
+    ok_new = new[1] == 0 and new[0] >= 3 and rows.get('test-new') == (new[0], '0')
+    ok_old = (old[1] == 'limit' and rows.get('test-old') == (0, '0')
+              and any(n.startswith('LIMIT test-old stopped at 1 s: its limit 1 s')
+                      for n in limits))
+    detail = f'test-new {new[:2]} test-old {old[:2]} rows {rows} limits {limits}'
+except Exception as e:
+    ok_new = ok_old = False
+    detail = repr(e)
+check('test_snapshot.py run_lane: a made-up target with no entry that sleeps 3 s '
+      'finishes under the ceiling and its time is written back', ok_new, detail)
+check('test_snapshot.py run_lane: the control, an entry of 0 s, is stopped at '
+      'its 1 s limit with its LIMIT line', ok_old, detail)
 try:
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, 'x.log')
