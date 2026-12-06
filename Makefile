@@ -153,7 +153,7 @@ free: $(IMAGE_FREE)
 run-free: $(IMAGE_FREE)
 	$(QEMU) -drive file=$(IMAGE_FREE),format=raw,if=floppy -nographic
 
-# --- Sync check (paid files vs private repo) ---
+# --- Sync check (every private file's copy here vs the private repo) ---
 # Compares, against the private repo:
 #   - forth/dict/<v>.fth for each v in PAID_VOCABS (when present locally);
 #   - every tests/*.py the private repo tracks, when present locally
@@ -227,10 +227,10 @@ check-sync:
 	if printf '%s\n' "$$COPIES" | grep -q '^D '; then FAIL=1; fi; \
 	echo "check-sync: $$(printf '%s\n' "$$COPIES" | grep -c '^C ') build copies compared"; \
 	if [ $$FAIL -ne 0 ]; then \
-		echo "check-sync FAILED: paid files diverged, missing, or at leak risk"; \
+		echo "check-sync FAILED: a private file's copy here diverged or is missing, or a private file is at leak risk"; \
 		exit 1; \
 	fi; \
-	echo "check-sync OK: all paid files in sync"
+	echo "check-sync OK: every private file's copy here matches the private repo"
 
 # check-sync compares every private-owned copy (private
 # TASK_CHECK_SYNC_BUILD_COPIES): stale copies made in a scratch clone of
@@ -2483,7 +2483,7 @@ help:
 	@echo "  iso            - Create bootable ISO"
 	@echo "  free           - Build free-tier image (public vocabs only)"
 	@echo "  run-free       - Run free-tier image in QEMU (text mode)"
-	@echo "  check-sync     - Verify paid files match private repo"
+	@echo "  check-sync     - Verify every private file's copy matches private repo"
 	@echo "  clean          - Remove build artifacts"
 	@echo "  help           - Show this help"
 	@echo ""

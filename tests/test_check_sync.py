@@ -18,8 +18,8 @@ compared.  `make -s check-sync PRIVATE_REPO=<scratch>` runs in this
 tree; neither real tree is written.  The directory is removed at the
 end, pass or fail.
 
-  C1  control: exit 0, last line `check-sync OK: all paid files in
-      sync`, no DIVERGED, MISSING or LEAK line
+  C1  control: exit 0, last line `check-sync OK: every private
+      file's copy here matches the private repo`, no DIVERGED, MISSING or LEAK line
   C2  control: `check-sync: N build copies compared` once, N counted
       here (private ls-files, on disk here, untracked here, ignored
       here, less the paid vocabularies and top-level tests/*.py)
@@ -46,7 +46,7 @@ import run_mode
 
 TOTAL = 7
 MAKEFILE = os.path.join(ROOT, 'Makefile')
-OK_LINE = 'check-sync OK: all paid files in sync'
+OK_LINE = "check-sync OK: every private file's copy here matches the private repo"
 COUNT_RE = re.compile(r'^check-sync: (\d+) build copies compared$')
 STALE = b'\n# stale copy, test_check_sync\n'
 
