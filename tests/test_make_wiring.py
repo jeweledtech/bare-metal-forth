@@ -367,6 +367,15 @@ check('test-translator runs the translator suite under -k',
       bool(_tt) and '$(MAKE) -k -C tools/translator test' in _tt.group(1),
       'without -k a failing sub-target hides every later one '
       '(TASK_ROS_NOTEPAD_SLICE_B option (B))')
+# A stale copy of a private file fails by name before the suite (owner
+# 2026-12-06: the S1-S2 pins once read green from a copy that predated
+# them): the recipe runs check-sync, and stops if it fails, before the
+# translator suite.
+_tb = _tt.group(1) if _tt else ''
+_cs, _ts = _tb.find('$(MAKE) --no-print-directory check-sync'), _tb.find('$(MAKE) -k -C tools/translator test')
+check('test-translator runs check-sync first, so a stale copy fails by name',
+      0 <= _cs < _ts and '|| exit 1' in _tb[_cs:_ts],
+      f'check-sync at {_cs}, the suite at {_ts}')
 
 print('\nEmbed-stripper red fixture: unclosed ( refuses the build')
 # The stripper's sys.exit branch (348912b) executes only in a state
