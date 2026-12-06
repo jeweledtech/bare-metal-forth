@@ -2427,9 +2427,11 @@ test-timed:
 # build (ARCHITECTURE-FIVE-STEPS R6). SNAP_TARGETS= runs a subset, marked
 # SUBSET in the result. CLONES clones run side by side,
 # each its share of the test: line one target at a time. Writes only
-# build/test-snapshot.txt here; fails on any skipped target. Default 8
-# clones, R6 cap 10 minutes (owner 2026-11-15; 490 s twice at 8).
-CLONES ?= 8
+# build/test-snapshot.txt here; fails on any skipped target. Default 10
+# clones (owner 2026-12-06: the ten-lane trial took 482 s, eight 548 s;
+# test-network alone, 448 s, is now the longest lane), R6 cap 10 minutes
+# (owner 2026-11-15).
+CLONES ?= 10
 test-snapshot:
 	@python3 tools/test_snapshot.py --private-repo $(PRIVATE_REPO) --clones $(CLONES) \
 		$(if $(SNAP_PUB),--public $(SNAP_PUB)) $(if $(SNAP_PRIV),--private $(SNAP_PRIV)) \
