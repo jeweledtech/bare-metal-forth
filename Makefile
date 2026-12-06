@@ -1977,12 +1977,15 @@ test-x64: $(call FULL_ONLY,$(TEST_X64_IMG) $(NTFS_READ_IMG))
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64 --base $(TEST_PORT_BASE); \
 	echo "Running in-machine 64-bit suites..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_X64_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64-expected.txt $$(($(TEST_PORT_BASE)+138)) 150 --sata $(NTFS_READ_IMG)
+# test-x64b reads for 220 s under its own limit (private TASK_X64_FIRST_LEAF 32:
+# the simple imports' cases took it from 109 s to 157 s).
+T_X64B ?= 240
 test-x64b: $(call FULL_ONLY,$(TEST_X64B_IMG) $(NTFS_READ_IMG))
 	@$(RUN_MODE) test-x64b --private tests/forth/x64.fth; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-x64b.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64b --base $(TEST_PORT_BASE); \
 	echo "Running in-machine 64-bit suites, second image..."; \
-	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_X64B_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64b-expected.txt $$(($(TEST_PORT_BASE)+139)) 150 --sata $(NTFS_READ_IMG)
+	timeout --foreground $(T_X64B) python3 tests/forth_launch.py $(TEST_X64B_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64b-expected.txt $$(($(TEST_PORT_BASE)+139)) 220 --sata $(NTFS_READ_IMG)
 
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
