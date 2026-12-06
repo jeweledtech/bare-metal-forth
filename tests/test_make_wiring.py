@@ -465,6 +465,29 @@ except Exception as e:
     ok, detail = False, repr(e)
 check('test_snapshot.py writes back no time over 3 x the entry (floor 30 s), '
       'names it and leaves the entry', ok, detail)
+# A target with no entry (owner 2026-12-05, after test-x64b's first snapshot:
+# costed at the 30 s default, it was stopped at 90 s and needed about 91 s).
+# On its first run its limit is the ceiling, 600 s, and the run writes its
+# measured time back as usual: the refusal of a time over 3 x the entry needs
+# an entry. Here the made-up test-new has no entry and runs 98 s, longer than
+# the default's limit (90 s), as data, so this check does not wait for it.
+try:
+    with tempfile.TemporaryDirectory() as d:
+        tab = os.path.join(d, 't.tsv')
+        open(tab, 'w').write('12\t0\ttest-a\n')
+        cost, _ = snap.load_costs(tab, ['test-a', 'test-new'])
+        first = snap.first_runs(tab, ['test-a', 'test-new'])
+        lim = {t: snap.target_limit(t, cost, first) for t in ('test-a', 'test-new')}
+        notes = snap.save_costs(tab, {'test-new': 98})
+        rows = snap.read_table(tab)
+    ok = (first == {'test-new'} and lim == {'test-a': 60, 'test-new': 600}
+          and lim['test-new'] > 98 > snap.limit_for(snap.DEFAULT_COST)
+          and notes == [] and rows.get('test-new') == (98, '0'))
+    detail = f'first {first} limits {lim} notes {notes} rows {rows}'
+except Exception as e:  # the red: no first_runs / target_limit yet
+    ok, detail = False, repr(e)
+check('test_snapshot.py: a target with no entry runs under the ceiling (600 s) '
+      'on its first run, and its time is written back', ok, detail)
 try:
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, 'x.log')
