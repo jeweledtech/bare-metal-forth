@@ -1846,9 +1846,10 @@ $(BUILD)/x64-ref-27314.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 # thunks of four of them, operator new and wcsnlen's caller, by -t prog64 on
 # the corpus file, not registered (nothing calls them through the guard);
 # their host model's lines from x64ref's parts shp and sdell, pinned; run in
-# XL-HP-FREE and XL-DELL-MCPYS, which map the two files already.
-X64_SHP_PROGS = 1400247E8 140010208 140024B90 140024AB8 14002522B 140025207
-X64_SDELL_PROGS = 1400025EC 14001EBB8 1400029A0 1400028C8 1400274B8 140027494
+# XL-HP-FREE and XL-DELL-MCPYS, which map the two files already. Last, each
+# operator delete (TASK_X64_FIRST_LEAF 34): a tail jump to _o_free's thunk.
+X64_SHP_PROGS = 1400247E8 140010208 140024B90 140024AB8 14002522B 140025207 1400247DC
+X64_SDELL_PROGS = 1400025EC 14001EBB8 1400029A0 1400028C8 1400274B8 140027494 1400025E0
 $(BUILD)/x64-shp-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
 	  for a in $(X64_SHP_PROGS); do \
