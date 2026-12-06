@@ -21,6 +21,9 @@ least 60 s and never over 600 s. Past it, the target is stopped by its
 recorded PID (every process in that session, TERM then KILL) and fails,
 with a LIMIT line. A passing run writes back no time over 3 x the entry
 (at least 30 s): it names the target with both times and leaves the entry.
+A target with no entry (owner 2026-12-05) runs its first run under the
+ceiling, 600 s, and its measured time is written back as usual: the refusal
+above needs an entry to compare with.
 
 Usage: test_snapshot.py --private-repo PATH [--clones N]
                         [--public REF] [--private REF] [--targets 'T ...']
@@ -76,6 +79,21 @@ def load_costs(path, targets):
 
 def limit_for(entry):
     return min(LIMIT_CEILING, max(LIMIT_FLOOR, LIMIT_X * entry))
+
+
+def first_runs(path, targets):
+    """The targets with no timing entry: this run is their first."""
+    known = read_table(path)
+    return {t for t in targets if t not in known}
+
+
+def target_limit(t, cost, first, with_mirror=False):
+    """A first run (no entry) gets the ceiling; any other, limit_for its entry.
+    With test-mirror run inside test-vocabs, the limit holds both."""
+    parts = [t] + (['test-mirror'] if with_mirror else [])
+    if any(p in first for p in parts):
+        return LIMIT_CEILING
+    return limit_for(sum(cost.get(p, DEFAULT_COST) for p in parts))
 
 
 def save_costs(path, measured):
@@ -221,7 +239,7 @@ def lane_build(i, pub_c, priv_c, priv_real):
     return lane, pub, priv, {n: sha(os.path.join(pub, 'build', n)) for n in IMAGES}
 
 
-def run_lane(i, lane, pub, priv, base, share, results, cost, limits):
+def run_lane(i, lane, pub, priv, base, share, results, cost, limits, first=frozenset()):
     logs = os.path.join(lane, 'logs')
     os.makedirs(logs, exist_ok=True)
     env = dict(os.environ, PRIVATE_REPO=priv)
@@ -232,7 +250,7 @@ def run_lane(i, lane, pub, priv, base, share, results, cost, limits):
         extra = ['-o', 'test-mirror'] if t == 'test-vocabs' and 'test-mirror' in share else []
         log = os.path.join(logs, t + '.log')
         # test-mirror runs inside test-vocabs here, so that run's limit holds both
-        lim = limit_for(cost.get(t, DEFAULT_COST) + (cost.get('test-mirror', DEFAULT_COST) if extra else 0))
+        lim = target_limit(t, cost, first, bool(extra))
         secs, rc, note, _ = run_target(['make', '--no-print-directory', t, f'PRIVATE_REPO={priv}',
                                         f'TEST_PORT_BASE={base}'] + extra, pub, env, log, lim, t, i)
         if note:
@@ -336,6 +354,7 @@ def main():
             targets = [t for t in targets if t in a.targets.split()]
             head.append(f'SUBSET: {len(targets)} targets, not a full run')
         cost, notes = load_costs(TIMING, targets)
+        first = first_runs(TIMING, targets)
         head.append(f'timing  {TIMING}')
         head += notes
         for n in notes:
@@ -349,7 +368,7 @@ def main():
             load[k] += sum(cost.get(t, 30) for t in g)
         limits = []
         threads = [threading.Thread(target=run_lane, args=(i, b[0], b[1], b[2], bases[i],
-                                    [t for t in targets if t in share[i]], results, cost, limits))
+                                    [t for t in targets if t in share[i]], results, cost, limits, first))
                    for i, b in enumerate(built)]
         for th in threads:
             th.start()
