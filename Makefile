@@ -2016,8 +2016,12 @@ test-urw-fonts: $(call FULL_ONLY,$(TEST_URW_FONTS_IMG) $(URW_FILES_IMG))
 	echo "Running in-machine URW-FONTS suite..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_URW_FONTS_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/urw-fonts-expected.txt $$(($(TEST_PORT_BASE)+137)) 150 --sata $(URW_FILES_IMG)
 
+# test-translator runs check-sync first: its suite reads copies of private files
+# (tools/translator/ is ignored here), so a stale copy fails by name (owner
+# 2026-12-06).
 test-translator:
 	@$(RUN_MODE) test-translator --tree tools/translator/Makefile; $(RUN_MODE_END); \
+	$(MAKE) --no-print-directory check-sync PRIVATE_REPO=$(PRIVATE_REPO) || exit 1; \
 	echo "Running UBT translator test suite..."; \
 	$(MAKE) -k -C tools/translator test PRIVATE_REPO=$(abspath $(PRIVATE_REPO))
 
