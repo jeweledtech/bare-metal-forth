@@ -908,6 +908,40 @@ check("the snapshot's default is ten lanes (CLONES ?= 10), each with its port bl
       bool(m) and m.group(1) == '10' and isinstance(tb, list) and len(tb) == 10,
       f'CLONES ?= {m.group(1) if m else "absent"}; port blocks {tb}')
 
+# A block holds its lines with nothing between them, so a line of exactly 64
+# columns runs into the next one (private TASK_X64_FIRST_LEAF 43, owner
+# 2026-12-06): the simple harness's SIN line, 64 columns ending in ";", and
+# SWD's line after it, beginning with ":", were read as one word ";:" and the
+# suite aborted. make-test-image refuses that pair by name; the same lines with
+# SIN's broken at 63 columns, as fixed, still build.
+SIN64 = '  0 EHN ! 0 EHEN ! 0 EHOV ! 0 EHNE ! 0 EHTOP ! 0 SWN ! 0 SHF ! ;'
+SWD1 = ': SWD ( new old alo ahi -- ) SWN @ 4 < IF SWN @ 4 * CELLS'
+
+
+def maker_on(lines):
+    with tempfile.TemporaryDirectory() as td:
+        prod, src = os.path.join(td, 'prod.img'), os.path.join(td, 'x.fth')
+        with open(prod, 'wb') as f:
+            f.write(bytes(115200 + 4096))
+        with open(src, 'w') as f:
+            f.write('\n'.join(lines) + '\n')
+        r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'make-test-image.py'),
+                            prod, os.path.join(td, 'out.img'), src],
+                           capture_output=True, text=True)
+        return r.returncode, (r.stdout + r.stderr).replace(td + '/', '')
+
+
+rc, out = maker_on(['\\ the lines that bit', SIN64, SWD1])
+check('make-test-image refuses a 64-column line ending in ; before one '
+      'beginning with :, by name (the two that ran together as ;:)',
+      len(SIN64) == 64 and rc != 0 and
+      'x.fth:2 is 64 characters ending in ";" before line 3' in out, out.strip()[:200])
+rc, out = maker_on(['\\ the same lines as fixed',
+                    '  0 EHN ! 0 EHEN ! 0 EHOV ! 0 EHNE ! 0 EHTOP ! 0 SWN !',
+                    '  0 SHF ! ;', SWD1])
+check('make-test-image builds the same lines with the first broken at 63',
+      rc == 0, out.strip()[:200])
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
