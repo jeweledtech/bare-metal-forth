@@ -942,6 +942,36 @@ rc, out = maker_on(['\\ the same lines as fixed',
 check('make-test-image builds the same lines with the first broken at 63',
       rc == 0, out.strip()[:200])
 
+# Generalised (owner 2026-12-06, after 4b): any line of exactly 64 columns
+# whose last character is not a blank runs into the next line's first
+# character, whatever the two words are. The refused pair is a real one, from
+# an archived rtl8139.fth that no image builds: "OR" then "CONSTANT". A
+# string's text runs on the same way. Where it cannot matter the maker
+# builds: a \ comment reaching column 64 (it ends at the line), and the 16th
+# line of a block (the block's parse ends there).
+ORL = 'INT-ROK INT-RER OR INT-TOK OR INT-TER OR INT-RXOVW OR INT-PUN OR'
+rc, out = maker_on(['\\ a pair that is not ; and :', ORL, 'CONSTANT INT-ALL'])
+check('make-test-image refuses any word a full line runs into the next, '
+      'by name (OR then CONSTANT, read as ORCONSTANT)',
+      len(ORL) == 64 and rc != 0 and
+      'x.fth:2 is 64 characters ending in "OR" before line 3, which begins '
+      'with "CONSTANT"; in a block they run together as "ORCONSTANT"' in out,
+      out.strip()[:240])
+STR = '  S" a message long enough to reach the last column of its line:'
+rc, out = maker_on(['\\ a string', STR, 'here" TYPE'])
+check('make-test-image refuses a string a full line runs into the next',
+      len(STR) == 64 and rc != 0 and
+      'x.fth:2 is 64 characters inside a string that runs on into line 3'
+      in out, out.strip()[:240])
+CMT = '1 2 + DROP  \\ a comment that runs to the very end of its line ..'
+rc, out = maker_on(['\\ a comment', CMT, ': X ;'])
+check('make-test-image builds a full line whose column 64 is in a \\ comment',
+      len(CMT) == 64 and rc == 0, out.strip()[:240])
+rc, out = maker_on(['\\ line ' + str(i) for i in range(1, 16)]
+                   + [ORL, 'CONSTANT INT-ALL'])
+check('make-test-image builds a full line that is the 16th of its block',
+      rc == 0, out.strip()[:240])
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
