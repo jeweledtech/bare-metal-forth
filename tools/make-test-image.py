@@ -139,61 +139,6 @@ def keep_cases_whole(text, path):
     return '\n'.join(ln for ln, _ in case_layout(text, path))
 
 
-# Words whose text runs to a delimiter, as the kernel parses them (its lookup
-# does not fold case), and words that take the next word as a name, so that
-# "[CHAR] (" is not read as a comment.
-DELIMITED = {'(': ')', '.(': ')', 'S"': '"', '."': '"', 'ABORT"': '"'}
-NAMING = {':', "'", "[']", 'CHAR', '[CHAR]', 'POSTPONE', '[COMPILE]'}
-
-
-def runs_together(layout, path):
-    """Refuse a full line that runs into the next (owner 2026-12-06, after
-    TASK_X64_FIRST_LEAF 43, where ";" then ":" were read as ";:"). A block
-    holds its 64-column lines with nothing between them, so a word or a
-    string's text that reaches column 64 goes on into the next line. Each
-    block is parsed as the kernel parses it: words between blanks, \\ to the
-    end of its line, ( and .( to ), S" ." and ABORT" to the quote. A full
-    line whose column 64 is in a comment, or that is the 16th of its block
-    (the block's parse ends there), is not refused."""
-    C = WB.SCREEN_COLS
-    for b in range(0, len(layout), WB.SCREEN_LINES):
-        rows = layout[b:b + WB.SCREEN_LINES]
-        blk = ''.join(ln.ljust(C) for ln, _ in rows)
-        n, i, last = len(blk), 0, ''
-        while i < n:
-            while i < n and blk[i] == ' ':
-                i += 1
-            s = i
-            while i < n and blk[i] != ' ':
-                i += 1
-            if s == i:
-                break
-            tok, cross = blk[s:i], (s // C + 1) * C
-            if cross < i:
-                ln = rows[s // C][1]
-                sys.exit(f'make-test-image: {path}:{ln} is 64 characters '
-                         f'ending in "{blk[s:cross]}" before line {ln + 1}, '
-                         f'which begins with "{blk[cross:i]}"; in a block '
-                         f'they run together as "{tok}"')
-            if last in NAMING:
-                last = ''
-                continue
-            last = tok
-            if tok == '\\':
-                i = cross
-            elif tok in DELIMITED:
-                k = blk.find(DELIMITED[tok], i + 1)
-                k = n if k < 0 else k
-                for e in range((i + 1) // C * C + C, k + 1, C):
-                    if e < k and blk[e - 1] != ' ' and blk[e] != ' ':
-                        ln = rows[(e - 1) // C][1]
-                        sys.exit(f'make-test-image: {path}:{ln} is 64 '
-                                 f'characters inside a string that runs on '
-                                 f'into line {ln + 1}; in a block the two '
-                                 f'lines\' text runs together')
-                i = k + 1
-
-
 def case_layout(text, path):
     """keep_cases_whole's lines, each with its source line number (0 for a
     blank line put in front of a case)."""
@@ -313,7 +258,7 @@ def build(product_path, out_path, sources):
                          f'{" ".join(sorted(hit))}; test source must '
                          f'not load blocks (nested-load limitation)')
         layout = case_layout(text, path)
-        runs_together(layout, path)
+        WB.runs_together(layout, path, 'make-test-image')
         src_blocks += WB.source_to_blocks('\n'.join(ln for ln, _ in layout))
     for v in setups:
         if v not in preloads:

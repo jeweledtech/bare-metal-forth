@@ -279,6 +279,14 @@ def main():
         print(f"No .fth files found in {vocab_dir}", file=sys.stderr)
         sys.exit(1)
 
+    # A line of exactly 64 columns runs into the next in a block: refuse
+    # any word or string that would join (owner 2026-12-06), before
+    # anything is written.
+    for v in vocabs:
+        write_block_mod.runs_together(
+            [(ln, n) for n, ln in enumerate(v['source'].splitlines(), 1)],
+            v['filename'], 'write-catalog')
+
     # Lint all vocabulary files before writing
     lint_errors = 0
     for v in vocabs:
