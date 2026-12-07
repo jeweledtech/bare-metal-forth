@@ -18,6 +18,8 @@
 \   MOUSE-INIT
 \   MOUSE-XY ( -- x y )
 \   MOUSE-BUTTONS ( -- mask )
+\   MOUSE-CLICKS ( -- mask ) since last
+\   MOUSE-OK @ ( -- flag ) device ACKed
 \
 \ ============================================
 
@@ -50,25 +52,70 @@ VARIABLE MOUSE-YMAX
 1E0 CONSTANT DEFAULT-YMAX
 C CONSTANT MOUSE-IRQ
 
+\ ---- Controller command byte ----
+20 CONSTANT CFG-READ
+60 CONSTANT CFG-WRITE
+02 CONSTANT CFG-IRQ12
+20 CONSTANT CFG-AUXOFF
+FA CONSTANT M-ACK
+F6 CONSTANT M-DEFAULTS
+
+\ ---- PIC masks: IRQ1 is master bit 1,
+\ IRQ12 slave bit 4 ----
+21 CONSTANT PIC1-MASK
+A1 CONSTANT PIC2-MASK
+02 CONSTANT IRQ1-BIT
+10 CONSTANT IRQ12-BIT
+
+DECIMAL
+\ Polls of the status port before a wait
+\ gives up: a machine with no aux device
+\ must not hang MOUSE-INIT.
+100000 CONSTANT M-TRIES
+HEX
+
+\ True when the last MOUSE-INIT had both
+\ of its commands acknowledged.
+VARIABLE MOUSE-OK
+
 \ ---- i8042 Helpers ----
 : M-WAIT-IN ( -- )
-    BEGIN M-STATUS INB M-IBF AND
-    0= UNTIL
+    M-TRIES BEGIN
+      1- DUP 0=
+      M-STATUS INB M-IBF AND 0= OR
+    UNTIL DROP
 ;
 
-: M-WAIT-OUT ( -- )
-    BEGIN M-STATUS INB M-OBF AND
-    UNTIL
+: M-WAIT-OUT ( -- flag )
+    M-TRIES BEGIN
+      M-STATUS INB M-OBF AND IF
+        DROP TRUE EXIT THEN
+      1- DUP 0=
+    UNTIL DROP FALSE
 ;
 
-\ Send byte to mouse via aux channel
-: M-SEND ( byte -- )
-    AUX-WRITE M-CMD OUTB
-    M-WAIT-IN
-    M-DATA OUTB
-    M-WAIT-OUT
-    M-DATA INB DROP
+: M-CMD! ( cmd -- ) M-WAIT-IN M-CMD OUTB ;
+: M-DAT! ( b -- ) M-WAIT-IN M-DATA OUTB ;
+
+\ A reply byte, or -1 when none came.
+: M-READ ( -- b )
+    M-WAIT-OUT IF M-DATA INB ELSE -1 THEN
 ;
+
+: M-FLUSH ( -- )
+    BEGIN M-STATUS INB M-OBF AND WHILE
+      M-DATA INB DROP
+    REPEAT
+;
+
+\ Send byte to mouse via aux channel;
+\ its reply (FA is ACK), -1 on none.
+: M-SEND ( byte -- reply )
+    AUX-WRITE M-CMD!  M-DAT!  M-READ
+;
+
+: M-CFG@ ( -- cfg ) CFG-READ M-CMD! M-READ ;
+: M-CFG! ( cfg -- ) CFG-WRITE M-CMD! M-DAT! ;
 
 \ ---- Public API ----
 \ Read from kernel ISR variables
@@ -88,21 +135,45 @@ C CONSTANT MOUSE-IRQ
     0 MOUSE-PKT-READY !
 ;
 
+\ Buttons pressed since the last call,
+\ cleared by reading.
+: MOUSE-CLICKS ( -- mask )
+    MOUSE-CLICK-VAR @  0 MOUSE-CLICK-VAR !
+;
+
 : MOUSE-BOUNDS! ( xmax ymax -- )
     MOUSE-YMAX ! MOUSE-XMAX !
 ;
 
 \ ---- Initialize mouse ----
+\ The controller's IRQ12 bit is set last:
+\ until then the replies are polled here,
+\ not taken by the ISR. IRQ1 is masked at
+\ the PIC meanwhile, so the keyboard ISR
+\ cannot take a reply either.
 : MOUSE-INIT ( -- )
     DEFAULT-XMAX MOUSE-XMAX !
     DEFAULT-YMAX MOUSE-YMAX !
-    AUX-ENABLE M-CMD OUTB
-    M-WAIT-IN
-    M-ENABLE-DATA M-SEND
+    PIC1-MASK INB DUP IRQ1-BIT OR PIC1-MASK OUTB
+    PIC2-MASK INB IRQ12-BIT OR PIC2-MASK OUTB
+    M-FLUSH
+    AUX-ENABLE M-CMD!
+    M-CFG@ DUP 0< IF DROP 0 THEN
+    CFG-IRQ12 INVERT AND
+    CFG-AUXOFF INVERT AND
+    DUP M-CFG!
+    M-FLUSH
+    M-DEFAULTS M-SEND M-ACK =
+    M-ENABLE-DATA M-SEND M-ACK = AND
+    MOUSE-OK !
+    M-FLUSH
     0 MOUSE-X-VAR !
     0 MOUSE-Y-VAR !
     0 MOUSE-BTN-VAR !
+    0 MOUSE-CLICK-VAR !
     0 MOUSE-PKT-READY !
+    CFG-IRQ12 OR M-CFG!
+    PIC1-MASK OUTB
     MOUSE-IRQ IRQ-UNMASK
 ;
 
