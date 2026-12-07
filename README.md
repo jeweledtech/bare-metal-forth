@@ -1,6 +1,6 @@
 # ForthOS
 
-No Linux. No Windows. No HAL. No story. Just the machine.
+No Linux. No Windows. No HAL barrier. No story. Just the machine.
 
 ForthOS is a bare-metal Forth-83 operating system written from BIOS entry
 in x86 NASM and Forth. It boots in under a second on a USB stick, talks
