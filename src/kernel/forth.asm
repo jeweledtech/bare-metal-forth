@@ -4871,6 +4871,16 @@ DEFVAR "MOUSE-Y-VAR", MOUSE_Y_VAR, mouse_y
 ; MOUSE-BTN-VAR - ( -- addr ) Address of mouse button state variable
 DEFVAR "MOUSE-BTN-VAR", MOUSE_BTN_VAR, mouse_btn
 
+; MOUSE-CLICK-VAR - ( -- addr ) Buttons pressed since it was last cleared:
+; the ISR ORs in each button that goes down, so a press and release that
+; both land between two reads still count.  Forth clears it.
+DEFVAR "MOUSE-CLICK-VAR", MOUSE_CLICK_VAR, mouse_click
+
+; MOUSE-KEY - ( -- addr ) 0, or the code KEY returns when it would sleep
+; and a mouse packet is ready (MOUSE-PKT-READY set).  A form loop sets it
+; around its KEY so mouse movement wakes it; 0 everywhere else.
+DEFVAR "MOUSE-KEY", MOUSE_KEY_VAR, mouse_key
+
 ; MORE-ON - ( -- ) Enable line-count pagination (pause every 23 lines)
 DEFCODE "MORE-ON", MORE_ON, 0
     mov byte [more_enabled], 1
@@ -5307,6 +5317,8 @@ init_idt:
     mov dword [mouse_x], 0
     mov dword [mouse_y], 0
     mov dword [mouse_btn], 0
+    mov dword [mouse_click], 0
+    mov dword [mouse_key], 0
 
     ; Clear ISR hook table (16 cells)
     mov edi, ISR_HOOK_TABLE
@@ -5405,8 +5417,15 @@ isr_mouse:
     pushad
     in al, 0x60                 ; Read data byte from PS/2 controller
 
-    ; Store byte in packet buffer at current index
+    ; Store byte in packet buffer at current index.  A packet's first
+    ; byte always has bit 3 set; one without it is dropped, so a lost
+    ; byte costs one packet instead of every packet after it.
     mov edi, [mouse_pkt_idx]
+    test edi, edi
+    jnz .mouse_store
+    test al, 0x08
+    jz .mouse_partial
+.mouse_store:
     mov byte [mouse_pkt_buf + edi], al
 
     ; Advance packet index
@@ -5419,6 +5438,10 @@ isr_mouse:
     movzx eax, byte [mouse_pkt_buf]    ; buttons/flags byte
     mov ebx, eax
     and ebx, 0x07                       ; Low 3 bits = button state
+    mov ecx, [mouse_btn]
+    not ecx
+    and ecx, ebx                        ; buttons that just went down
+    or [mouse_click], ecx
     mov [mouse_btn], ebx
 
     ; X movement (sign-extend using bit 4 of byte 0)
@@ -6350,6 +6373,15 @@ read_key_raw:
     ; Check keyboard ring buffer (filled by IRQ1 ISR)
     cmp dword [kb_ring_count], 0
     jne .read_ring
+    ; A form loop's MOUSE-KEY: a ready mouse packet wakes KEY with it
+    mov eax, [mouse_key]
+    test eax, eax
+    jz .idle
+    cmp dword [mouse_pkt_ready], 0
+    je .idle
+    pop ebx
+    ret
+.idle:
     call fb_flush           ; UEFI: show what the screen memory holds now
     hlt                     ; Sleep until interrupt (timer/keyboard)
     jmp .wait
@@ -7843,6 +7875,8 @@ mouse_pkt_ready:    dd 0            ; 1 = full 3-byte packet available
 mouse_x:            dd 0            ; Accumulated X position
 mouse_y:            dd 0            ; Accumulated Y position
 mouse_btn:          dd 0            ; Button state (low 3 bits)
+mouse_click:        dd 0            ; Buttons pressed since Forth cleared it
+mouse_key:          dd 0            ; 0, or KEY's code for a ready packet
 
 ; MORE pagination state
 more_enabled:       db 0            ; 0 = off (default), 1 = on
