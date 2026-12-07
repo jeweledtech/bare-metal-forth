@@ -661,7 +661,7 @@ CARRIED = ['build/' + n for n in (
     'x64-22220-prog.fth', 'x64-22a8-prog.fth', 'x64-store-prog.fth', 'x64-store0-prog.fth',
     'x64-store2-prog.fth', 'x64-heap-prog.fth', 'x64-heap2-prog.fth', 'x64-hfree-prog.fth',
     'x64-mcpys-prog.fth', 'x64-25090-prog.fth', 'x64-27314-prog.fth', 'x64-shp-prog.fth',
-    'x64-sdell-prog.fth', 'x64-atom-prog.fth', 'x64-stklim-prog.fth',
+    'x64-sdell-prog.fth', 'x64-atom-prog.fth', 'x64-stklim-prog.fth', 'x64-sse-prog.fth',
     'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-x64b.img',
     'test-urw-fonts.img')]
 # 18c: a cut that splits one generated whole into two suites is stamped once,
