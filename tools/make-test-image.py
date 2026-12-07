@@ -187,10 +187,20 @@ def build(product_path, out_path, sources):
         text = raw.decode('ascii').replace('\r\n', '\n').replace('\r', '\n')
         # Block format cuts a line at 64 characters with no warning (how
         # a THEN once became THE): refuse instead of truncating.
-        for n, ln in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        for n, ln in enumerate(lines, 1):
             if len(ln) > WB.SCREEN_COLS:
                 sys.exit(f'make-test-image: {path}:{n} is {len(ln)} '
                          f'characters; a block line holds 64')
+            # A block holds its lines with nothing between them, so a
+            # full line runs into the next: ";" at column 64 before ":"
+            # at column 1 is read as one word ";:" (private
+            # TASK_X64_FIRST_LEAF 43: an abort). Refuse that pair.
+            if (len(ln) == WB.SCREEN_COLS and ln.endswith(';') and
+                    n < len(lines) and lines[n].startswith(':')):
+                sys.exit(f'make-test-image: {path}:{n} is 64 characters '
+                         f'ending in ";" before line {n + 1}, which begins '
+                         f'with ":"; in a block they run together as ";:"')
             # A load started from block text resumes in a buffer the
             # nested load may have reused (kernel limitation, FUTURE-TODO
             # in the private repo). Test source never loads blocks; the
