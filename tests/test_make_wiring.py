@@ -972,6 +972,36 @@ rc, out = maker_on(['\\ line ' + str(i) for i in range(1, 16)]
 check('make-test-image builds a full line that is the 16th of its block',
       rc == 0, out.strip()[:240])
 
+# The same refusal guards the product (owner 2026-12-06): write-catalog, which
+# packs forth/dict's vocabularies into blocks, refuses a full line that runs
+# into the next, by name; the same vocabulary with the line broken builds.
+
+
+def catalog_on(lines):
+    with tempfile.TemporaryDirectory() as td:
+        os.mkdir(os.path.join(td, 'd'))
+        img = os.path.join(td, 'b.img')
+        with open(img, 'wb') as f:
+            f.write(bytes(1024 * 2048))
+        with open(os.path.join(td, 'd', 'x.fth'), 'w') as f:
+            f.write('\n'.join(lines) + '\n')
+        r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'write-catalog.py'),
+                            img, os.path.join(td, 'd') + '/'],
+                           capture_output=True, text=True)
+        return r.returncode, (r.stdout + r.stderr).replace(td + '/d/', '')
+
+
+rc, out = catalog_on(['\\ CATALOG: JOINTEST', '\\ a pair', ORL, 'CONSTANT INT-ALL'])
+check('write-catalog refuses a product line that runs into the next, by name '
+      '(OR then CONSTANT, read as ORCONSTANT)',
+      rc != 0 and 'x.fth:3 is 64 characters ending in "OR" before line 4, '
+      'which begins with "CONSTANT"; in a block they run together as '
+      '"ORCONSTANT"' in out, out.strip()[-240:])
+rc, out = catalog_on(['\\ CATALOG: JOINTEST', '\\ the same, broken',
+                      ORL[:-3], 'OR CONSTANT INT-ALL'])
+check('write-catalog builds the same vocabulary with the line broken',
+      rc == 0, out.strip()[-240:])
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
