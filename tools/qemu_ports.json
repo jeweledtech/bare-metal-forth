@@ -605,6 +605,22 @@
    }
   ]
  },
+ "test-mouse-ui": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 140,
+    "source": "tests/test_mouse_ui.py:141"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "monitor",
+    "offset": 141,
+    "source": "tests/test_mouse_ui.py:142"
+   }
+  ]
+ },
  "test-net-flush-lf": {
   "-": [
    {
