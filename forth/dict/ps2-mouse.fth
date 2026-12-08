@@ -145,6 +145,27 @@ VARIABLE MOUSE-OK
     MOUSE-YMAX ! MOUSE-XMAX !
 ;
 
+\ A reply polled with IRQ1 masked leaves
+\ IRQ1 pending at the PIC: when it is
+\ unmasked the keyboard ISR reads port 60
+\ again and rings the controller's last
+\ byte, an ACK (FA), as a key byte (seen
+\ in QEMU: KB-RING-COUNT 1 after
+\ MOUSE-INIT). Those are dropped from the
+\ ring's read end, IRQ1 masked meanwhile.
+: M-DROP-ACKS ( -- )
+    PIC1-MASK INB DUP IRQ1-BIT OR PIC1-MASK OUTB
+    BEGIN
+        KB-RING-COUNT @ IF
+            KB-RING-BUF KB-RING-TAIL @ + C@ M-ACK =
+        ELSE 0 THEN
+    WHILE
+        KB-RING-TAIL @ 1+ 0F AND KB-RING-TAIL !
+        -1 KB-RING-COUNT +!
+    REPEAT
+    PIC1-MASK OUTB
+;
+
 \ ---- Initialize mouse ----
 \ The controller's IRQ12 bit is set last:
 \ until then the replies are polled here,
@@ -175,6 +196,7 @@ VARIABLE MOUSE-OK
     CFG-IRQ12 OR M-CFG!
     PIC1-MASK OUTB
     MOUSE-IRQ IRQ-UNMASK
+    M-DROP-ACKS
 ;
 
 FORTH DEFINITIONS

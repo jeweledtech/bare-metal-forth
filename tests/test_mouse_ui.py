@@ -171,9 +171,10 @@ try:
           not errs and nums(r) == [3], f'errors in {errs} / {r!r}')
 
     # ---- PS2-MOUSE ----
-    r = send('MOUSE-INIT MOUSE-OK @ . CFG@ 2 AND . MOUSE-XY . .')
-    check('M1 MOUSE-INIT: both commands ACKed, IRQ12 on in the controller, 0 0',
-          nums(r) == [-1, 2, 0, 0], r)
+    r = send('MOUSE-INIT KB-RING-COUNT @ . MOUSE-OK @ . CFG@ 2 AND . MOUSE-XY . .')
+    check('M1 MOUSE-INIT: no ACK left in the keyboard ring, both commands ACKed,'
+          ' IRQ12 on in the controller, 0 0',
+          nums(r) == [0, -1, 2, 0, 0], r)
 
     mon_cmd('mouse_move 10 5')
     r = send('MOUSE-PKT? . MOUSE-XY . . MOUSE-BUTTONS .')
