@@ -931,6 +931,22 @@
    }
   ]
  },
+ "test-urw-mouse": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 142,
+    "source": "$(PRIVATE_REPO)/tests/test_urw_mouse.py:149"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "monitor",
+    "offset": 143,
+    "source": "$(PRIVATE_REPO)/tests/test_urw_mouse.py:150"
+   }
+  ]
+ },
  "test-vbe-boot": {
   "-": [
    {
