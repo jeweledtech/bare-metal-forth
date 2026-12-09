@@ -1093,6 +1093,16 @@
    }
   ]
  },
+ "test-x64c": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 141,
+    "source": "tests/forth_launch.py:91"
+   }
+  ]
+ },
  "test-xhci": {
   "-": [
    {
