@@ -19,6 +19,11 @@ line must read `RESULT <NAME> FAIL case LABEL k/n`, and the run must print
 exactly m `FAIL <NAME> case ...` lines for it (one: the first failure; a
 case skipped after it must print none).
 
+A suite that aborts on purpose (private TASK_X64_FIRST_LEAF 59: a refusal
+that stops the image's reading, so the image's last suite) is listed as
+`<NAME> ABORT LABEL`: its RESULT line must read
+`RESULT <NAME> ABORT case LABEL`, LABEL the last case before the abort.
+
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
@@ -63,7 +68,9 @@ def main(argv):
     for ln in open(expected_path).read().splitlines():
         if ln.strip():
             t = ln.split()
-            if len(t) == 3:
+            if len(t) == 3 and t[1] == 'ABORT':     # NAME ABORT LABEL
+                want[name := t[0]] = (t[1], t[2], None)
+            elif len(t) == 3:
                 want[name := t[0]] = (t[1], int(t[2]), None)
             else:            # NAME FAIL n LABEL k m
                 want[name := t[0]] = (t[1], int(t[2]), (t[3], int(t[4]), int(t[5])))
@@ -133,7 +140,7 @@ def main(argv):
                 m = RESULT.match(ln)
                 if m:
                     seen.setdefault(m.group(1), []).append((m.group(2), m.group(3).strip()))
-                    meant = want.get(m.group(1), ('PASS',))[0] == 'FAIL'
+                    meant = want.get(m.group(1), ('PASS',))[0] in ('FAIL', 'ABORT')
                     if m.group(2) != 'PASS' and not meant:
                         done, why = True, f'RESULT {m.group(2)}'
                     elif set(want) <= set(seen):
@@ -157,7 +164,10 @@ def main(argv):
             bad.append(f'{name}: no RESULT line')
             continue
         v, rest = got[-1]
-        tail = f'{n}/{n}' if f is None else f'case {f[0]} {f[1]}/{n}'
+        if verdict == 'ABORT':
+            tail = f'case {n}'
+        else:
+            tail = f'{n}/{n}' if f is None else f'case {f[0]} {f[1]}/{n}'
         nf = fails.get(name, 0)
         if len(got) > 1 or v != verdict or rest != tail:
             bad.append(f'{name}: want {verdict} {tail}, got {v} {rest}')
