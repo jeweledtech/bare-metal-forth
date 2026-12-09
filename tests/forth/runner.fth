@@ -51,12 +51,20 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
 : T-PAST}T ( -- ) BEGIN WORD DUP 0= IF DROP 1024 ADDR-TOIN !
   EXIT THEN DUP C@ 125 = OVER 1+ C@ 84 = AND SWAP 2 + C@ 0=
   AND UNTIL ;
-: T-ABORTED ( -- ) T-OLDHK @ ABORT-HOOK ! CR ." RESULT "
+\ T-INSUITE: -1 from SUITE to END-SUITE (or its abort). T-ENDXT
+\ ( mark -- ), when not 0: run by END-SUITE before it gives
+\ back what lies at or above mark (private TASK_X64_FIRST_LEAF
+\ 59: xl-block64.fth's hook put back).
+VARIABLE T-INSUITE  0 T-INSUITE !
+VARIABLE T-ENDXT  0 T-ENDXT !
+: T-ABORTED ( -- ) 0 T-INSUITE !
+  T-OLDHK @ ABORT-HOOK ! CR ." RESULT "
   T-SNM T-TYPEZ ."  ABORT case " T-LBL T-TYPEZ CR ;
 : SUITE ( "name" -- ) WORD T-SNM 15 CMOVE 0 T-SNM 15 + C!
   0 T# ! 0 T-FAIL ! 0 T-SKIP ! 0 T-DEF ! 0 T-DRT ! 0 T-LBL C!
   0 T-BSE ! ABORT-HOOK @ T-OLDHK ! ['] T-ABORTED ABORT-HOOK !
-  HERE @ T-MH !  LATEST @ T-ML !  T-SFL @ T-MF ! ;
+  HERE @ T-MH !  LATEST @ T-ML !  T-SFL @ T-MF !
+  -1 T-INSUITE ! ;
 : DEFINES ( -- ) 1 T-DEF ! ;
 : DIRTIES ( -- ) 1 T-DRT ! ;
 : BASES ( -- ) 1 T-BSE ! ;
@@ -115,7 +123,9 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
   T-FAIL @ 0= IF T# @ 1+ T-FAIL !
   S" DICT" T-FLBL SWAP CMOVE 0 T-FLBL 4 + C! THEN
   ELSE DROP THEN ;
-: END-SUITE ( -- ) T-OLDHK @ ABORT-HOOK ! T-ROOM T-RECLAIM
+: END-SUITE ( -- ) T-OLDHK @ ABORT-HOOK ! T-ROOM
+  T-ENDXT @ ?DUP IF T-MH @ SWAP EXECUTE THEN T-RECLAIM
+  0 T-INSUITE !
   CR ." RESULT "
   T-SNM T-TYPEZ T-FAIL @ IF ."  FAIL case " T-FLBL T-TYPEZ
   SPACE T-FAIL @ T-N. ELSE ."  PASS " T# @ T-N. THEN ." /"
