@@ -58,6 +58,10 @@ Address Range           Size        Purpose
                                     2026-11-27 (owner). Not cleared at boot; MIRROR does not save
                                     it (a dictionary snapshot: LOOKINGGLASS restores FE-SIZE
                                     without the text). Checked by tests/forth/mem-map.fth
+0x220000 - 0x22BFFF    48 KB       XQ-DIR, the translated programs' directory (private
+                                    TASK_X64_FIRST_LEAF 64): 1000h entries of 12 B, cleared
+                                    by XQREG after XL-MAP64 and at END-SUITE; x64 test images
+                                    only. Checked by XL-VROOM64 M1-M3. 0x22C000-0x3FFFFF free
 0x400000 - 0x7FFFFF    4 MB max    UEFI boots: the boot module (block image) moved to MB2_MOVE_TO,
                                     its size from 0x400000 (0x3FC200 at 3968 blocks). Cap: OVMF's
                                     map has no room past 0x800000, so the whole image stays <= 4 MB
