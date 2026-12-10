@@ -392,11 +392,6 @@ VBE_ST_SETFAIL   equ 4
 E820_SEG         equ 0x2850              ; 0x28500: the tag header, 16 bytes
 E820_BUF         equ 0x28500
 E820_MAX         equ (BLK_BUF_DATA + 0x1000 - E820_BUF - 16) / 24   ; 138
-; MAP_TOP: the top of docs/ARCHITECTURE.md's highest fixed row (the
-; application region, 0x2800000-0x33FFFFF).  RAM-USABLE refuses a machine
-; whose type-1 entry at 1 MB ends below it (ruling D1); a row added above
-; it moves this.
-MAP_TOP          equ 0x3400000
 
 kernel_entry:
     jmp kernel_start
@@ -3761,10 +3756,56 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
     NEXT
 
 ; MMAP-FROM ( -- 0|1|2 ): where the kept map came from: 0 none, 1 multiboot2,
-; 2 E820 (vbe_stub).  RAM-USABLE ( -- u ): the length of the kept type-1
-; entry holding 100000h; 0 with no map (OV-SIZE faults on that, D6).  If
-; that entry ends below MAP_TOP: "RAM too small for memory map <end>
-; <top>" and an abort (private TASK_X64_FIRST_LEAF 67, rulings D1, D3).
+; 2 E820 (vbe_stub).  RAM-USABLE ( -- u ): every type-1 byte below 4 GiB in
+; the kept map (figure a, ruling U2); 0 with no map (OV-SIZE faults on
+; that, D6).  First each fixed row (fixed_rows) must lie in type-1 memory
+; or in memory ForthOS owns; the first that does not: "RAM too small for
+; memory map <lo>-<last> hits <base>-<last> type <t>" (or "hits no entry at
+; <addr>") and an abort (private TASK_X64_FIRST_LEAF 67, rulings U1, D3).
+; The fixed regions docs/ARCHITECTURE.md lists from 1 MB to 0x3400000, [lo,
+; hi) each (lines 57-94 at section 67): FE-BUF, XQ-DIR, the overlay's store
+; and area, the UEFI boot module, FILE-BROWSER's NTFS maps, S3a's program
+; block, the twin, the application region.  RAM-USABLE checks each lies in
+; type-1 memory or in what ForthOS owns (mb2_owned), ruling U1; a row added
+; to the map is added here.
+    align 4
+fixed_rows:
+    dd 0x00210000, 0x00220000
+    dd 0x00220000, 0x0022C000
+    dd 0x00240000, 0x00300000
+    dd 0x00300000, 0x00400000
+    dd 0x00400000, 0x00800000
+    dd 0x01000000, 0x02400000
+    dd 0x02400000, 0x02500000
+    dd 0x02500000, 0x0270C000
+    dd 0x02800000, 0x03400000
+fixed_rows_end:
+ram_row:        dd 0                    ; RAM-USABLE's refusal: the row,
+ram_ent:        dd 0                    ; the kept entry (0 = none), and
+ram_at:         dd 0                    ; the first address not covered
+
+; mmap_entry: EAX = an address -> EDI = the kept entry holding it, 0 = none.
+; Keeps every other register.
+mmap_entry:
+    push ecx
+    mov edi, mb2_mmap
+    mov ecx, [mb2_mmap_n]
+.l:
+    jecxz .none
+    cmp eax, [edi]
+    jb .n
+    cmp eax, [edi + 4]
+    jb .r
+.n:
+    add edi, 12
+    dec ecx
+    jmp .l
+.none:
+    xor edi, edi
+.r:
+    pop ecx
+    ret
+
 DEFCODE "MMAP-FROM", MMAP_FROM, 0
     movzx eax, byte [mmap_from]
     push eax
@@ -3775,43 +3816,90 @@ DEFCODE "RAM-USABLE", RAM_USABLE, 0
     cmp byte [mmap_from], 0
     je .push
     push esi
+    mov ebx, fixed_rows
+.row:
+    cmp ebx, fixed_rows_end
+    jae .sum
+    mov eax, [ebx]                      ; the first address not yet covered
+.walk:
+    cmp eax, [ebx + 4]
+    jae .next
+    call mmap_entry
+    test edi, edi
+    jz .own
+    cmp dword [edi + 8], 1
+    jne .own
+    mov eax, [edi + 4]                  ; past this type-1 entry
+    jmp .walk
+.own:
+    mov edx, eax
+    call mb2_owned                      ; 1-3 a window of ForthOS's, 0 none
+    test eax, eax
+    jz .refuse
+    mov eax, [mb2_windows + eax * 8 - 4]  ; past that window
+    jmp .walk
+.next:
+    add ebx, 8
+    jmp .row
+.sum:
+    xor eax, eax
     mov esi, mb2_mmap
     mov ecx, [mb2_mmap_n]
-    xor edx, edx                        ; its end, 0 = none
-.l:
-    jecxz .got
-    cmp dword [esi], 0x100000
-    ja .n
-    cmp dword [esi + 4], 0x100000
-    jbe .n
+.s:
+    jecxz .done
     cmp dword [esi + 8], 1
-    jne .n
-    mov edx, [esi + 4]
-    mov eax, edx
+    jne .s2
+    add eax, [esi + 4]
     sub eax, [esi]
-    jmp .got
-.n:
+.s2:
     add esi, 12
     dec ecx
-    jmp .l
-.got:
+    jmp .s
+.done:
     pop esi
-    cmp edx, MAP_TOP
-    jb .small
 .push:
     push eax
     NEXT
-.small:
-    push esi
-    push edx
+.refuse:
+    mov [ram_row], ebx
+    mov [ram_ent], edi
+    mov [ram_at], edx
     mov esi, msg_ram_small
     call print_string
-    pop eax
+    mov ebx, [ram_row]
+    mov eax, [ebx]
     call print_hex
-    mov al, ' '
+    mov al, '-'
     call print_char
-    mov eax, MAP_TOP
+    mov ebx, [ram_row]
+    mov eax, [ebx + 4]
+    dec eax
     call print_hex
+    mov esi, msg_ram_hits
+    call print_string
+    mov edi, [ram_ent]
+    test edi, edi
+    jz .noent
+    mov eax, [edi]
+    call print_hex
+    mov al, '-'
+    call print_char
+    mov edi, [ram_ent]
+    mov eax, [edi + 4]
+    dec eax
+    call print_hex
+    mov esi, msg_ram_type
+    call print_string
+    mov edi, [ram_ent]
+    mov eax, [edi + 8]
+    call print_hex
+    jmp .crlf
+.noent:
+    mov esi, msg_ram_none
+    call print_string
+    mov eax, [ram_at]
+    call print_hex
+.crlf:
     mov esi, msg_crlf_ram
     call print_string
     pop esi
@@ -7889,6 +7977,9 @@ msg_underflow:  db 13, 10, 'STACK UNDERFLOW', 13, 10, 0
 msg_ummod:      db 13, 10, 'UM/MOD OUT OF RANGE', 13, 10, 0
 msg_unbound:    db ': HAL vector not bound', 13, 10, 0
 msg_ram_small:  db 'RAM too small for memory map ', 0
+msg_ram_hits:   db ' hits ', 0
+msg_ram_type:   db ' type ', 0
+msg_ram_none:   db 'no entry at ', 0
 msg_crlf_ram:   db 13, 10, 0
 msg_order_full: db 'SEARCH ORDER FULL', 13, 10, 0
 msg_embed_aborted: db 'EMBED ABORTED at ', 0
