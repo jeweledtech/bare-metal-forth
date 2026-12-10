@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ForthOS — Bare-Metal Forth OS · JeweledTech</title>
-<meta name="description" content="A bare-metal Forth-83 OS in x86 assembly. Direct hardware access. No HAL. No Linux. No Windows. Real hardware, real time, real control.">
+<meta name="description" content="A bare-metal Forth-83 OS in x86 assembly. Direct hardware access. No HAL barrier. No Linux. No Windows. Real hardware, real time, real control.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -570,7 +570,7 @@ footer {
     <div class="hero-tag">JeweledTech · Jolly Genius Inc.</div>
     <h1>
       Bare-metal Forth-83.<br>
-      <span class="hl">No HAL. No OS.</span><br>
+      <span class="hl">No HAL barrier. No OS.</span><br>
       <span class="dim">No compromises.</span>
     </h1>
     <p class="hero-desc">
@@ -872,12 +872,12 @@ nc -u -l 6666        <span style="color:var(--muted)"># open UDP console</span>
   <div class="wrap">
     <div class="section-id">// 04 — design principles</div>
     <div class="section-title">Why bare metal</div>
-    <p class="section-sub">Every design decision flows from a single principle: direct hardware access, no abstraction layers between code and silicon.</p>
+    <p class="section-sub">Every design decision flows from a single principle: direct hardware access, no barrier between code and silicon.</p>
 
     <div class="phi-grid">
       <div class="phi-item">
-        <div class="phi-label">No HAL</div>
-        <div class="phi-text">Direct INB/OUTB/port I/O. <strong>No hardware abstraction layer.</strong> No OS mediation. No registry. No driver signing. If a port exists, Forth can read it.</div>
+        <div class="phi-label">No HAL barrier</div>
+        <div class="phi-text">Direct INB/OUTB/port I/O. <strong>The HAL is a binding layer, not a barrier:</strong> HAL-VECTOR and BIND choose which word drives a device, and you can rebind them live. No OS mediation. No registry. No driver signing. If a port exists, Forth can read it.</div>
       </div>
       <div class="phi-item">
         <div class="phi-label">Live execution</div>

@@ -7,9 +7,10 @@ networking, and human interface.
 
 ForthOS covers hardware with vocabularies, not driver stacks.
 Each vocabulary is a set of Forth words that address device
-registers directly. There is no HAL, no device model, no VFS,
-and no abstraction layer between a word and the silicon it
-touches. Omissions of intermediate layers found in other
+registers directly. There is no HAL barrier, no device model,
+and no VFS. The binding layer (HAL-VECTOR, BIND) only chooses
+which word runs; nothing stands between that word and the
+silicon it touches. Omissions of intermediate layers found in other
 operating systems are deliberate and recorded in the
 Non-Goals section below.
 
