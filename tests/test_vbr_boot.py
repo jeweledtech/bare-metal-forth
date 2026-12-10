@@ -171,7 +171,7 @@ def boot_capture(image, seconds, want_vga=False):
     qemu_pid.kill_pidfile(pf)
     subprocess.run(
         ['qemu-system-i386', '-drive',
-         f'file={image},format=raw',
+         f'file={image},format=raw', '-m', '128',   # the map check's figure
          '-serial', f'tcp:127.0.0.1:{PORT},server=on,wait=off',
          '-monitor', f'tcp:127.0.0.1:{MON_PORT},server=on,wait=off',
          '-display', 'none', '-daemonize', '-pidfile', pf], check=True)
@@ -215,7 +215,7 @@ with open('build/vbr-smoke.img', 'wb') as f:
 out, _ = boot_capture('build/vbr-smoke.img', 8)
 check('kernel reached ok prompt', 'ok' in out, out[-160:])
 check('interpreter alive (7 6 * = 42)', '42' in out, out[-160:])
-# QEMU's default -m (128): SeaBIOS's type-1 entry at 100000h is 7EE0000
+# -m 128, passed explicitly (owner ruling H3): SeaBIOS's type-1 entry at 100000h is 7EE0000
 # long (measured 2026-12-10); MMAP-FROM 2 = the map came from E820.
 check('memory map from E820 (MMAP-FROM 2, RAM-USABLE 7EE0000)',
       '2 7EE0000' in out, out[-160:])
