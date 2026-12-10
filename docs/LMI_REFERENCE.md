@@ -102,7 +102,7 @@ to build at the time: not Forth layered on top of an OS, but
 Forth as the OS. The vocabulary system — USING PCI-ENUM,
 USING NE2000, USING I8042PRT — is exactly the "grow and adapt"
 model. Load a vocabulary, gain a capability. Drop it, the
-capability disappears. No reboot. No registry. No HAL.
+capability disappears. No reboot. No registry. No HAL barrier.
 
 The UBT pipeline that strips HAL scaffolding from Windows
 drivers to recover the actual hardware protocol is directly
