@@ -21,6 +21,15 @@
 \              the address alone (len 0)
 \   FW-SAY     on: a followed address is
 \              printed with its map type
+\   MMAP-AT    ( addr -- base end type )
+\              its kept entry, 0 0 0 none
+\   RAM-TYPE1  ( -- u ) every type-1 byte
+\              below 4 GiB (figure a)
+\   .MMAP      the kept map, entry by
+\              entry, and figures (a) and
+\              (b), the type-1 entry at
+\              1 MB (private TASK_X64_
+\              FIRST_LEAF 67, ruling D1a)
 \ ============================================
 
 VOCABULARY FWMEM
@@ -63,6 +72,40 @@ VARIABLE FW-L
     ELSE 2DROP THEN -1 ;
 : FW-FOLLOW? ( addr c-addr u -- flag )
     ROT 0 2SWAP FW-SPAN? ;
+
+\ Unsigned compares (the kernel has none):
+\ the sign bit flipped on both sides.
+: FW-U< ( a b -- f ) SWAP 80000000 XOR
+    SWAP 80000000 XOR < ;
+VARIABLE FW-X
+: MMAP-AT ( addr -- base end type )
+    FW-X ! MB2-MMAP ?DUP IF 0 DO
+        FW-X @ OVER @ FW-U< 0=
+        FW-X @ 2 PICK 4 + @ FW-U< AND IF
+            DUP @ OVER 4 + @ ROT 8 + @
+            UNLOOP EXIT
+        THEN 0C +
+    LOOP THEN DROP 0 0 0 ;
+: RAM-TYPE1 ( -- u )
+    0 MB2-MMAP ?DUP IF 0 DO
+        DUP 8 + @ 1 = IF
+            DUP 4 + @ OVER @ - ROT + SWAP
+        THEN 0C +
+    LOOP THEN DROP ;
+: .MMAP ( -- )
+    CR ." memory map from " MMAP-FROM .
+    MB2-MMAP DUP . ." entries" CR
+    ?DUP IF 0 DO
+        DUP @ .H8 SPACE
+        DUP 4 + @ OVER @ - .H8 SPACE
+        DUP 8 + @ .FW-TYPE CR 0C +
+    LOOP THEN DROP
+    ." (a) type-1 below 4 GiB "
+    RAM-TYPE1 .H8 CR
+    ." (b) type-1 at 1 MB " 100000 MMAP-AT
+    1 = IF DUP >R SWAP - .H8 ."  ends "
+        R> .H8
+    ELSE 2DROP 0 .H8 THEN CR ;
 
 ONLY FORTH DEFINITIONS
 DECIMAL

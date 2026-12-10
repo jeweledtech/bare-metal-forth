@@ -43,7 +43,8 @@ Address Range           Size        Purpose
 0x28100 - 0x281FF       256 B       Terminal Input Buffer (TIB)
 0x280BC - 0x280D3       24 B        BIOS VBE result cells (vbe_stub; FB-ADDR, FB-PITCH, FB-W, FB-H, ...)
 0x28200 - 0x291FF       4 KB        Block buffers (4 x 1 KB); 0x28200-0x284FF is vbe_stub's
-                                    real-mode scratch before kernel_start (VbeInfo + ModeInfo)
+                                    real-mode scratch before kernel_start (VbeInfo + ModeInfo);
+                                    0x28500-0x291FF its E820 map, kept by kernel_start (MB2-MMAP)
 0x29200                              Block buffer guard byte (NUL)
 0x29400 - 0x29BFF       2 KB        IDT (256 x 8-byte entries)
 0x29C00 - 0x29C3F       64 B        ISR hook table (16 IRQ dispatch slots)
