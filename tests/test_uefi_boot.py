@@ -66,6 +66,11 @@ in the register 2026-10-12.
       from blocks, XL-CLAIM 0, the window ours, MB2-OWNED-IN 0 over it,
       MB2-MEMTYPE 1 at its first and last byte, the module start owned
       (3); XL-FREE, DEPTH 0.
+  U20 (OVMF; private TASK_X64_FIRST_LEAF 67, owner ruling U3): the fixed
+      rows pass RAM-USABLE's check on a UEFI boot, where OVMF puts ACPI NVS
+      at 0x800000 (the type-1 entry at 1 MB ends there): MMAP-FROM 1, and
+      RAM-USABLE answers figure (a), every type-1 byte below 4 GiB, with no
+      "RAM too small"; DEPTH 0.
   U16 / L14: BIOS. reads the type 0 QEMU was told (-smbios type=0,
       vendor=ForthGateBIOS,version=P0.1).
   U9 / L9: PCI-TYPES on the xHCI: under OVMF its 64-bit BAR printed in full,
@@ -350,8 +355,9 @@ passed = 0
 # screens 5), OVMF only fwmem 2 and S1/S2 2: U 22, L 18; L0 1.
 # U19 (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS, the catalog step,
 # owner 2026-12-01): OVMF only, 1: U 23.
+# U20 (private TASK_X64_FIRST_LEAF 67, ruling U3): OVMF only, 1: U 24.
 # A check that did not run counts as not passed.
-EXPECTED = 1 + 4 + 10 + 23 + 1 + 18
+EXPECTED = 1 + 4 + 10 + 24 + 1 + 18
 
 
 def check(label, cond, detail=''):
@@ -617,6 +623,7 @@ try:
         if fw == 'ovmf':
             fwmem(s)
             xlwin(s)
+            ramfix(s)
         b = send(s, 'ONLY FORTH DEFINITIONS DECIMAL DEPTH .')
         check(f'{tag}13 DEPTH 0 after discovery', last_num(b) == '0', f'({b.strip()!r})')
 
@@ -642,6 +649,19 @@ try:
               all(last_num(x) == '-1' and 'Probe' not in x and '?' not in x for x in (b1, b2, b3)),
               f'({b1.strip()!r}; {b2.strip()!r}; {b3.strip()!r})')
         send(s, 'PREVIOUS DECIMAL')
+
+    def ramfix(s):
+        """U20 (OVMF; private TASK_X64_FIRST_LEAF 67, owner ruling U3): every
+        fixed row from 1 MB to 0x3400000 lies in type-1 memory or ForthOS's
+        own under OVMF, whose ACPI NVS at 0x800000 ends the type-1 entry at
+        1 MB; RAM-USABLE answers figure (a) (measured on the scratch build,
+        -m 512) and does not refuse."""
+        b = send(s, 'ONLY FORTH DEFINITIONS HEX MMAP-FROM . RAM-USABLE . DECIMAL', 30)
+        b2 = send(s, 'DEPTH .')
+        check('U20 RAM-USABLE on UEFI: MMAP-FROM 1, figure (a) 1F9C8000, the fixed rows pass '
+              '(no "RAM too small"), DEPTH 0',
+              '1 1F9C8000 ' in b and 'RAM too small' not in b and last_num(b2) == '0',
+              f'({b.strip()[-160:]!r}; {b2.strip()!r})')
 
     def xlwin(s):
         """U19 (OVMF; private TASK_S3B_FIRST_FUNCTION_WITH_CALLS ruling 9):
