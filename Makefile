@@ -2424,6 +2424,92 @@ test-x64c: $(call FULL_ONLY,$(TEST_X64C_IMG) $(NTFS_READ_IMG))
 	echo "Running in-machine 64-bit suites, third image..."; \
 	timeout --foreground $(T_X64C) python3 tests/forth_launch.py $(TEST_X64C_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64c-expected.txt $$(($(TEST_PORT_BASE)+141)) 300 --sata $(NTFS_READ_IMG)
 
+# The twin images (private TASK_X64_FIRST_LEAF 65, owner ruling 3 on slice
+# 2): test-x64t, test-x64bt and test-x64ct read the files of test-x64, x64b
+# and x64c, with xl-twin-on.fth after xl-win64.fth, each program file followed
+# by its units file (-t units64 for each of its entries), and XL-TWIN64 last.
+# From xl-twin-on.fth every outermost run of a program whose entry has a unit
+# runs whole and as units from one state and the two are compared. Before the
+# last cases file of each of our own images, its sweep: every function
+# -t unitmap64 calls complete, as a program and as units, registered and then
+# run at END-SUITE from rcx rdx r8 r9 all 0 (XL-SMAX 1000h). test-x64bt also times
+# 140022220's program whole and as units (xl-twin-22220.fth). Expected: each
+# regular image's RESULT lines plus XL-TWIN64's. Both kinds of file pass
+# through tools/x64_twin_shrink.py: a block word whose body is the same text
+# as one already defined is left out and its references name that one (the
+# larger suites cannot hold both copies).
+X64_DELL_PROGS = $(BUILD)/x64-27314-prog.fth $(BUILD)/x64-sdell-prog.fth $(BUILD)/x64-mcpys-prog.fth
+$(BUILD)/x64-%-tun.fth: $(BUILD)/x64-%-prog.fth $(TRANSLATOR_BIN) tools/x64_twin_shrink.py
+	@img=$$(grep -o -m1 'from [A-Za-z0-9_]*\.exe' $< | cut -c6-); \
+	case $$img in notepad.exe) img=$(if $(filter $(X64_DELL_PROGS),$<),$(DELL_NOTEPAD),$(HP_NOTEPAD));; \
+	  *) img=$(BUILD)/$$img;; esac; \
+	fs=$$(sed -n 's/^: X64-\([0-9A-F]*\) .*/0x\1/p' $< | paste -sd,); \
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(TRANSLATOR_BIN) $$img -t units64 -f $$fs || exit 1; } > $@.raw && \
+	python3 tools/x64_twin_shrink.py $(if $(filter %-22220-tun.fth,$@),,--no-entry) $@.tmp $@.raw $< && rm -f $@.raw && mv $@.tmp $@
+$(BUILD)/x64-sw-%.fth: $(BUILD)/x64%.exe $(TRANSLATOR_BIN) tools/x64_twin_shrink.py
+	@fs=$$($(TRANSLATOR_BIN) $< -t unitmap64 | sed -n 's/^\([0-9A-F]*\) complete$$/\1/p'); \
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  for a in $$fs; do $(TRANSLATOR_BIN) $< -t prog64 -f 0x$$a || exit 1; done; \
+	  $(TRANSLATOR_BIN) $< -t units64 -f $$(echo $$fs | sed 's/\([0-9A-F][0-9A-F]*\)/0x\1/g; s/ /,/g') || exit 1; \
+	  echo 'HEX : XQ-SW1 ( -- )'; for a in $$fs; do echo "  XQT-$${a#1} XQN-$${a#1} XQREG"; done; \
+	  for a in $$fs; do echo "  $${a#1} XQT-$${a#1} XQN-$${a#1} XQ-SWR"; done; echo ';'; \
+	  echo "' XQ-SW1 XQ-SWX !"; } > $@.raw && \
+	python3 tools/x64_twin_shrink.py --sweep $@.tmp $@.raw && rm -f $@.raw && mv $@.tmp $@
+X64T_BEFORE = xl-mem64-cases.fth:store xl-heap64b-cases.fth:heap xl-atom64-cases.fth:atom \
+  xl-probe64-cases.fth:stklim xl-sse64-cases.fth:sse xl-div64-cases.fth:divsh \
+  xl-fence64-cases.fth:fence xl-ssemv64-cases.fth:ssemv xl-retps64-cases.fth:retps \
+  xl-reps64-cases.fth:reps xl-repsf64-cases.fth:repsf xl-xmmsave64-cases.fth:xmmsave \
+  xl-jcca64-cases.fth:jcca xl-xmmimp64-cases.fth:xmmimp xl-xjunk64-cases.fth:xjunk \
+  xl-vroom64-cases.fth:vroom xl-units64-cases.fth:units xl-cpuid64-cases.fth:cpuid \
+  xl-22220-cases.fth:$(PRIVATE_REPO)/tests/forth/xl-twin-22220.fth
+# xl-cpguard64.fth ends test-x64b by an abort, so XL-TWIN64 is read before it there.
+X64_TWINON = $(PRIVATE_REPO)/tests/forth/xl-twin-on.fth $(PRIVATE_REPO)/tests/forth/xl-twcmp64.fth
+X64_TWIN = $(foreach f,$(1),$(if $(filter %/xl-cpguard64.fth,$(f)),$(PRIVATE_REPO)/tests/forth/xl-twin64.fth) $(foreach p,$(filter $(notdir $(f)):%,$(X64T_BEFORE)),$(if $(findstring /,$(p)),$(patsubst $(notdir $(f)):%,%,$(p)),$(BUILD)/x64-sw-$(patsubst $(notdir $(f)):%,%,$(p)).fth)) $(f) $(if $(filter %-prog.fth,$(f)),$(f:-prog.fth=-tun.fth)) $(if $(filter %/xl-win64.fth,$(f)),$(X64_TWINON))) $(if $(filter %/xl-cpguard64.fth,$(1)),,$(PRIVATE_REPO)/tests/forth/xl-twin64.fth)
+X64T_FTH = $(foreach f,$(call X64_TWIN,$(X64A_FTH)),$(f) $(if $(filter %/xl-twcmp64.fth,$(f)),$(PRIVATE_REPO)/tests/forth/xl-twin-all.fth))
+X64BT_FTH = $(call X64_TWIN,$(X64B_FTH))
+X64CT_FTH = $(call X64_TWIN,$(X64C_FTH))
+TEST_X64T_IMG = $(BUILD)/test-x64t.img
+TEST_X64BT_IMG = $(BUILD)/test-x64bt.img
+TEST_X64CT_IMG = $(BUILD)/test-x64ct.img
+$(TEST_X64T_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64T_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64T_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64T_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(TEST_X64BT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64BT_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64BT_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64BT_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(TEST_X64CT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64CT_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64CT_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64CT_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(BUILD)/x64%-twin-expected.txt: $(PRIVATE_REPO)/tests/forth/x64%-expected.txt Makefile
+	{ cat $<; echo 'XL-TWCMP64 PASS 10'; echo 'XL-TWIN64 PASS 2'; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-twin-expected.txt: $(PRIVATE_REPO)/tests/forth/x64-expected.txt Makefile
+	{ cat $<; echo 'XL-TWCMP64 PASS 10'; echo 'XL-TWIN64 PASS 2'; } > $@.tmp && mv $@.tmp $@
+T_X64T ?= 400
+test-x64t: $(call FULL_ONLY,$(TEST_X64T_IMG) $(NTFS_READ_IMG) $(BUILD)/x64-twin-expected.txt)
+	@$(RUN_MODE) test-x64t --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64t.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64t --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, twin of the first image..."; \
+	timeout --foreground $(T_X64T) python3 tests/forth_launch.py $(TEST_X64T_IMG) $(COMBINED) $(BUILD)/x64-twin-expected.txt $$(($(TEST_PORT_BASE)+140)) 380 --sata $(NTFS_READ_IMG)
+T_X64BT ?= 640
+test-x64bt: $(call FULL_ONLY,$(TEST_X64BT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64b-twin-expected.txt)
+	@$(RUN_MODE) test-x64bt --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64bt.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64bt --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, twin of the second image..."; \
+	timeout --foreground $(T_X64BT) python3 tests/forth_launch.py $(TEST_X64BT_IMG) $(COMBINED) $(BUILD)/x64b-twin-expected.txt $$(($(TEST_PORT_BASE)+142)) 620 --sata $(NTFS_READ_IMG)
+T_X64CT ?= 640
+test-x64ct: $(call FULL_ONLY,$(TEST_X64CT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64c-twin-expected.txt)
+	@$(RUN_MODE) test-x64ct --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64ct.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64ct --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, twin of the third image..."; \
+	timeout --foreground $(T_X64CT) python3 tests/forth_launch.py $(TEST_X64CT_IMG) $(COMBINED) $(BUILD)/x64c-twin-expected.txt $$(($(TEST_PORT_BASE)+143)) 620 --sata $(NTFS_READ_IMG)
+
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
 # urw-doc.fth (Phase 3's document model), urw-layout.fth (Phase 4's
@@ -2859,7 +2945,7 @@ test-urw-canvas: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-ntfs-read test-x64 test-x64b test-x64c test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per
