@@ -19,11 +19,22 @@ line must read `RESULT <NAME> FAIL case LABEL k/n`, and the run must print
 exactly m `FAIL <NAME> case ...` lines for it (one: the first failure; a
 case skipped after it must print none).
 
+A suite that aborts on purpose (private TASK_X64_FIRST_LEAF 59: a refusal
+that stops the image's reading, so the image's last suite) is listed as
+`<NAME> ABORT LABEL`: its RESULT line must read
+`RESULT <NAME> ABORT case LABEL`, LABEL the last case before the abort.
+
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
+                       [--mem MB] [--start FILE]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Each test
 image gets its own work folder: forth.d for test.img, <name>.d otherwise.
+
+--mem MB boots with -m MB (default 256). --start FILE types FILE's start
+lines in place of TEST_IMG.start: one image booted at several memory
+sizes, each boot's start line saying what it expects (suite E820,
+private TASK_X64_FIRST_LEAF 67). Flags come after the positional ones.
 """
 import hashlib
 import os
@@ -52,18 +63,27 @@ def main(argv):
     if '--sata' in argv:
         k = argv.index('--sata')
         sata, argv = argv[k + 1], argv[:k] + argv[k + 2:]
+    mem, start_path = '256', None
+    if '--mem' in argv:
+        k = argv.index('--mem')
+        mem, argv = str(int(argv[k + 1])), argv[:k] + argv[k + 2:]
+    if '--start' in argv:
+        k = argv.index('--start')
+        start_path, argv = argv[k + 1], argv[:k] + argv[k + 2:]
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
     port = int(sys.argv[4])    # from sys.argv: port_inventory traces it
     timeout = float(argv[4]) if len(argv) == 5 else 120.0
-    starts = [ln for ln in open(img + '.start').read().splitlines() if ln.strip()]
+    starts = [ln for ln in open(start_path or img + '.start').read().splitlines() if ln.strip()]
     tag = hashlib.sha256(open(product, 'rb').read()).hexdigest()[:8]
     want = {}
     for ln in open(expected_path).read().splitlines():
         if ln.strip():
             t = ln.split()
-            if len(t) == 3:
+            if len(t) == 3 and t[1] == 'ABORT':     # NAME ABORT LABEL
+                want[name := t[0]] = (t[1], t[2], None)
+            elif len(t) == 3:
                 want[name := t[0]] = (t[1], int(t[2]), None)
             else:            # NAME FAIL n LABEL k m
                 want[name := t[0]] = (t[1], int(t[2]), (t[3], int(t[4]), int(t[5])))
@@ -86,7 +106,7 @@ def main(argv):
         print(f'start line: {ln}', flush=True)
     stamp('start')
     t0 = time.time()
-    q = subprocess.run(['qemu-system-i386', '-drive', f'file={fl},format=raw,if=floppy', '-m', '256',
+    q = subprocess.run(['qemu-system-i386', '-drive', f'file={fl},format=raw,if=floppy', '-m', mem,
                         '-drive', f'file={ide},format=raw,if=ide,index=1', '-display', 'none',
                         '-serial', f'tcp:127.0.0.1:{port},server=on,wait=off',
                         '-daemonize', '-pidfile', pf] + disk, capture_output=True)
@@ -133,7 +153,7 @@ def main(argv):
                 m = RESULT.match(ln)
                 if m:
                     seen.setdefault(m.group(1), []).append((m.group(2), m.group(3).strip()))
-                    meant = want.get(m.group(1), ('PASS',))[0] == 'FAIL'
+                    meant = want.get(m.group(1), ('PASS',))[0] in ('FAIL', 'ABORT')
                     if m.group(2) != 'PASS' and not meant:
                         done, why = True, f'RESULT {m.group(2)}'
                     elif set(want) <= set(seen):
@@ -157,7 +177,10 @@ def main(argv):
             bad.append(f'{name}: no RESULT line')
             continue
         v, rest = got[-1]
-        tail = f'{n}/{n}' if f is None else f'case {f[0]} {f[1]}/{n}'
+        if verdict == 'ABORT':
+            tail = f'case {n}'
+        else:
+            tail = f'{n}/{n}' if f is None else f'case {f[0]} {f[1]}/{n}'
         nf = fails.get(name, 0)
         if len(got) > 1 or v != verdict or rest != tail:
             bad.append(f'{name}: want {verdict} {tail}, got {v} {rest}')

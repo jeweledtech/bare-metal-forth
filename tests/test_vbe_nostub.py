@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""The VBE result cells on boot paths that never call vbe_stub (private
+"""The VBE result cells on the boot paths with no `vbe` request (private
 TASK_UNICORN_WRITER Phase 1; owner 2026-11-02: verify the zeroed cells on
 the no-stub paths).
 
-Only boot.asm far-calls vbe_stub.  vbr.asm and the multiboot2 entry do
-not; for them kernel_start must zero the six cells at 0x280BC-0x280D3
-(vbe_fresh is 0 in every freshly loaded kernel image), so VBE-STATUS,
-VBE-MODE, FB-ADDR, FB-PITCH, FB-W, FB-H, FB-BPP and VBE-VERSION read 0.
+boot.asm and, since private TASK_X64_FIRST_LEAF 67 (ruling D2), vbr.asm
+far-call vbe_stub; the multiboot2 entry does not.  On the vbr path the
+stub zeroes the six cells at 0x280BC-0x280D3 itself (no memdisk, so no
+`vbe`); on the multiboot2 path kernel_start must zero them (vbe_fresh is
+0 in every freshly loaded kernel image).  Either way VBE-STATUS, VBE-MODE,
+FB-ADDR, FB-PITCH, FB-W, FB-H, FB-BPP and VBE-VERSION read 0.
 
 RAM after a cold QEMU start is already 0, which would pass without any
 zeroing, and the firmware clears low memory during POST (measured
 2026-11-02: a QEMU loader-device poison at 0x280F0 reads back while the
 VM is paused before boot, and 0 once the kernel runs under SeaBIOS).  So
-the poison goes in at the one moment that tests the claim: each leg
-stops the guest at kernel_start (QEMU's gdb stub, a hardware breakpoint;
-the address is decoded from kernel.bin's entry jump, not hard-coded),
+the poison goes in at the one moment that tests the claim: the R leg
+stops the guest at the VBR's entry, 0x7C00, before it calls the stub
+(owner ruling U4, 2026-12-10); the M leg at kernel_start (QEMU's gdb
+stub, a hardware breakpoint; that address is decoded from kernel.bin's
+entry jump, not hard-coded),
 writes POISON into the six cells and a CONTROL value at 0x280F0, which
 nothing in the kernel touches (0x280D4-0x280FF is unassigned,
 docs/ARCHITECTURE.md), and lets it run.  The control reading back proves
 the write landed and survived to the prompt; the cells reading 0 then
-prove kernel_start cleared them.  The gdb stub is a Unix socket in a
+prove the stub (R) or kernel_start (M) cleared them.  The gdb stub is a Unix socket in a
 short temp directory (no TCP port; under build/ its path passes the
 108-byte sun_path limit in a checkout at a long path).
 
@@ -139,11 +143,15 @@ def kernel_start_addr():
     return KERNEL_ORG
 
 
-def plant_poison(gdbpath, budget):
-    """Stop at kernel_start, poison the cells and the control, continue."""
+VBR_ENTRY = 0x7C00
+
+
+def plant_poison(gdbpath, budget, at=None):
+    """Stop at `at` (default kernel_start), poison the cells and the
+    control, continue."""
     g = Gdb(gdbpath)
     try:
-        ks = kernel_start_addr()
+        ks = kernel_start_addr() if at is None else at
         r1 = g.cmd(f'Z1,{ks:x},1')
         g.s.sendall(b'$c#63')
         stop = g._recv_packet(budget)
@@ -151,7 +159,7 @@ def plant_poison(gdbpath, budget):
         w2 = g.write(CONTROL, CONTROL_POISON.to_bytes(4, 'little'))
         back = g.cmd(f'm{CELLS:x},18')
         r2 = g.cmd(f'z1,{ks:x},1')
-        return {'kernel_start': hex(ks), 'bp': r1, 'stop': stop, 'write': (w1, w2),
+        return {'stopped_at': hex(ks), 'bp': r1, 'stop': stop, 'write': (w1, w2),
                 'readback': back, 'unbp': r2}
     finally:
         g.close()
@@ -214,7 +222,7 @@ def hexnums(reply):
     return [int(t, 16) for t in re.findall(r'\b[0-9A-Fa-f]+\b', body)]
 
 
-def run_leg(leg, cmd, screendump):
+def run_leg(leg, cmd, screendump, at=None):
     pidf = qemu_pid.pidfile('vbe-nostub-' + leg)
     qemu_pid.kill_pidfile(pidf)
     err = os.path.join(ROOT, 'build', f'vbe-nostub-{leg}-qemu.err')
@@ -231,7 +239,7 @@ def run_leg(leg, cmd, screendump):
                             stderr=open(err, 'w'))
     try:
         qemu_pid.wait_started(proc, pidf, [SPORT, MPORT], 'vbe-nostub-' + leg, err)
-        planted = plant_poison(gdbpath, 120)
+        planted = plant_poison(gdbpath, 120, at)
         print(f'  {leg} gdb: {planted}')
         s = ser.connect_and_sync(SPORT, budget=120)
         raw = ser.send_until_prompt(s, Q_RAW, budget=20)[0]
@@ -245,7 +253,7 @@ def run_leg(leg, cmd, screendump):
         qemu_pid.kill_pidfile(pidf)
 
 
-print('=== VBE cells on the no-stub boot paths (VBR, multiboot2) ===')
+print('=== VBE cells with no vbe request (VBR, the stub; multiboot2, no stub) ===')
 print(f'  poison {POISON:#x} at {CELLS:#x}..{CELLS + 23:#x}, '
       f'control {CONTROL_POISON:#x} at {CONTROL:#x}')
 
@@ -268,13 +276,13 @@ try:
         f.write(bytes(vbr) + open(KERNEL, 'rb').read())
     raw, h, q, five, size, pl = run_leg(
         'vbr', ['qemu-system-i386', '-m', '128',
-                '-drive', f'file={disk},format=raw,if=ide'], True)
+                '-drive', f'file={disk},format=raw,if=ide'], True, VBR_ENTRY)
     print(f'  vbr raw cells + control: {[hex(x) for x in h]}')
     print(f'  vbr words: {q} screen {size}')
-    check('R1 vbr: stopped at kernel_start, poison written (read back), control kept to the prompt',
+    check('R1 vbr: stopped at the VBR entry (7C00h), poison written (read back), control kept to the prompt',
           pl['write'] == ('OK', 'OK') and pl['readback'] == POISON.to_bytes(4, 'little').hex() * 6
           and h[6:7] == [CONTROL_POISON], f'{pl} {raw}')
-    check('R2 vbr: the six cells, poisoned, read 0 (kernel_start zeroed them)',
+    check('R2 vbr: the six cells, poisoned, read 0 (vbe_stub zeroed them)',
           h[:6] == [0] * 6, raw)
     check('R3 vbr: VBE-STATUS 0 and every VBE word 0', q[:8] == [0] * 8, q)
     check('R4 vbr: BOOT-MODE 0, console answers 5, text mode 720x400',

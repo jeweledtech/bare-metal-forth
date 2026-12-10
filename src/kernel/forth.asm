@@ -350,8 +350,10 @@ KERNEL_DATA_SEL equ 0x10
 ; and the console stays VGA text.  Either way it writes the six result
 ; cells at VBE_CELLS (0x280BC-0x280D3) and sets vbe_fresh.  vbe_fresh is
 ; in the kernel image, so every boot starts it at 0: kernel_start zeroes
-; the cells unless this boot's stub wrote them (vbr.asm and multiboot2
-; never call the stub; a warm reboot cannot leave old values behind).
+; the cells unless this boot's stub wrote them (multiboot2 never calls
+; the stub; a warm reboot cannot leave old values behind).  boot.asm and,
+; since private TASK_X64_FIRST_LEAF 67, vbr.asm call it; it reads the E820
+; memory map first (E820_BUF below).
 ;
 ; Usable: supported, colour, graphics, linear-framebuffer (attributes
 ; 0x99), 32 bpp, direct colour (model 6), 8:8:8 masks at bits 16/8/0
@@ -382,6 +384,14 @@ VBE_ST_SET       equ 1
 VBE_ST_NOINFO    equ 2
 VBE_ST_NOMODE    equ 3
 VBE_ST_SETFAIL   equ 4
+; E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10): vbe_stub reads the
+; BIOS memory map into the block buffers past its own scratch, framed as a
+; multiboot2 memory map tag (type 6, size, entry_size 24, version 0; an
+; E820 entry is a multiboot2 entry), so kernel_start keeps it with
+; mb2_keep_map.  Nothing writes 0x28500-0x291FF before that.
+E820_SEG         equ 0x2850              ; 0x28500: the tag header, 16 bytes
+E820_BUF         equ 0x28500
+E820_MAX         equ (BLK_BUF_DATA + 0x1000 - E820_BUF - 16) / 24   ; 138
 
 kernel_entry:
     jmp kernel_start
@@ -406,6 +416,40 @@ vbe_stub:
     mov [fs:0xCC], eax
     mov [fs:0xD0], eax
     mov byte [vbe_fresh], 1
+    ; E820, until ebx 0, carry, eax not 'SMAP' or the buffer full
+    mov ax, E820_SEG
+    mov es, ax
+    mov di, 16
+    xor ebx, ebx
+    xor bp, bp                            ; entries read
+.e820:
+    mov dword [es:di + 20], 1             ; ACPI 3 attributes: valid unless set
+    mov eax, 0xE820
+    mov edx, 0x534D4150                   ; 'SMAP'
+    mov ecx, 24
+    int 0x15
+    jc .e820_end
+    cmp eax, 0x534D4150
+    jne .e820_end
+    inc bp
+    add di, 24
+    test ebx, ebx
+    jz .e820_end
+    cmp bp, E820_MAX
+    jb .e820
+.e820_end:
+    test bp, bp
+    jz .e820_none                         ; no map: MMAP-FROM stays 0 (D6)
+    movzx eax, bp
+    imul eax, eax, 24
+    add eax, 16
+    mov dword [es:0], 6
+    mov [es:4], eax
+    mov dword [es:8], 24
+    mov dword [es:12], 0
+    mov dword [mb2_mmap_tag], E820_BUF
+    mov byte [e820_fresh], 1
+.e820_none:
     ; memdisk's command line: INT 13h vector -> "$INT13SF" -> mBFT -> mdi
     les bx, [0x4C]
     cmp dword [es:bx + 3], 0x544E4924     ; "$INT"
@@ -592,6 +636,7 @@ vbe_prefs:
     dw 1366, 768, 1360, 768, 1280, 800, 1280, 768, 1024, 768, 800, 600, 640, 480
 VBE_NPREFS equ ($ - vbe_prefs) / 4
 vbe_fresh:  db 0                          ; 1 = this boot's stub wrote VBE_CELLS
+e820_fresh: db 0                          ; 1 = this boot's stub read an E820 map
 vbe_nmodes: db 0                          ; usable modes recorded in vbe_modes
 vbe_depth_bpp: db 8, 15, 16, 24, 32
 vbe_depths: db 0, 0, 0, 0, 0              ; LFB graphics modes offered per depth
@@ -615,6 +660,15 @@ kernel_start:
     mov fs, ax
     mov gs, ax
     mov ss, ax
+
+    ; The E820 map vbe_stub read (TASK_X64_FIRST_LEAF 67), kept as the
+    ; multiboot2 path keeps GRUB's; before the stacks: mb2_keep_map uses EBP.
+    ; A multiboot2 boot never runs the stub, so it is not kept twice.
+    cmp byte [e820_fresh], 0
+    je .no_e820
+    call mb2_keep_map
+    mov byte [mmap_from], 2
+.no_e820:
 
     ; Initialize stacks
     mov esp, DATA_STACK_TOP
@@ -874,6 +928,8 @@ MB2_MMAP_MAX equ 64
 mb2_mmap_n:     dd 0
 mb2_mmap_drop:  dd 0
 mb2_mmap:       times MB2_MMAP_MAX * 12 db 0
+mmap_from:      db 0                    ; MMAP-FROM: 0 none, 1 multiboot2, 2 E820
+    align 4
 
 ; Windows the kernel owns (docs/ARCHITECTURE.md memory map): data stack,
 ; kernel, return stack, variables, buffers (the console's FB_SHADOW and
@@ -998,6 +1054,10 @@ mb2_entry:
     jmp .tag
 .tags_done:
     call mb2_keep_map                   ; before the move can overwrite the MBI
+    cmp dword [mb2_mmap_tag], 0
+    je .no_map
+    mov byte [mmap_from], 1
+.no_map:
     mov esi, mb2_msg_nomod
     cmp dword [mb2_mod_end], 0
     je mb2_refuse
@@ -3694,6 +3754,162 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
     push mb2_mmap
     push dword [mb2_mmap_n]
     NEXT
+
+; MMAP-FROM ( -- 0|1|2 ): where the kept map came from: 0 none, 1 multiboot2,
+; 2 E820 (vbe_stub).  RAM-USABLE ( -- u ): every type-1 byte below 4 GiB in
+; the kept map (figure a, ruling U2); 0 with no map (OV-SIZE faults on
+; that, D6).  First each fixed row (fixed_rows) must lie in type-1 memory
+; or in the UEFI boot module's final range (K1); the first that does not:
+; "RAM too small for
+; memory map <lo>-<last> hits <base>-<last> type <t>" (or "hits no entry at
+; <addr>") and an abort (private TASK_X64_FIRST_LEAF 67, rulings U1, D3,
+; K1).
+; The fixed regions docs/ARCHITECTURE.md lists from 1 MB to 0x3400000, [lo,
+; hi) each (lines 57-94 at section 67): FE-BUF, XQ-DIR, the overlay's store
+; and area, the UEFI boot module, FILE-BROWSER's NTFS maps, S3a's program
+; block, the twin, the application region.  RAM-USABLE checks each lies in
+; type-1 memory or in [mb2_mod_start, mb2_mod_end), the boot module, which
+; mb2_entry moved there only over available memory; [0, 0) on a BIOS boot
+; (rulings U1, K1: windows 1 and 2 are claims, not loads, and would hide
+; firmware memory under the rows below 400000h).  A row added to the map is
+; added here; test_doc_drift gate E checks the two agree.
+    align 4
+fixed_rows:
+    dd 0x00210000, 0x00220000
+    dd 0x00220000, 0x0022C000
+    dd 0x00240000, 0x00300000
+    dd 0x00300000, 0x00400000
+    dd 0x00400000, 0x00800000
+    dd 0x01000000, 0x02400000
+    dd 0x02400000, 0x02500000
+    dd 0x02500000, 0x0270C000
+    dd 0x02800000, 0x03400000
+fixed_rows_end:
+ram_row:        dd 0                    ; RAM-USABLE's refusal: the row,
+ram_ent:        dd 0                    ; the kept entry (0 = none), and
+ram_at:         dd 0                    ; the first address not covered
+
+; mmap_entry: EAX = an address -> EDI = the kept entry holding it, 0 = none.
+; Keeps every other register.
+mmap_entry:
+    push ecx
+    mov edi, mb2_mmap
+    mov ecx, [mb2_mmap_n]
+.l:
+    jecxz .none
+    cmp eax, [edi]
+    jb .n
+    cmp eax, [edi + 4]
+    jb .r
+.n:
+    add edi, 12
+    dec ecx
+    jmp .l
+.none:
+    xor edi, edi
+.r:
+    pop ecx
+    ret
+
+DEFCODE "MMAP-FROM", MMAP_FROM, 0
+    movzx eax, byte [mmap_from]
+    push eax
+    NEXT
+
+DEFCODE "RAM-USABLE", RAM_USABLE, 0
+    xor eax, eax
+    cmp byte [mmap_from], 0
+    je .push
+    push esi
+    mov ebx, fixed_rows
+.row:
+    cmp ebx, fixed_rows_end
+    jae .sum
+    mov eax, [ebx]                      ; the first address not yet covered
+.walk:
+    cmp eax, [ebx + 4]
+    jae .next
+    call mmap_entry
+    test edi, edi
+    jz .own
+    cmp dword [edi + 8], 1
+    jne .own
+    mov eax, [edi + 4]                  ; past this type-1 entry
+    jmp .walk
+.own:
+    mov edx, eax
+    cmp eax, [mb2_mod_start]            ; the boot module, [start, end)
+    jb .refuse
+    cmp eax, [mb2_mod_end]
+    jae .refuse
+    mov eax, [mb2_mod_end]              ; past the module
+    jmp .walk
+.next:
+    add ebx, 8
+    jmp .row
+.sum:
+    xor eax, eax
+    mov esi, mb2_mmap
+    mov ecx, [mb2_mmap_n]
+.s:
+    jecxz .done
+    cmp dword [esi + 8], 1
+    jne .s2
+    add eax, [esi + 4]
+    sub eax, [esi]
+.s2:
+    add esi, 12
+    dec ecx
+    jmp .s
+.done:
+    pop esi
+.push:
+    push eax
+    NEXT
+.refuse:
+    mov [ram_row], ebx
+    mov [ram_ent], edi
+    mov [ram_at], edx
+    mov esi, msg_ram_small
+    call print_string
+    mov ebx, [ram_row]
+    mov eax, [ebx]
+    call print_hex
+    mov al, '-'
+    call print_char
+    mov ebx, [ram_row]
+    mov eax, [ebx + 4]
+    dec eax
+    call print_hex
+    mov esi, msg_ram_hits
+    call print_string
+    mov edi, [ram_ent]
+    test edi, edi
+    jz .noent
+    mov eax, [edi]
+    call print_hex
+    mov al, '-'
+    call print_char
+    mov edi, [ram_ent]
+    mov eax, [edi + 4]
+    dec eax
+    call print_hex
+    mov esi, msg_ram_type
+    call print_string
+    mov edi, [ram_ent]
+    mov eax, [edi + 8]
+    call print_hex
+    jmp .crlf
+.noent:
+    mov esi, msg_ram_none
+    call print_string
+    mov eax, [ram_at]
+    call print_hex
+.crlf:
+    mov esi, msg_crlf_ram
+    call print_string
+    pop esi
+    jmp abort_common
 
 ; MB2-EFI-ST ( -- addr|0 ): the EFI system table GRUB passed (UEFI boot);
 ; its configuration table holds the SMBIOS entry point when GRUB passed no
@@ -7798,6 +8014,11 @@ msg_undefined:  db ' ? ', 13, 10, 0
 msg_underflow:  db 13, 10, 'STACK UNDERFLOW', 13, 10, 0
 msg_ummod:      db 13, 10, 'UM/MOD OUT OF RANGE', 13, 10, 0
 msg_unbound:    db ': HAL vector not bound', 13, 10, 0
+msg_ram_small:  db 'RAM too small for memory map ', 0
+msg_ram_hits:   db ' hits ', 0
+msg_ram_type:   db ' type ', 0
+msg_ram_none:   db 'no entry at ', 0
+msg_crlf_ram:   db 13, 10, 0
 msg_order_full: db 'SEARCH ORDER FULL', 13, 10, 0
 msg_embed_aborted: db 'EMBED ABORTED at ', 0
 msg_embed_tail: db ': later embedded vocabularies not loaded', 13, 10, 0

@@ -5,7 +5,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 2,
-    "source": "Makefile:465"
+    "source": "Makefile:488"
    }
   ]
  },
@@ -25,7 +25,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 75,
-    "source": "Makefile:1261"
+    "source": "Makefile:1292"
    }
   ]
  },
@@ -107,19 +107,19 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 60,
-    "source": "tests/test_cortexm_boot.py:211"
+    "source": "tests/test_cortexm_boot.py:191"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 61,
-    "source": "tests/test_cortexm_boot.py:213"
+    "source": "tests/test_cortexm_boot.py:193"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 62,
-    "source": "tests/test_cortexm_boot.py:321"
+    "source": "tests/test_cortexm_boot.py:301"
    }
   ]
  },
@@ -129,7 +129,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 97,
-    "source": "Makefile:478"
+    "source": "Makefile:501"
    }
   ]
  },
@@ -139,13 +139,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 104,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:792"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:977"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 105,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:793"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:978"
    }
   ]
  },
@@ -156,6 +156,16 @@
     "kind": "serial",
     "offset": 116,
     "source": "tests/test_double_cell.py:64"
+   }
+  ]
+ },
+ "test-e820": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 144,
+    "source": "tests/forth_launch.py:111"
    }
   ]
  },
@@ -175,7 +185,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 55,
-    "source": "Makefile:1650"
+    "source": "Makefile:2845"
    }
   ]
  },
@@ -185,25 +195,25 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 84,
-    "source": "Makefile:1119"
+    "source": "Makefile:1150"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 85,
-    "source": "Makefile:1119"
+    "source": "Makefile:1150"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 88,
-    "source": "Makefile:1119"
+    "source": "Makefile:1150"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 89,
-    "source": "Makefile:1119"
+    "source": "Makefile:1150"
    }
   ]
  },
@@ -213,7 +223,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 50,
-    "source": "Makefile:1192"
+    "source": "Makefile:1223"
    }
   ]
  },
@@ -223,7 +233,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 135,
-    "source": "tests/forth_launch.py:79"
+    "source": "tests/forth_launch.py:111"
    }
   ]
  },
@@ -269,7 +279,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 35,
-    "source": "Makefile:651"
+    "source": "Makefile:674"
    }
   ],
   "test_gui_harvest": [
@@ -277,7 +287,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 32,
-    "source": "Makefile:651"
+    "source": "Makefile:674"
    }
   ],
   "test_stub_dispatch": [
@@ -285,7 +295,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 30,
-    "source": "Makefile:651"
+    "source": "Makefile:674"
    }
   ],
   "test_ui_core": [
@@ -293,7 +303,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 31,
-    "source": "Makefile:651"
+    "source": "Makefile:674"
    }
   ],
   "test_ui_events": [
@@ -301,7 +311,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 34,
-    "source": "Makefile:651"
+    "source": "Makefile:674"
    }
   ],
   "test_ui_parser": [
@@ -309,7 +319,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 33,
-    "source": "Makefile:651"
+    "source": "Makefile:674"
    }
   ]
  },
@@ -371,7 +381,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 3,
-    "source": "Makefile:848"
+    "source": "Makefile:879"
    }
   ]
  },
@@ -381,7 +391,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 20,
-    "source": "Makefile:908"
+    "source": "Makefile:939"
    }
   ]
  },
@@ -421,7 +431,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 45,
-    "source": "Makefile:702"
+    "source": "Makefile:725"
    }
   ]
  },
@@ -431,19 +441,19 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 46,
-    "source": "Makefile:684"
+    "source": "Makefile:707"
    },
    {
     "form": "local.port=P",
     "kind": "dgram",
     "offset": 47,
-    "source": "Makefile:684"
+    "source": "Makefile:707"
    },
    {
     "form": "remote.port=P",
     "kind": "dgram",
     "offset": 48,
-    "source": "Makefile:684"
+    "source": "Makefile:707"
    }
   ]
  },
@@ -495,7 +505,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 1,
-    "source": "Makefile:452"
+    "source": "Makefile:475"
    }
   ]
  },
@@ -515,7 +525,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 82,
-    "source": "tests/test_meta_b6.py:144"
+    "source": "tests/test_meta_b6.py:124"
    }
   ],
   "test_meta_b6b": [
@@ -523,19 +533,19 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 86,
-    "source": "tests/test_meta_b6b.py:202"
+    "source": "tests/test_meta_b6b.py:182"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 87,
-    "source": "tests/test_meta_b6b.py:203"
+    "source": "tests/test_meta_b6b.py:183"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 88,
-    "source": "tests/test_meta_b6b.py:383"
+    "source": "tests/test_meta_b6b.py:363"
    }
   ],
   "test_meta_boot": [
@@ -543,19 +553,19 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 83,
-    "source": "tests/test_meta_boot.py:164"
+    "source": "tests/test_meta_boot.py:143"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 84,
-    "source": "tests/test_meta_boot.py:165"
+    "source": "tests/test_meta_boot.py:144"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 85,
-    "source": "tests/test_meta_boot.py:181"
+    "source": "tests/test_meta_boot.py:160"
    }
   ],
   "test_meta_compile": [
@@ -563,7 +573,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 81,
-    "source": "tests/test_meta_compile.py:150"
+    "source": "tests/test_meta_compile.py:129"
    }
   ],
   "test_meta_does": [
@@ -571,19 +581,19 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 90,
-    "source": "tests/test_meta_does.py:193"
+    "source": "tests/test_meta_does.py:173"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 91,
-    "source": "tests/test_meta_does.py:194"
+    "source": "tests/test_meta_does.py:174"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 92,
-    "source": "tests/test_meta_does.py:319"
+    "source": "tests/test_meta_does.py:299"
    }
   ],
   "test_metacompiler": [
@@ -591,7 +601,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 80,
-    "source": "Makefile:1704"
+    "source": "Makefile:2899"
    }
   ]
  },
@@ -637,19 +647,19 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 40,
-    "source": "tests/test_ne2000_network.py:100"
+    "source": "tests/test_ne2000_network.py:80"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 41,
-    "source": "tests/test_ne2000_network.py:119"
+    "source": "tests/test_ne2000_network.py:99"
    },
    {
     "form": "listen=127.0.0.1:P",
     "kind": "netdev",
     "offset": 140,
-    "source": "tests/test_ne2000_network.py:97"
+    "source": "tests/test_ne2000_network.py:77"
    }
   ]
  },
@@ -659,7 +669,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 136,
-    "source": "tests/forth_launch.py:79"
+    "source": "tests/forth_launch.py:111"
    }
   ]
  },
@@ -679,7 +689,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 87,
-    "source": "Makefile:1009"
+    "source": "Makefile:1040"
    }
   ]
  },
@@ -689,7 +699,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 96,
-    "source": "Makefile:509"
+    "source": "Makefile:532"
    }
   ]
  },
@@ -699,7 +709,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 98,
-    "source": "Makefile:491"
+    "source": "Makefile:514"
    }
   ]
  },
@@ -789,7 +799,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 0,
-    "source": "Makefile:441"
+    "source": "Makefile:464"
    }
   ]
  },
@@ -799,7 +809,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 98,
-    "source": "Makefile:1152"
+    "source": "Makefile:1183"
    }
   ]
  },
@@ -809,7 +819,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 99,
-    "source": "Makefile:1165"
+    "source": "Makefile:1196"
    }
   ]
  },
@@ -869,13 +879,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 74,
-    "source": "tests/test_uefi_boot.py:491"
+    "source": "tests/test_uefi_boot.py:498"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 76,
-    "source": "tests/test_uefi_boot.py:490"
+    "source": "tests/test_uefi_boot.py:497"
    }
   ]
  },
@@ -895,13 +905,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 77,
-    "source": "tests/test_uefi2_gdt.py:74"
+    "source": "tests/test_uefi2_gdt.py:70"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 78,
-    "source": "tests/test_uefi2_gdt.py:75"
+    "source": "tests/test_uefi2_gdt.py:71"
    }
   ]
  },
@@ -927,7 +937,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 137,
-    "source": "tests/forth_launch.py:79"
+    "source": "tests/forth_launch.py:111"
    }
   ]
  },
@@ -953,13 +963,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 127,
-    "source": "tests/test_vbe_boot.py:125"
+    "source": "tests/test_vbe_boot.py:133"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 128,
-    "source": "tests/test_vbe_boot.py:126"
+    "source": "tests/test_vbe_boot.py:134"
    }
   ]
  },
@@ -1027,7 +1037,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 16,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ],
   "test_disasm": [
@@ -1035,7 +1045,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 13,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ],
   "test_driver_vocabs": [
@@ -1043,7 +1053,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 12,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ],
   "test_echoport": [
@@ -1051,7 +1061,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 15,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ],
   "test_editor": [
@@ -1059,7 +1069,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 10,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ],
   "test_port_mapper": [
@@ -1067,7 +1077,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 14,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ],
   "test_x86_asm": [
@@ -1075,7 +1085,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 11,
-    "source": "Makefile:631"
+    "source": "Makefile:654"
    }
   ]
  },
@@ -1111,7 +1121,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 138,
-    "source": "tests/forth_launch.py:91"
+    "source": "tests/forth_launch.py:111"
    }
   ]
  },
@@ -1121,7 +1131,47 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 139,
-    "source": "tests/forth_launch.py:91"
+    "source": "tests/forth_launch.py:111"
+   }
+  ]
+ },
+ "test-x64bt": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 142,
+    "source": "tests/forth_launch.py:111"
+   }
+  ]
+ },
+ "test-x64c": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 141,
+    "source": "tests/forth_launch.py:111"
+   }
+  ]
+ },
+ "test-x64ct": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 143,
+    "source": "tests/forth_launch.py:111"
+   }
+  ]
+ },
+ "test-x64t": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 140,
+    "source": "tests/forth_launch.py:111"
    }
   ]
  },
@@ -1131,13 +1181,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 93,
-    "source": "Makefile:991"
+    "source": "Makefile:1022"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 94,
-    "source": "Makefile:991"
+    "source": "Makefile:1022"
    }
   ]
  }

@@ -171,7 +171,7 @@ def boot_capture(image, seconds, want_vga=False):
     qemu_pid.kill_pidfile(pf)
     subprocess.run(
         ['qemu-system-i386', '-drive',
-         f'file={image},format=raw',
+         f'file={image},format=raw', '-m', '128',   # the map check's figure
          '-serial', f'tcp:127.0.0.1:{PORT},server=on,wait=off',
          '-monitor', f'tcp:127.0.0.1:{MON_PORT},server=on,wait=off',
          '-display', 'none', '-daemonize', '-pidfile', pf], check=True)
@@ -194,6 +194,11 @@ def boot_capture(image, seconds, want_vga=False):
         s.sendall(b'7 6 * .\r')
         time.sleep(1.5)
         out = drain(s, out)
+        # The memory map on the installed boot (private TASK_X64_FIRST_LEAF
+        # 67, D2): vbr.asm calls vbe_stub, which reads E820.
+        s.sendall(b'HEX MMAP-FROM . RAM-USABLE . DECIMAL\r')
+        time.sleep(1.5)
+        out = drain(s, out)
     except Exception:
         pass
     s.close()
@@ -210,6 +215,11 @@ with open('build/vbr-smoke.img', 'wb') as f:
 out, _ = boot_capture('build/vbr-smoke.img', 8)
 check('kernel reached ok prompt', 'ok' in out, out[-160:])
 check('interpreter alive (7 6 * = 42)', '42' in out, out[-160:])
+# -m 128, passed explicitly (owner ruling H3): RAM-USABLE is figure (a),
+# every type-1 byte below 4 GiB (ruling U2): 9FC00 + 7EE0000 = 7F7FC00
+# (measured 2026-12-10); MMAP-FROM 2 = the map came from E820.
+check('memory map from E820 (MMAP-FROM 2, RAM-USABLE 7F7FC00)',
+      '2 7F7FC00' in out, out[-160:])
 smoke1_saw_ok = 'ok' in out
 
 print('\nVBR smoke 2: UNBAKED template dies loudly (sentinel)')

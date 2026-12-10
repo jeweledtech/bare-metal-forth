@@ -43,7 +43,8 @@ Address Range           Size        Purpose
 0x28100 - 0x281FF       256 B       Terminal Input Buffer (TIB)
 0x280BC - 0x280D3       24 B        BIOS VBE result cells (vbe_stub; FB-ADDR, FB-PITCH, FB-W, FB-H, ...)
 0x28200 - 0x291FF       4 KB        Block buffers (4 x 1 KB); 0x28200-0x284FF is vbe_stub's
-                                    real-mode scratch before kernel_start (VbeInfo + ModeInfo)
+                                    real-mode scratch before kernel_start (VbeInfo + ModeInfo);
+                                    0x28500-0x291FF its E820 map, kept by kernel_start (MB2-MMAP)
 0x29200                              Block buffer guard byte (NUL)
 0x29400 - 0x29BFF       2 KB        IDT (256 x 8-byte entries)
 0x29C00 - 0x29C3F       64 B        ISR hook table (16 IRQ dispatch slots)
@@ -58,6 +59,19 @@ Address Range           Size        Purpose
                                     2026-11-27 (owner). Not cleared at boot; MIRROR does not save
                                     it (a dictionary snapshot: LOOKINGGLASS restores FE-SIZE
                                     without the text). Checked by tests/forth/mem-map.fth
+0x220000 - 0x22BFFF    48 KB       XQ-DIR, the translated programs' directory (private
+                                    TASK_X64_FIRST_LEAF 64): 1000h entries of 12 B, cleared
+                                    by XQREG after XL-MAP64 and at END-SUITE; x64 test images
+                                    only. Checked by XL-VROOM64 M1-M3. 0x22C000-0x23FFFF free
+0x240000 - 0x2FFFFF    768 KB      The overlay's store (private TASK_X64_FIRST_LEAF 66, owner
+                                    2026-12-09), XL-OVL64 only: 1000h unit records of 32 B
+                                    (0x240000), the area's chunk map (0x260000, 16 KB), then the
+                                    units' compiled spans (0x264000 on); full: fault 30, "overlay
+                                    store full". Checked by XL-OVL64 M1, M3, M4
+0x300000 - 0x3FFFFF    1 MB max    The overlay area (private TASK_X64_FIRST_LEAF 66), XL-OVL64
+                                    only: units brought in from the store and evicted LRU; its
+                                    size OV-SIZE of a RAM figure (ram/256, at most 1 MB). Checked
+                                    by XL-OVL64 M2, M4
 0x400000 - 0x7FFFFF    4 MB max    UEFI boots: the boot module (block image) moved to MB2_MOVE_TO,
                                     its size from 0x400000 (0x3FC200 at 3968 blocks). Cap: OVMF's
                                     map has no room past 0x800000, so the whole image stays <= 4 MB
@@ -69,6 +83,14 @@ Address Range           Size        Purpose
                                     type 1) and in the HP's UEFI map (100000-741DA000 type 1); QEMU's runs
                                     have 256 MB. Its overlap case: XL-BLOCK W2 (no row of this table) and
                                     W3 (no window the kernel owns)
+0x2500000 - 0x270BFFF   2 MB+48 KB  The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
+                                    test-x64t, -x64bt, -x64ct only. TW-P0 0x2500000 and TW-P1
+                                    0x2600000 (1 MB each: the program block's chunks before and
+                                    after a run, or all of it, TW-P0, for a full compare); TW-B
+                                    0x2700000 (a byte per 256-byte chunk); TW-L 0x2701000 (the
+                                    touched list); TW-H0/TW-H1 0x2705000/0x2706000 (the header
+                                    page); TW-O0/TW-O1 0x2708000/0x270A000 (the outside areas).
+                                    0x270C000-0x27FFFFF free
 0x2800000 - 0x33FFFFF   12 MB       Application region: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
 VBE LFB (PhysBasePtr)               BIOS VBE framebuffer when a `vbe` boot set a mode (MMIO)

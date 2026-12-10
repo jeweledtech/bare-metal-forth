@@ -1008,9 +1008,12 @@ VARIABLE LBA0-OK?
 \ derives that from build/vbr.bin (the
 \ CHS-removal chainload variant, the
 \ artifact of record) at run time and goes
-\ red loudly on drift.
+\ red loudly on drift. 380 since vbr.asm
+\ far-calls vbe_stub (5 bytes, private
+\ TASK_X64_FIRST_LEAF 67, ruling D2); was
+\ 375.
 1 CONSTANT KERNEL-OFFSET
-375 CONSTANT VBR-LBA-OFF
+380 CONSTANT VBR-LBA-OFF
 
 \ Bit 31 set: at/past LBA-HORIZON, so no
 \ permitted OWN-BASE+1 can ever equal it.

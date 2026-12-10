@@ -36,6 +36,7 @@
 ; ============================================================================
 
 KERNEL_OFFSET       equ 0x7E00      ; Where we load the kernel
+VBE_STUB            equ KERNEL_OFFSET + 8  ; forth.asm vbe_stub (kernel_entry + 8)
 KERNEL_SECTORS      equ 224         ; 224 sectors = 112KB (matches padding)
 CHUNK_SECTORS       equ 32          ; 224 = 7 x 32, exact
 STACK_TOP           equ 0x7C00      ; Stack below bootloader (grows down)
@@ -135,6 +136,11 @@ start:
 .no_memdisk:
     xor ax, ax
     mov es, ax
+
+    ; The kernel's real-mode stub, as boot.asm calls it: it reads the E820
+    ; memory map (private TASK_X64_FIRST_LEAF 67, ruling D2); with no
+    ; memdisk here it sets no VBE mode.  Far call: CS may not be 0 here.
+    call 0x0000:VBE_STUB
 
     ; Enable A20 line
     call enable_a20

@@ -1503,6 +1503,34 @@ test-forth: $(TEST_IMG)
 	echo "Running in-machine Forth suites..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_IMG) $(COMBINED) tests/forth/expected.txt $$(($(TEST_PORT_BASE)+135)) 150
 
+# Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
+# memory map vbe_stub reads, kept at kernel_start; one image booted at -m 256,
+# 64 and 48. Each boot's start line first defines E820-WANT, figure (b), the
+# length of the type-1 entry at 100000h SeaBIOS gives at that size, and
+# E820-ALL, figure (a), every type-1 byte below 4 GiB (measured 2026-12-10):
+# 256 and 64 PASS 8, (b) FEE0000 and 3EE0000; 48 ends at E7, "RAM too small
+# for memory map": the application region, 2800000h-33FFFFFh, hits the
+# reserved entry at 2FE0000 (rulings U1, U2: RAM-USABLE checks each fixed
+# row and answers (a)). E0 prints the kept map (D1a).
+TEST_E820_IMG = $(BUILD)/test-e820.img
+TEST_E820_FTH = tests/forth/runner.fth tests/forth/e820.fth
+$(TEST_E820_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_E820_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_E820_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_E820 ?= 120
+E820_START = printf 'HEX %s CONSTANT E820-WANT %s CONSTANT E820-ALL DECIMAL\n' $(2) $(3) > $(BUILD)/test-e820-$(1).start; cat $(TEST_E820_IMG).start >> $(BUILD)/test-e820-$(1).start
+test-e820: $(TEST_E820_IMG)
+	@PIDF=$(BUILD)/test-e820.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-e820 --base $(TEST_PORT_BASE); \
+	echo "Running suite E820 at -m 256, 64 and 48..."; \
+	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); \
+	timeout --foreground $(T_E820) sh -c 'bad=0; \
+	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 --start $(BUILD)/test-e820-256.start || bad=1; \
+	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 64 --start $(BUILD)/test-e820-64.start || bad=1; \
+	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-48-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 48 --start $(BUILD)/test-e820-48.start || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-e820: PASS (3 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
+.PHONY: test-e820
+
 # Slice 1 NTFS volume (private TASK_READ_AND_REBUILD_FORMS): resident,
 # two-run, sparse, preallocated and flagged files, and ReactOS notepad.
 # Defined before test-ntfs-read: make expands a prerequisite list as it
@@ -1605,6 +1633,12 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # X64-FLOOR. Both open with x64.fth, xl-block64.fth and xl-win64.fth; test-x64b
 # also loads xl-x64-check.fth, the one other file outside a suite before its
 # first suite, which xl-int64-check.fth's words use.
+# Split again (private TASK_X64_FIRST_LEAF 64a, owner 2026-12-09, no case
+# changed): XL-DELL-MCPYS moves from test-x64b to test-x64c, which opens with
+# x64.fth, xl-block64.fth and xl-win64.fth only (the suite defines its own GR
+# and uses nothing of xl-x64-check.fth's) and ends with its own X64-FLOOR.
+# Its first suite, XL-NOX64CHK64 (xl-nox64chk.fth), guards that absence.
+# XL-COOKIE64 (the HP's cases, then the Dell's, in one suite) stays in test-x64b.
 # The atomics (private TASK_X64_FIRST_LEAF 43, owner 2026-12-06): XL-ATOM64 in
 # test-x64, before X64-FLOOR: x64ref atomimg maps atom.asm (an image of our own
 # bytes) and opens the suite; -t prog64's program for each of its functions
@@ -1623,10 +1657,14 @@ NTFS_READ_FTH = $(PRIVATE_REPO)/tests/forth/ntfs-read.fth $(PRIVATE_REPO)/tests/
 # X64_HFREE_PROGS) and XL-DELL-MCPYS (0x140027440: X64_MCPYS_PROGS), their
 # lines (x64ref parts 251b0 and 27440, the shared simple harness's) after the
 # atomics' cases, then their cases.
-X64A_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-hi.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(BUILD)/x64-ref-image3.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-lo.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64b-cases.fth $(BUILD)/x64-ref-image2.fth $(BUILD)/x64-store2-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-mem.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-cases.fth $(BUILD)/x64-ref-image4.fth $(BUILD)/x64-heap-prog.fth $(BUILD)/xc-heap64.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(PRIVATE_REPO)/tests/forth/xl-hsa64.fth $(BUILD)/x64-ref-heap.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-cases.fth $(BUILD)/x64-ref-image5.fth $(BUILD)/x64-heap2-prog.fth $(BUILD)/xc-heap64.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-check.fth $(PRIVATE_REPO)/tests/forth/xl-heap64b-cases.fth $(BUILD)/x64-ref-atomimg.fth $(BUILD)/x64-atom-prog.fth $(PRIVATE_REPO)/tests/forth/xl-atom64-check.fth $(BUILD)/x64-ref-atom.fth $(PRIVATE_REPO)/tests/forth/xl-atom64-cases.fth $(BUILD)/x64-ref-stklimimg.fth $(BUILD)/x64-stklim-prog.fth $(PRIVATE_REPO)/tests/forth/xl-probe64-check.fth $(BUILD)/x64-ref-stklim.fth $(PRIVATE_REPO)/tests/forth/xl-probe64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
-X64B_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-check.fth $(BUILD)/x64-22a8-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22a8.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-cases.fth $(PRIVATE_REPO)/tests/forth/xl-hfree-check.fth $(BUILD)/x64-hfree-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-hfree.fth $(PRIVATE_REPO)/tests/forth/xl-simple-check.fth $(BUILD)/x64-shp-prog.fth $(BUILD)/x64-ref-shp.fth $(PRIVATE_REPO)/tests/forth/xl-shp-cases.fth $(BUILD)/x64-ref-1c38.fth $(BUILD)/x64-ref-220f0.fth $(BUILD)/x64-ref-240fc.fth $(PRIVATE_REPO)/tests/forth/xl-atomhp-cases.fth $(BUILD)/x64-ref-251b0.fth $(PRIVATE_REPO)/tests/forth/xl-probehp-cases.fth $(PRIVATE_REPO)/tests/forth/xl-hfree-cases.fth $(PRIVATE_REPO)/tests/forth/xl-mcpys-check.fth $(BUILD)/x64-mcpys-prog.fth $(BUILD)/xc-dell64.fth $(BUILD)/x64-ref-mcpys.fth $(BUILD)/x64-ref-gcall.fth $(BUILD)/x64-ref-11abc.fth $(BUILD)/x64-ref-9910.fth $(BUILD)/x64-ref-6420.fth $(PRIVATE_REPO)/tests/forth/xl-simple-check.fth $(BUILD)/x64-sdell-prog.fth $(BUILD)/x64-ref-sdell.fth $(PRIVATE_REPO)/tests/forth/xl-sdell-cases.fth $(BUILD)/x64-ref-6d00.fth $(BUILD)/x64-ref-25f50.fth $(BUILD)/x64-ref-1bc8.fth $(PRIVATE_REPO)/tests/forth/xl-atomdell-cases.fth $(BUILD)/x64-ref-27440.fth $(PRIVATE_REPO)/tests/forth/xl-probedell-cases.fth $(PRIVATE_REPO)/tests/forth/xl-mcpys-cases.fth $(PRIVATE_REPO)/tests/forth/xl-int64-check.fth $(BUILD)/x64-ref-mul.fth $(PRIVATE_REPO)/tests/forth/xl-mul64-cases.fth $(BUILD)/x64-ref-rexb.fth $(PRIVATE_REPO)/tests/forth/xl-rexb64-cases.fth $(BUILD)/x64-ref-bit.fth $(PRIVATE_REPO)/tests/forth/xl-bit64-cases.fth $(BUILD)/x64-ref-cext.fth $(PRIVATE_REPO)/tests/forth/xl-cext64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-ck-check.fth $(BUILD)/x64-25090-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-25090.fth $(PRIVATE_REPO)/tests/forth/xl-25090-cases.fth $(BUILD)/x64-27314-prog.fth $(BUILD)/xc-dell64.fth $(BUILD)/x64-ref-27314.fth $(PRIVATE_REPO)/tests/forth/xl-27314-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+# XL-OVL64 (private TASK_X64_FIRST_LEAF 66), read after XL-UNITS64.
+X64_OVL_FTH = $(BUILD)/x64-ovl-unitsimg.fth $(PRIVATE_REPO)/tests/forth/xl-ovl64.fth $(PRIVATE_REPO)/tests/forth/xl-ovl64-check.fth $(BUILD)/x64-ovl-units-u.fth $(PRIVATE_REPO)/tests/forth/xl-ovl64-cases.fth $(BUILD)/x64-ovl-vroomimg.fth $(BUILD)/x64-ovl-vroom-u.fth $(PRIVATE_REPO)/tests/forth/xl-ovl64-vroom.fth $(BUILD)/x64-ovl-ovlimg.fth $(BUILD)/x64-ovl-ovl-u.fth $(PRIVATE_REPO)/tests/forth/xl-ovl64-ovl.fth
+X64A_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-block64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(BUILD)/x64-ref-arith.fth $(PRIVATE_REPO)/tests/forth/xl-arith64-cases.fth $(BUILD)/xl-flagforms64.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-check.fth $(BUILD)/x64-ref-flags.fth $(PRIVATE_REPO)/tests/forth/xl-flags64-cases.fth $(BUILD)/x64-ref-image.fth $(BUILD)/x64-store-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-hi.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-cases.fth $(BUILD)/x64-ref-image3.fth $(BUILD)/x64-store0-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-store-lo.fth $(PRIVATE_REPO)/tests/forth/xl-fstore64b-cases.fth $(BUILD)/x64-ref-image2.fth $(BUILD)/x64-store2-prog.fth $(BUILD)/xc-store64.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(BUILD)/x64-ref-mem.fth $(PRIVATE_REPO)/tests/forth/xl-mem64-cases.fth $(BUILD)/x64-ref-image4.fth $(BUILD)/x64-heap-prog.fth $(BUILD)/xc-heap64.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xsa64.fth $(PRIVATE_REPO)/tests/forth/xl-hsa64.fth $(BUILD)/x64-ref-heap.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-cases.fth $(BUILD)/x64-ref-image5.fth $(BUILD)/x64-heap2-prog.fth $(BUILD)/xc-heap64.fth $(PRIVATE_REPO)/tests/forth/xl-heap64-check.fth $(PRIVATE_REPO)/tests/forth/xl-heap64b-cases.fth $(BUILD)/x64-ref-atomimg.fth $(BUILD)/x64-atom-prog.fth $(PRIVATE_REPO)/tests/forth/xl-atom64-check.fth $(BUILD)/x64-ref-atom.fth $(PRIVATE_REPO)/tests/forth/xl-atom64-cases.fth $(BUILD)/x64-ref-stklimimg.fth $(BUILD)/x64-stklim-prog.fth $(PRIVATE_REPO)/tests/forth/xl-probe64-check.fth $(BUILD)/x64-ref-stklim.fth $(PRIVATE_REPO)/tests/forth/xl-probe64-cases.fth $(BUILD)/x64-ref-sseimg.fth $(BUILD)/x64-sse-prog.fth $(BUILD)/xc-sse64.fth $(PRIVATE_REPO)/tests/forth/xl-sse64-check.fth $(BUILD)/x64-ref-sse.fth $(PRIVATE_REPO)/tests/forth/xl-sse64-cases.fth $(BUILD)/x64-ref-divimg.fth $(BUILD)/x64-divsh-prog.fth $(PRIVATE_REPO)/tests/forth/xl-div64-check.fth $(BUILD)/x64-ref-div.fth $(PRIVATE_REPO)/tests/forth/xl-div64-cases.fth $(BUILD)/x64-ref-fenceimg.fth $(BUILD)/x64-fence-prog.fth $(PRIVATE_REPO)/tests/forth/xl-fence64-check.fth $(BUILD)/x64-ref-fence.fth $(PRIVATE_REPO)/tests/forth/xl-fence64-cases.fth $(BUILD)/x64-ref-ssemvimg.fth $(BUILD)/x64-ssemv-prog.fth $(PRIVATE_REPO)/tests/forth/xl-ssemv64-check.fth $(BUILD)/x64-ref-ssemv.fth $(PRIVATE_REPO)/tests/forth/xl-ssemv64-cases.fth $(BUILD)/x64-ref-retpsimg.fth $(BUILD)/x64-retps-prog.fth $(PRIVATE_REPO)/tests/forth/xl-retps64-check.fth $(BUILD)/x64-ref-retps.fth $(PRIVATE_REPO)/tests/forth/xl-retps64-cases.fth $(BUILD)/x64-ref-repsimg.fth $(BUILD)/x64-reps-prog.fth $(PRIVATE_REPO)/tests/forth/xl-reps64-check.fth $(BUILD)/x64-ref-reps.fth $(PRIVATE_REPO)/tests/forth/xl-reps64-cases.fth $(BUILD)/x64-ref-repsfimg.fth $(BUILD)/x64-repsf-prog.fth $(PRIVATE_REPO)/tests/forth/xl-repsf64-check.fth $(BUILD)/x64-ref-repsf.fth $(BUILD)/x64-ref-ldx.fth $(BUILD)/x64-ref-stx.fth $(PRIVATE_REPO)/tests/forth/xl-repsf64-cases.fth $(BUILD)/x64-ref-xmmsaveimg.fth $(BUILD)/x64-xmmsave-prog.fth $(PRIVATE_REPO)/tests/forth/xl-xmmsave64-check.fth $(BUILD)/x64-ref-xmmsave.fth $(PRIVATE_REPO)/tests/forth/xl-xmmsave64-cases.fth $(BUILD)/x64-ref-jccaimg.fth $(BUILD)/x64-jcca-prog.fth $(PRIVATE_REPO)/tests/forth/xl-jcca64-check.fth $(BUILD)/x64-ref-jcca.fth $(PRIVATE_REPO)/tests/forth/xl-jcca64-cases.fth $(BUILD)/x64-ref-xmmimpimg.fth $(BUILD)/x64-xmmimp-prog.fth $(BUILD)/xc-xmmimp64.fth $(PRIVATE_REPO)/tests/forth/xl-xmmimp64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xmmimp64-cases.fth $(BUILD)/x64-ref-xjunkimg.fth $(BUILD)/x64-xjunk-prog.fth $(BUILD)/xc-xjunk64.fth $(PRIVATE_REPO)/tests/forth/xl-xjunk64-check.fth $(PRIVATE_REPO)/tests/forth/xl-xjunk64-cases.fth $(BUILD)/x64-ref-vroomimg.fth $(BUILD)/x64-vroom-prog.fth $(PRIVATE_REPO)/tests/forth/xl-vroom64-check.fth $(PRIVATE_REPO)/tests/forth/xl-vroom64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-vroomfull64.fth $(BUILD)/x64-ref-unitsimg.fth $(BUILD)/x64-units-prog.fth $(BUILD)/x64-units-units.fth $(PRIVATE_REPO)/tests/forth/xl-units64-check.fth $(PRIVATE_REPO)/tests/forth/xl-units64-cases.fth $(X64_OVL_FTH) $(PRIVATE_REPO)/tests/forth/xl-cpuid64.fth $(BUILD)/x64-ref-cpuidimg.fth $(BUILD)/x64-cpuid-prog.fth $(PRIVATE_REPO)/tests/forth/xl-cpuid64-check.fth $(PRIVATE_REPO)/tests/forth/xl-cpuid64-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
+X64B_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(PRIVATE_REPO)/tests/forth/xl-nocpuid64.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-check.fth $(BUILD)/x64-22a8-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22a8.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-cases.fth $(PRIVATE_REPO)/tests/forth/xl-hfree-check.fth $(BUILD)/x64-hfree-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-hfree.fth $(PRIVATE_REPO)/tests/forth/xl-simple-check.fth $(BUILD)/x64-shp-prog.fth $(BUILD)/x64-ref-shp.fth $(PRIVATE_REPO)/tests/forth/xl-shp-cases.fth $(BUILD)/x64-ref-1c38.fth $(BUILD)/x64-ref-220f0.fth $(BUILD)/x64-ref-240fc.fth $(PRIVATE_REPO)/tests/forth/xl-atomhp-cases.fth $(BUILD)/x64-ref-251b0.fth $(PRIVATE_REPO)/tests/forth/xl-probehp-cases.fth $(BUILD)/x64-ref-24838.fth $(PRIVATE_REPO)/tests/forth/xl-ssehp-cases.fth $(BUILD)/x64-ref-4644.fth $(PRIVATE_REPO)/tests/forth/xl-swaphp-cases.fth $(PRIVATE_REPO)/tests/forth/xl-hfree-cases.fth $(PRIVATE_REPO)/tests/forth/xl-int64-check.fth $(BUILD)/x64-ref-mul.fth $(PRIVATE_REPO)/tests/forth/xl-mul64-cases.fth $(BUILD)/x64-ref-rexb.fth $(PRIVATE_REPO)/tests/forth/xl-rexb64-cases.fth $(BUILD)/x64-ref-bit.fth $(PRIVATE_REPO)/tests/forth/xl-bit64-cases.fth $(BUILD)/x64-ref-cext.fth $(PRIVATE_REPO)/tests/forth/xl-cext64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-ck-check.fth $(BUILD)/x64-25090-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-25090.fth $(PRIVATE_REPO)/tests/forth/xl-25090-cases.fth $(BUILD)/x64-27314-prog.fth $(BUILD)/xc-dell64.fth $(BUILD)/x64-ref-27314.fth $(PRIVATE_REPO)/tests/forth/xl-27314-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth $(PRIVATE_REPO)/tests/forth/xl-cpguard64.fth $(PRIVATE_REPO)/tests/forth/xl-cpuid64.fth
+X64C_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-nox64chk.fth $(PRIVATE_REPO)/tests/forth/xl-mcpys-check.fth $(BUILD)/x64-mcpys-prog.fth $(BUILD)/xc-dell64.fth $(BUILD)/x64-ref-mcpys.fth $(BUILD)/x64-ref-gcall.fth $(BUILD)/x64-ref-11abc.fth $(BUILD)/x64-ref-9910.fth $(BUILD)/x64-ref-6420.fth $(PRIVATE_REPO)/tests/forth/xl-simple-check.fth $(BUILD)/x64-sdell-prog.fth $(BUILD)/x64-ref-sdell.fth $(PRIVATE_REPO)/tests/forth/xl-sdell-cases.fth $(BUILD)/x64-ref-6d00.fth $(BUILD)/x64-ref-25f50.fth $(BUILD)/x64-ref-1bc8.fth $(PRIVATE_REPO)/tests/forth/xl-atomdell-cases.fth $(BUILD)/x64-ref-27440.fth $(PRIVATE_REPO)/tests/forth/xl-probedell-cases.fth $(BUILD)/x64-ref-87e0.fth $(PRIVATE_REPO)/tests/forth/xl-swapdell-cases.fth $(PRIVATE_REPO)/tests/forth/xl-mcpys-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
 TEST_X64B_IMG = $(BUILD)/test-x64b.img
+TEST_X64C_IMG = $(BUILD)/test-x64c.img
 # Each generated file a test image loads is checked first by
 # tools/letter-hex.awk: no number whose first digit is a letter (owner ruling
 # 2026-12-03, private TASK_X64_FIRST_LEAF 13a).
@@ -1935,7 +1973,7 @@ $(BUILD)/x64-ref-atomimg.fth $(BUILD)/x64-ref-atom.fth: $(BUILD)/x64-ref-%.fth: 
 # and stklim (q0 and q1 on the processor), each checked against its pin, after
 # the ownbytes check: x64ref refuses any image of our own, or stubs.o, that
 # holds either notepad's probe (x64ref holds their sha256 alone).
-X64_OWN_IMAGES = $(BUILD)/x64store.exe $(BUILD)/x64heap.exe $(BUILD)/x64atom.exe $(BUILD)/x64stklim.exe
+X64_OWN_IMAGES = $(BUILD)/x64store.exe $(BUILD)/x64heap.exe $(BUILD)/x64atom.exe $(BUILD)/x64stklim.exe $(BUILD)/x64sse.exe $(BUILD)/x64divsh.exe $(BUILD)/x64fence.exe $(BUILD)/x64ssemv.exe $(BUILD)/x64retps.exe $(BUILD)/x64reps.exe $(BUILD)/x64repsf.exe $(BUILD)/x64cpuid.exe $(BUILD)/x64xmmsave.exe $(BUILD)/x64jcca.exe $(BUILD)/x64xmmimp.exe $(BUILD)/x64xjunk.exe $(BUILD)/x64vroom.exe $(BUILD)/x64units.exe $(BUILD)/x64ovl.exe
 $(BUILD)/x64-ownbytes.txt: $(X64REF_DIR)/x64ref $(X64_OWN_IMAGES)
 	for f in $(X64_OWN_IMAGES) $(X64REF_DIR)/stubs.o; do $(X64REF_DIR)/x64ref ownbytes $$f || exit 1; done > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64stklim.exe: $(PRIVATE_REPO)/tools/translator/tests/stklim.asm | $(BUILD)
@@ -1954,6 +1992,327 @@ $(BUILD)/x64-ref-stklimimg.fth $(BUILD)/x64-ref-stklim.fth: $(BUILD)/x64-ref-%.f
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ if [ "$*" = stklimimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-PROBE64'; \
 	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# SSE, the first slice (52): sse.asm, our own image, assembled; -t prog64's
+# program for s0-s8 (FXT slots 0-8), each registered; its call table
+# (OwnTakeF's row takes a float); x64ref sseimg (its bytes into the stage,
+# then mapped; opens XL-SSE64) and sse (s0-s5 on the processor), each checked
+# against its pin, after the ownbytes check.
+$(BUILD)/x64sse.exe: $(PRIVATE_REPO)/tools/translator/tests/sse.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_SSE_PROGS = 140001000 140001040 140001080 1400010C0 140001100 140001140 140001180 1400011C0 140001200
+$(BUILD)/x64-sse-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64sse.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,9); i=0; \
+	  for a in $(X64_SSE_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64sse.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-sse64.fth: $(BUILD)/x64sse.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64sse.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-sseimg.fth $(BUILD)/x64-ref-sse.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64sse.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64sse.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = sseimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-SSE64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# Shifts by cl, div and idiv (53): divsh.asm, our own image, assembled; -t
+# prog64's program for p0-p36 (FXT slots 0-24h), each registered; x64ref divimg
+# (its bytes into the stage, then mapped; opens XL-DIV64) and div (p0-p36 on
+# the processor, #DE as fault 26h), each checked against its pin, after the
+# ownbytes check.
+$(BUILD)/x64divsh.exe: $(PRIVATE_REPO)/tools/translator/tests/divsh.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_DIVSH_PROGS = 140001000 140001040 140001080 1400010C0 140001100 140001140 140001180 1400011C0 140001200 140001240 140001280 1400012C0 140001300 140001340 140001380 1400013C0 140001400 140001440 140001480 1400014C0 140001500 140001540 140001580 1400015C0 140001600 140001640 140001680 1400016C0 140001700 140001740 140001780 1400017C0 140001800 140001840 140001880 1400018C0 140001900
+$(BUILD)/x64-divsh-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64divsh.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,25); i=0; \
+	  for a in $(X64_DIVSH_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64divsh.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-divimg.fth $(BUILD)/x64-ref-div.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64divsh.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64divsh.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = divimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-DIV64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# lfence and prefetchw as no-ops (54): fence.asm, our own image, assembled;
+# -t prog64's program for q0-q5 (FXT slots 0-5), each registered; x64ref
+# fenceimg (its bytes into the stage, then mapped; opens XL-FENCE64) and fence
+# (q0-q5 on the processor: prefetchw at 0, unmapped and non-canonical
+# addresses, no fault), each checked against its pin, after the ownbytes check.
+$(BUILD)/x64fence.exe: $(PRIVATE_REPO)/tools/translator/tests/fence.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_FENCE_PROGS = 140001000 140001040 140001080 1400010C0 140001100 140001140
+$(BUILD)/x64-fence-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64fence.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,6); i=0; \
+	  for a in $(X64_FENCE_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64fence.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-fenceimg.fth $(BUILD)/x64-ref-fence.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64fence.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64fence.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = fenceimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-FENCE64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# SSE register moves, movlhps, movntps, the prefetch hints, sfence and mfence
+# (55): ssemv.asm, our own image, assembled; -t prog64's program for m0-m7
+# (FXT slots 0-7), each registered; x64ref ssemvimg (its bytes into the stage,
+# then mapped; opens XL-SSEMV64) and ssemv (m0-m7 on the processor: movntps not
+# aligned faults 24h, the hints never fault), each checked against its pin,
+# after the ownbytes check.
+$(BUILD)/x64ssemv.exe: $(PRIVATE_REPO)/tools/translator/tests/ssemv.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_SSEMV_PROGS = 140001000 140001040 140001080 1400010C0 140001100 140001140 140001180 1400011C0
+$(BUILD)/x64-ssemv-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64ssemv.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,8); i=0; \
+	  for a in $(X64_SSEMV_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64ssemv.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-ssemvimg.fth $(BUILD)/x64-ref-ssemv.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64ssemv.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64ssemv.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = ssemvimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-SSEMV64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# ret 0 and psrldq between registers (57): retps.asm, our own image,
+# assembled; -t prog64's program for m0-m7 (FXT slots 0-7), each registered;
+# x64ref retpsimg (its bytes into the stage, then mapped; opens XL-RETPS64)
+# and retps (m0-m7 on the processor: psrldq by 0, 1, 8, 15, 16 and 80h),
+# each checked against its pin, after the ownbytes check.
+$(BUILD)/x64retps.exe: $(PRIVATE_REPO)/tools/translator/tests/retps.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_RETPS_PROGS = 140001000 140001040 140001080 1400010C0 140001100 140001140 140001180 1400011C0
+$(BUILD)/x64-retps-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64retps.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,8); i=0; \
+	  for a in $(X64_RETPS_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64retps.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-retpsimg.fth $(BUILD)/x64-ref-retps.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64retps.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64retps.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = retpsimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-RETPS64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# rep stos and rep movs (58): reps.asm, our own image, assembled; -t
+# prog64's program for m0-m9 (FXT slots 0-9), each registered; x64ref
+# repsimg (its bytes into the stage, then mapped; opens XL-REPS64) and reps
+# (m0-m9 on the processor: each element size, two overlaps by one byte, two
+# faults at the first element), each checked against its pin, after the
+# ownbytes check.
+$(BUILD)/x64reps.exe: $(PRIVATE_REPO)/tools/translator/tests/reps.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_REPS_PROGS = 140001000 140001040 140001080 1400010C0 140001100 140001140 140001180 1400011C0 140001200 140001240
+$(BUILD)/x64-reps-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64reps.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,0A); i=0; \
+	  for a in $(X64_REPS_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64reps.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-repsimg.fth $(BUILD)/x64-ref-reps.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64reps.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64reps.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = repsimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-REPS64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# rep stos and rep movs that fault part way (58c): repsf.asm, our own image
+# (reps.asm's m0, m3, m4, m7 and a writable last page), assembled; -t
+# prog64's program for f0-f3 (FXT slots 0-3), each registered; x64ref
+# repsfimg (opens XL-REPSF64) and repsf (each line faulting at the window's
+# top on the processor), ldx (an 8-byte read across it, option A) and stx
+# (an 8-byte store into a read-only page), each
+# checked against its pin, after ownbytes.
+$(BUILD)/x64repsf.exe: $(PRIVATE_REPO)/tools/translator/tests/repsf.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_REPSF_PROGS = 140001000 140001040 140001080 1400010C0
+$(BUILD)/x64-repsf-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64repsf.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,4); i=0; \
+	  for a in $(X64_REPSF_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64repsf.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-repsfimg.fth $(BUILD)/x64-ref-repsf.fth $(BUILD)/x64-ref-ldx.fth $(BUILD)/x64-ref-stx.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64repsf.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64repsf.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = repsfimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-REPSF64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# cpuid and xgetbv under the two profiles (59): cpuid.asm, our own image,
+# assembled; -t prog64's programs for c0, c1, c4 and c5 (FXT slots 0-3), each
+# registered; x64ref cpuidimg (its bytes into the stage, then mapped; opens
+# XL-CPUID64), checked against its pin, after ownbytes.  No native lines: the
+# reference for HOST is the machine's own CPUID word, in the machine.
+$(BUILD)/x64cpuid.exe: $(PRIVATE_REPO)/tools/translator/tests/cpuid.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_CPUID_PROGS = 140001000 140001080 140001200 140001280
+$(BUILD)/x64-cpuid-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64cpuid.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,4); i=0; \
+	  for a in $(X64_CPUID_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64cpuid.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-cpuidimg.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64cpuid.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref cpuidimg $(BUILD)/x64cpuid.exe > $@.raw
+	@want=$$(awk '$$2 == "cpuidimg" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the cpuidimg reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-CPUID64'; \
+	  cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# xmm0-xmm3 saved at entry and reloaded, passed through (60): xmmsave.asm,
+# our own image, assembled; -t prog64's program for s0-s3 (FXT slots 0-3),
+# each registered; x64ref xmmsaveimg (its bytes into the stage, then mapped;
+# opens XL-XMMSAVE64) and xmmsave (s0-s3 on the processor: s3, n6, the slot
+# not aligned to 16, fault 24h), each checked against its pin, after
+# ownbytes.  Read before xl-cpuid64.fth, so no cpuid hook runs at its map.
+$(BUILD)/x64xmmsave.exe: $(PRIVATE_REPO)/tools/translator/tests/xmmsave.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_XMMSAVE_PROGS = 140001000 140001040 140001080 1400010C0
+$(BUILD)/x64-xmmsave-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64xmmsave.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,4); i=0; \
+	  for a in $(X64_XMMSAVE_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64xmmsave.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-xmmsaveimg.fth $(BUILD)/x64-ref-xmmsave.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64xmmsave.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64xmmsave.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = xmmsaveimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-XMMSAVE64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# Join A, a jcc's target joined to the branching function (61): jcca.asm,
+# our own image, assembled; -t prog64's program for j0 (FXT slot 0), its
+# jcc's target j0t joined to it, registered; x64ref jccaimg (its bytes into
+# the stage, then mapped; opens XL-JCCA64) and jcca (j0 on the processor,
+# r8 10h, 40h and 1000h), each checked against its pin, after ownbytes.
+# Read before xl-cpuid64.fth, so no cpuid hook runs at its map.
+$(BUILD)/x64jcca.exe: $(PRIVATE_REPO)/tools/translator/tests/jcca.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_JCCA_PROGS = 140001000
+$(BUILD)/x64-jcca-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64jcca.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,1); i=0; \
+	  for a in $(X64_JCCA_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64jcca.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-jccaimg.fth $(BUILD)/x64-ref-jcca.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64jcca.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64jcca.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ if [ "$*" = jccaimg ]; then echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-JCCA64'; \
+	  else echo 'ONLY FORTH DEFINITIONS HEX'; fi; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# Import calls read no xmm register in the webs (62): xmmimp.asm, our own
+# image, assembled; -t prog64's programs for m0 and m1 (FXT slots 0 and 1),
+# registered; its call table (own.dll's rows); x64ref xmmimpimg (its bytes
+# into the stage, then mapped; opens XL-XMMIMP64), against its pin, after
+# ownbytes. Nothing of it runs on the processor (its functions call
+# imports). Read before xl-cpuid64.fth, so no cpuid hook runs at its map.
+$(BUILD)/x64xmmimp.exe: $(PRIVATE_REPO)/tools/translator/tests/xmmimp.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_XMMIMP_PROGS = 140001000 140001040
+$(BUILD)/x64-xmmimp-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64xmmimp.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,2); i=0; \
+	  for a in $(X64_XMMIMP_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64xmmimp.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-xmmimp64.fth: $(BUILD)/x64xmmimp.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64xmmimp.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-xmmimpimg.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64xmmimp.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64xmmimp.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-XMMIMP64'; \
+	  cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# XW64-MAPPED junks xmm0-xmm5 (63): xjunk.asm, our own image, assembled;
+# -t prog64's program for j0 (FXT slot 0), registered; its call table
+# (own.dll's rows); x64ref xjunkimg (its bytes into the stage, then mapped;
+# opens XL-XJUNK64), against its pin, after ownbytes. Nothing of it runs on
+# the processor (j0 calls an import). Read before xl-cpuid64.fth.
+$(BUILD)/x64xjunk.exe: $(PRIVATE_REPO)/tools/translator/tests/xjunk.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_XJUNK_PROGS = 140001000
+$(BUILD)/x64-xjunk-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64xjunk.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,1); i=0; \
+	  for a in $(X64_XJUNK_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64xjunk.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-xjunk64.fth: $(BUILD)/x64xjunk.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64xjunk.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-xjunkimg.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64xjunk.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64xjunk.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-XJUNK64'; \
+	  cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# VROOM slice 1 (64): vroom.asm, our own image, assembled; -t prog64's
+# programs for f0, f1, f2 (FXT slots 0-2), each registered: every call
+# between them goes through the guard's dispatch pointer, so crosses
+# programs. No imports, so no call table file (the check binds an empty
+# one). x64ref vroomimg (its bytes into the stage, then mapped; opens
+# XL-VROOM64), against its pin, after ownbytes. Nothing of it runs on the
+# processor. Read before xl-cpuid64.fth. Then XL-VROOMFULL64 (xl-vroomfull64.fth):
+# a full directory, its own suite.
+$(BUILD)/x64vroom.exe: $(PRIVATE_REPO)/tools/translator/tests/vroom.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_VROOM_PROGS = 140001000 140001080 140001100
+$(BUILD)/x64-vroom-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64vroom.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,3); i=0; \
+	  for a in $(X64_VROOM_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64vroom.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-vroomimg.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64vroom.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64vroom.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-VROOM64'; \
+	  cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# VROOM slice 2 (65): units.asm, our own image, assembled; -t prog64's
+# programs for u0 and u4 (FXT slots 0-1, each registered); -t units64's
+# units for u0, u2 and u4 in one list (each unit once, each registered as
+# a unit; u2's call to u3, refused, a stub with its reason). x64ref
+# unitsimg (opens XL-UNITS64), against its pin, after ownbytes. Nothing of
+# it runs on the processor. Read after xl-vroomfull64.fth.
+$(BUILD)/x64units.exe: $(PRIVATE_REPO)/tools/translator/tests/units.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_UNITS_PROGS = 140001000 140001200
+X64_UNITS_UNITS = 0x140001000,0x140001100,0x140001200
+$(BUILD)/x64-units-prog.fth: $(TRANSLATOR_BIN) $(BUILD)/x64units.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(call FX_DEF,2); i=0; \
+	  for a in $(X64_UNITS_PROGS); do \
+	    $(TRANSLATOR_BIN) $(BUILD)/x64units.exe -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; echo "' X64-$$a $$i FX!"; i=$$((i + 1)); done; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-units-units.fth: $(TRANSLATOR_BIN) $(BUILD)/x64units.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(TRANSLATOR_BIN) $(BUILD)/x64units.exe -t units64 -f $(X64_UNITS_UNITS) || exit 1; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-unitsimg.fth: $(BUILD)/x64-ref-%.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64units.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $* $(BUILD)/x64units.exe > $@.raw
+	@want=$$(awk '$$2 == "$*" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $* reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE XL-UNITS64'; \
+	  cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# VROOM slice 3 (66): ovl.asm, our own image, assembled. XL-OVL64 stages
+# units.asm, vroom.asm and ovl.asm in turn, each by its x64ref part against
+# its pin (units' opens the suite), each followed by its units file under
+# the overlay: its opening word, then -t units64 of the listed entries. Not
+# in the twin images, nor in their expected files (owner 2026-12-09, Z4).
+$(BUILD)/x64ovl.exe: $(PRIVATE_REPO)/tools/translator/tests/ovl.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+X64_OVL_IMGS = $(BUILD)/x64-ovl-unitsimg.fth $(BUILD)/x64-ovl-vroomimg.fth $(BUILD)/x64-ovl-ovlimg.fth
+$(X64_OVL_IMGS): $(BUILD)/x64-ovl-%img.fth: $(X64REF_DIR)/x64ref $(BUILD)/x64%.exe $(BUILD)/x64-ownbytes.txt $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref $*img $(BUILD)/x64$*.exe > $@.raw
+	@want=$$(awk '$$2 == "$*img" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the $*img reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; if [ $* = units ]; then echo 'SUITE XL-OVL64'; fi; \
+	  cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+X64_OVL_U_units = OV-AGAIN $(X64_UNITS_UNITS)
+X64_OVL_U_vroom = OV-VAGAIN 0x140001000,0x140001080,0x140001100
+X64_OVL_U_ovl = OV-AGAIN 0x140001000
+$(BUILD)/x64-ovl-units-u.fth $(BUILD)/x64-ovl-vroom-u.fth $(BUILD)/x64-ovl-ovl-u.fth: $(BUILD)/x64-ovl-%-u.fth: $(TRANSLATOR_BIN) $(BUILD)/x64%.exe
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; echo '$(firstword $(X64_OVL_U_$*))'; \
+	  $(TRANSLATOR_BIN) $(BUILD)/x64$*.exe -t units64 -f $(word 2,$(X64_OVL_U_$*)) || exit 1; } > $@.tmp && mv $@.tmp $@
 # The notepads' probes (47): x64ref's part 251b0 on the HP's notepad and 27440
 # on the Dell's, each checked against its pin.
 $(BUILD)/x64-ref-251b0.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
@@ -1966,12 +2325,37 @@ $(BUILD)/x64-ref-27440.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 	@want=$$(awk '$$2 == "27440" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
 	if [ "$$want" != "$$got" ]; then echo "x64ref: the 27440 reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
 	{ echo 'ONLY FORTH DEFINITIONS HEX'; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# The first SSE slice's real run (private TASK_X64_FIRST_LEAF 52, owner
+# 2026-12-07, ruling 3): 0x140024838 of the HP's notepad joins XL-HP-FREE
+# (X64_HFREE_PROGS); x64ref's part 24838 on the same file, checked against
+# its pin, after the probe's cases, then its cases (xl-ssehp-cases.fth).
+$(BUILD)/x64-ref-24838.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref 24838 $(HP_NOTEPAD) > $@.raw
+	@want=$$(awk '$$2 == "24838" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the 24838 reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS HEX'; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+# A translated function run to its return (private TASK_X64_FIRST_LEAF 52,
+# owner 2026-12-07): 0x140004644 of the HP's notepad joins XL-HP-FREE
+# (X64_HFREE_PROGS) and its twin 0x1400087E0 of the Dell's XL-DELL-MCPYS
+# (X64_MCPYS_PROGS); x64ref's parts 4644 and 87e0, each on its file and
+# checked against its pin, after each suite's earlier lines, then their
+# cases (xl-swaphp-cases.fth, xl-swapdell-cases.fth).
+$(BUILD)/x64-ref-4644.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref 4644 $(HP_NOTEPAD) > $@.raw
+	@want=$$(awk '$$2 == "4644" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the 4644 reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS HEX'; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-ref-87e0.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
+	$(X64REF_DIR)/x64ref 87e0 $(DELL_NOTEPAD) > $@.raw
+	@want=$$(awk '$$2 == "87e0" { print $$1 }' $(X64REF_SRC)/x64ref.sha256); got=$$(sha256sum < $@.raw | cut -c1-64); \
+	if [ "$$want" != "$$got" ]; then echo "x64ref: the 87e0 reference's sha256 $$got is not its pin $$want: a finding (private TASK_X64_FIRST_LEAF section 8): stop and report it, do not re-pin"; exit 1; fi
+	{ echo 'ONLY FORTH DEFINITIONS HEX'; cat $@.raw; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
 # 0x14002078C and 0x14002075C of the HP's notepad (private TASK_X64_FIRST_LEAF
 # 20h, the owner's approval 2026-12-03): each frees the block *pp points at
 # (HeapFree on the process heap; LocalFree) and clears *pp. -t prog64 on the
 # corpus file, each registered; their host model's lines from x64ref's part
 # hfree on the same file, pinned; the suite XL-HP-FREE.
-X64_HFREE_PROGS = 14002078C 14002075C 140001C38 1400220F0 1400240FC 1400251B0
+X64_HFREE_PROGS = 14002078C 14002075C 140001C38 1400220F0 1400240FC 1400251B0 140024838 140004644
 $(BUILD)/x64-hfree-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
 	  for a in $(X64_HFREE_PROGS); do \
@@ -1993,7 +2377,7 @@ $(BUILD)/x64-ref-hfree.fth: $(X64REF_DIR)/x64ref $(X64REF_SRC)/x64ref.sha256
 # tail form) registered in the same suite; their host model's lines from
 # x64ref's part gcall on the same file, pinned.
 DELL_NOTEPAD = $(CORPUS_ROOT)/dell_26100_system32/notepad.exe
-X64_MCPYS_PROGS = 1400096FC 140025A40 140006D20 140028010 140011ABC 140009910 140006420 140006D00 140025F50 140001BC8 140027440
+X64_MCPYS_PROGS = 1400096FC 140025A40 140006D20 140028010 140011ABC 140009910 140006420 140006D00 140025F50 140001BC8 140027440 1400087E0
 $(BUILD)/x64-mcpys-prog.fth: $(TRANSLATOR_BIN) | $(BUILD)
 	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
 	  for a in $(X64_MCPYS_PROGS); do \
@@ -2070,6 +2454,10 @@ $(TEST_X64B_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tool
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64B_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64B_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(TEST_X64C_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64C_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64C_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64C_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 test-x64: $(call FULL_ONLY,$(TEST_X64_IMG) $(NTFS_READ_IMG))
 	@$(RUN_MODE) test-x64 --private tests/forth/x64.fth; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-x64.d/qemu.pid; $(QEMU_KILL); \
@@ -2087,6 +2475,100 @@ test-x64b: $(call FULL_ONLY,$(TEST_X64B_IMG) $(NTFS_READ_IMG))
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64b --base $(TEST_PORT_BASE); \
 	echo "Running in-machine 64-bit suites, second image..."; \
 	timeout --foreground $(T_X64B) python3 tests/forth_launch.py $(TEST_X64B_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64b-expected.txt $$(($(TEST_PORT_BASE)+139)) 300 --sata $(NTFS_READ_IMG)
+# test-x64c (64a): XL-DELL-MCPYS and its own X64-FLOOR.
+T_X64C ?= 320
+test-x64c: $(call FULL_ONLY,$(TEST_X64C_IMG) $(NTFS_READ_IMG))
+	@$(RUN_MODE) test-x64c --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64c.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64c --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, third image..."; \
+	timeout --foreground $(T_X64C) python3 tests/forth_launch.py $(TEST_X64C_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64c-expected.txt $$(($(TEST_PORT_BASE)+141)) 300 --sata $(NTFS_READ_IMG)
+
+# The twin images (private TASK_X64_FIRST_LEAF 65, owner ruling 3 on slice
+# 2): test-x64t, test-x64bt and test-x64ct read the files of test-x64, x64b
+# and x64c, with xl-twin-on.fth after xl-win64.fth, each program file followed
+# by its units file (-t units64 for each of its entries), and XL-TWIN64 last.
+# From xl-twin-on.fth every outermost run of a program whose entry has a unit
+# runs whole and as units from one state and the two are compared. Before the
+# last cases file of each of our own images, its sweep: every function
+# -t unitmap64 calls complete, as a program and as units, registered and then
+# run at END-SUITE from rcx rdx r8 r9 all 0 (XL-SMAX 1000h). test-x64bt also times
+# 140022220's program whole and as units (xl-twin-22220.fth). Expected: each
+# regular image's RESULT lines plus XL-TWIN64's. Both kinds of file pass
+# through tools/x64_twin_shrink.py: a block word whose body is the same text
+# as one already defined is left out and its references name that one (the
+# larger suites cannot hold both copies).
+X64_DELL_PROGS = $(BUILD)/x64-27314-prog.fth $(BUILD)/x64-sdell-prog.fth $(BUILD)/x64-mcpys-prog.fth
+$(BUILD)/x64-%-tun.fth: $(BUILD)/x64-%-prog.fth $(TRANSLATOR_BIN) tools/x64_twin_shrink.py
+	@img=$$(grep -o -m1 'from [A-Za-z0-9_]*\.exe' $< | cut -c6-); \
+	case $$img in notepad.exe) img=$(if $(filter $(X64_DELL_PROGS),$<),$(DELL_NOTEPAD),$(HP_NOTEPAD));; \
+	  *) img=$(BUILD)/$$img;; esac; \
+	fs=$$(sed -n 's/^: X64-\([0-9A-F]*\) .*/0x\1/p' $< | paste -sd,); \
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  $(TRANSLATOR_BIN) $$img -t units64 -f $$fs || exit 1; } > $@.raw && \
+	python3 tools/x64_twin_shrink.py $(if $(filter %-22220-tun.fth,$@),,--no-entry) $@.tmp $@.raw $< && rm -f $@.raw && mv $@.tmp $@
+$(BUILD)/x64-sw-%.fth: $(BUILD)/x64%.exe $(TRANSLATOR_BIN) tools/x64_twin_shrink.py
+	@fs=$$($(TRANSLATOR_BIN) $< -t unitmap64 | sed -n 's/^\([0-9A-F]*\) complete$$/\1/p'); \
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  for a in $$fs; do $(TRANSLATOR_BIN) $< -t prog64 -f 0x$$a || exit 1; done; \
+	  $(TRANSLATOR_BIN) $< -t units64 -f $$(echo $$fs | sed 's/\([0-9A-F][0-9A-F]*\)/0x\1/g; s/ /,/g') || exit 1; \
+	  echo 'HEX : XQ-SW1 ( -- )'; for a in $$fs; do echo "  XQT-$${a#1} XQN-$${a#1} XQREG"; done; \
+	  for a in $$fs; do echo "  $${a#1} XQT-$${a#1} XQN-$${a#1} XQ-SWR"; done; echo ';'; \
+	  echo "' XQ-SW1 XQ-SWX !"; } > $@.raw && \
+	python3 tools/x64_twin_shrink.py --sweep $@.tmp $@.raw && rm -f $@.raw && mv $@.tmp $@
+X64T_BEFORE = xl-mem64-cases.fth:store xl-heap64b-cases.fth:heap xl-atom64-cases.fth:atom \
+  xl-probe64-cases.fth:stklim xl-sse64-cases.fth:sse xl-div64-cases.fth:divsh \
+  xl-fence64-cases.fth:fence xl-ssemv64-cases.fth:ssemv xl-retps64-cases.fth:retps \
+  xl-reps64-cases.fth:reps xl-repsf64-cases.fth:repsf xl-xmmsave64-cases.fth:xmmsave \
+  xl-jcca64-cases.fth:jcca xl-xmmimp64-cases.fth:xmmimp xl-xjunk64-cases.fth:xjunk \
+  xl-vroom64-cases.fth:vroom xl-units64-cases.fth:units xl-cpuid64-cases.fth:cpuid \
+  xl-22220-cases.fth:$(PRIVATE_REPO)/tests/forth/xl-twin-22220.fth
+# xl-cpguard64.fth ends test-x64b by an abort, so XL-TWIN64 is read before it there.
+X64_TWINON = $(PRIVATE_REPO)/tests/forth/xl-twin-on.fth $(PRIVATE_REPO)/tests/forth/xl-twcmp64.fth
+X64_TWIN = $(foreach f,$(1),$(if $(filter %/xl-cpguard64.fth,$(f)),$(PRIVATE_REPO)/tests/forth/xl-twin64.fth) $(foreach p,$(filter $(notdir $(f)):%,$(X64T_BEFORE)),$(if $(findstring /,$(p)),$(patsubst $(notdir $(f)):%,%,$(p)),$(BUILD)/x64-sw-$(patsubst $(notdir $(f)):%,%,$(p)).fth)) $(f) $(if $(filter %-prog.fth,$(f)),$(f:-prog.fth=-tun.fth)) $(if $(filter %/xl-win64.fth,$(f)),$(X64_TWINON))) $(if $(filter %/xl-cpguard64.fth,$(1)),,$(PRIVATE_REPO)/tests/forth/xl-twin64.fth)
+X64T_FTH = $(foreach f,$(call X64_TWIN,$(filter-out $(X64_OVL_FTH),$(X64A_FTH))),$(f) $(if $(filter %/xl-twcmp64.fth,$(f)),$(PRIVATE_REPO)/tests/forth/xl-twin-all.fth))
+X64BT_FTH = $(call X64_TWIN,$(X64B_FTH))
+X64CT_FTH = $(call X64_TWIN,$(X64C_FTH))
+TEST_X64T_IMG = $(BUILD)/test-x64t.img
+TEST_X64BT_IMG = $(BUILD)/test-x64bt.img
+TEST_X64CT_IMG = $(BUILD)/test-x64ct.img
+$(TEST_X64T_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64T_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64T_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64T_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(TEST_X64BT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64BT_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64BT_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64BT_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(TEST_X64CT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64CT_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64CT_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64CT_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(BUILD)/x64%-twin-expected.txt: $(PRIVATE_REPO)/tests/forth/x64%-expected.txt Makefile
+	{ cat $<; echo 'XL-TWCMP64 PASS 10'; echo 'XL-TWIN64 PASS 2'; } > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-twin-expected.txt: $(PRIVATE_REPO)/tests/forth/x64-expected.txt Makefile
+	{ grep -v '^XL-OVL64 ' $<; echo 'XL-TWCMP64 PASS 10'; echo 'XL-TWIN64 PASS 2'; } > $@.tmp && mv $@.tmp $@
+T_X64T ?= 400
+test-x64t: $(call FULL_ONLY,$(TEST_X64T_IMG) $(NTFS_READ_IMG) $(BUILD)/x64-twin-expected.txt)
+	@$(RUN_MODE) test-x64t --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64t.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64t --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, twin of the first image..."; \
+	timeout --foreground $(T_X64T) python3 tests/forth_launch.py $(TEST_X64T_IMG) $(COMBINED) $(BUILD)/x64-twin-expected.txt $$(($(TEST_PORT_BASE)+140)) 380 --sata $(NTFS_READ_IMG)
+T_X64BT ?= 640
+test-x64bt: $(call FULL_ONLY,$(TEST_X64BT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64b-twin-expected.txt)
+	@$(RUN_MODE) test-x64bt --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64bt.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64bt --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, twin of the second image..."; \
+	timeout --foreground $(T_X64BT) python3 tests/forth_launch.py $(TEST_X64BT_IMG) $(COMBINED) $(BUILD)/x64b-twin-expected.txt $$(($(TEST_PORT_BASE)+142)) 620 --sata $(NTFS_READ_IMG)
+T_X64CT ?= 640
+test-x64ct: $(call FULL_ONLY,$(TEST_X64CT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64c-twin-expected.txt)
+	@$(RUN_MODE) test-x64ct --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64ct.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64ct --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, twin of the third image..."; \
+	timeout --foreground $(T_X64CT) python3 tests/forth_launch.py $(TEST_X64CT_IMG) $(COMBINED) $(BUILD)/x64c-twin-expected.txt $$(($(TEST_PORT_BASE)+143)) 620 --sata $(NTFS_READ_IMG)
 
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
@@ -2319,13 +2801,33 @@ $(BUILD)/x64-heap-prog.fth: $(call stamp,x64-heap-prog.fth,$(X64_HEAP_SLOTS))
 $(BUILD)/x64-heap2-prog.fth: $(call stamp,x64-heap2-prog.fth,$(X64_HEAP2_SLOTS))
 $(BUILD)/x64-atom-prog.fth: $(call stamp,x64-atom-prog.fth,$(X64_ATOM_SLOTS))
 $(BUILD)/x64-stklim-prog.fth: $(call stamp,x64-stklim-prog.fth,$(X64_STKLIM_PROGS))
+$(BUILD)/x64-sse-prog.fth: $(call stamp,x64-sse-prog.fth,$(X64_SSE_PROGS))
+$(BUILD)/x64-divsh-prog.fth: $(call stamp,x64-divsh-prog.fth,$(X64_DIVSH_PROGS))
+$(BUILD)/x64-fence-prog.fth: $(call stamp,x64-fence-prog.fth,$(X64_FENCE_PROGS))
+$(BUILD)/x64-ssemv-prog.fth: $(call stamp,x64-ssemv-prog.fth,$(X64_SSEMV_PROGS))
+$(BUILD)/x64-retps-prog.fth: $(call stamp,x64-retps-prog.fth,$(X64_RETPS_PROGS))
+$(BUILD)/x64-reps-prog.fth: $(call stamp,x64-reps-prog.fth,$(X64_REPS_PROGS))
+$(BUILD)/x64-repsf-prog.fth: $(call stamp,x64-repsf-prog.fth,$(X64_REPSF_PROGS))
+$(BUILD)/x64-cpuid-prog.fth: $(call stamp,x64-cpuid-prog.fth,$(X64_CPUID_PROGS))
+$(BUILD)/x64-xmmsave-prog.fth: $(call stamp,x64-xmmsave-prog.fth,$(X64_XMMSAVE_PROGS))
+$(BUILD)/x64-jcca-prog.fth: $(call stamp,x64-jcca-prog.fth,$(X64_JCCA_PROGS))
+$(BUILD)/x64-xmmimp-prog.fth: $(call stamp,x64-xmmimp-prog.fth,$(X64_XMMIMP_PROGS))
+$(BUILD)/x64-xjunk-prog.fth: $(call stamp,x64-xjunk-prog.fth,$(X64_XJUNK_PROGS))
+$(BUILD)/x64-vroom-prog.fth: $(call stamp,x64-vroom-prog.fth,$(X64_VROOM_PROGS))
+$(BUILD)/x64-units-prog.fth: $(call stamp,x64-units-prog.fth,$(X64_UNITS_PROGS))
+$(BUILD)/x64-units-units.fth: $(call stamp,x64-units-units.fth,$(X64_UNITS_UNITS))
+$(BUILD)/x64-ovl-units-u.fth: $(call stamp,x64-ovl-units-u.fth,$(X64_OVL_U_units))
+$(BUILD)/x64-ovl-vroom-u.fth: $(call stamp,x64-ovl-vroom-u.fth,$(X64_OVL_U_vroom))
+$(BUILD)/x64-ovl-ovl-u.fth: $(call stamp,x64-ovl-ovl-u.fth,$(X64_OVL_U_ovl))
 $(BUILD)/x64-ref-store-hi.fth $(BUILD)/x64-ref-store-lo.fth: $(call stamp,x64-ref-store-cut,$(X64_STORE_CUT))
 $(FLAGS_FORMS): $(call stamp,flag-kind-cut,$(FLAG_KIND_CUT))
 $(BUILD)/xl-flagforms64.fth: $(call stamp,xl-flagforms64.fth,$(FLAGFORMS64_ARGS))
 $(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
+$(TEST_E820_IMG): $(call stamp,test-e820.img,$(TEST_E820_FTH))
 $(TEST_NTFS_IMG): $(call stamp,test-ntfs.img,$(NTFS_READ_FTH))
 $(TEST_X64_IMG): $(call stamp,test-x64.img,$(X64A_FTH))
 $(TEST_X64B_IMG): $(call stamp,test-x64b.img,$(X64B_FTH))
+$(TEST_X64C_IMG): $(call stamp,test-x64c.img,$(X64C_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
 REACTOS_NOTEPAD = $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe
 HP_NOTEPAD = $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe
@@ -2333,9 +2835,9 @@ $(LEAF_FTH) $(XC_FTH) $(PROG_FTH) $(PROG2_FTH) $(PROG3_FTH) $(PROG4_FTH): $(REAC
 $(addprefix $(BUILD)/,x64-22220-prog.fth x64-6f0-prog.fth x64-a10-prog.fth \
 	x64-leaf-prog.fth x64-22a8-prog.fth x64-ref-22a8.fth xc-hp64.fth \
 	x64-hfree-prog.fth x64-ref-hfree.fth x64-25090-prog.fth x64-ref-25090.fth x64-shp-prog.fth \
-	x64-ref-shp.fth x64-ref-1c38.fth x64-ref-220f0.fth x64-ref-240fc.fth x64-ref-251b0.fth): $(HP_NOTEPAD)
+	x64-ref-shp.fth x64-ref-1c38.fth x64-ref-220f0.fth x64-ref-240fc.fth x64-ref-251b0.fth x64-ref-24838.fth x64-ref-4644.fth): $(HP_NOTEPAD)
 $(addprefix $(BUILD)/,x64-mcpys-prog.fth x64-ref-mcpys.fth x64-ref-gcall.fth x64-ref-11abc.fth x64-ref-9910.fth x64-ref-6420.fth xc-dell64.fth x64-27314-prog.fth x64-ref-27314.fth \
-	x64-sdell-prog.fth x64-ref-sdell.fth x64-ref-6d00.fth x64-ref-25f50.fth x64-ref-1bc8.fth x64-ref-27440.fth): $(DELL_NOTEPAD)
+	x64-sdell-prog.fth x64-ref-sdell.fth x64-ref-6d00.fth x64-ref-25f50.fth x64-ref-1bc8.fth x64-ref-27440.fth x64-ref-87e0.fth): $(DELL_NOTEPAD)
 # The corpus files make-volume.sh reads (its $$CORPUS/ lines).
 $(NTFS_READ_IMG): $(REACTOS_NOTEPAD) $(HP_NOTEPAD) \
 	$(addprefix $(CORPUS_ROOT)/,dell_26100_system32/notepad.exe \
@@ -2520,7 +3022,7 @@ test-urw-mouse: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-mouse-ui test-urw-mouse test-read-flags test-double-cell test-forth83 test-forth test-ntfs-read test-x64 test-x64b test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-mouse-ui test-urw-mouse test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per
