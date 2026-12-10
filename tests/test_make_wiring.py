@@ -664,7 +664,7 @@ CARRIED = ['build/' + n for n in (
     'x64-sdell-prog.fth', 'x64-atom-prog.fth', 'x64-stklim-prog.fth', 'x64-sse-prog.fth',
     'x64-divsh-prog.fth', 'x64-fence-prog.fth', 'x64-ssemv-prog.fth', 'x64-retps-prog.fth', 'x64-reps-prog.fth', 'x64-repsf-prog.fth', 'x64-cpuid-prog.fth', 'x64-xmmsave-prog.fth', 'x64-jcca-prog.fth', 'x64-xmmimp-prog.fth', 'x64-xjunk-prog.fth', 'x64-vroom-prog.fth', 'x64-units-prog.fth', 'x64-units-units.fth', 'x64-ovl-units-u.fth', 'x64-ovl-vroom-u.fth', 'x64-ovl-ovl-u.fth',
     'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-x64b.img', 'test-x64c.img',
-    'test-urw-fonts.img')]
+    'test-urw-fonts.img', 'test-e820.img')]
 # 18c: a cut that splits one generated whole into two suites is stamped once,
 # and every file it splits depends on that one stamp.
 CUTS = {'x64-ref-store-cut': ['build/x64-ref-store-hi.fth', 'build/x64-ref-store-lo.fth'],

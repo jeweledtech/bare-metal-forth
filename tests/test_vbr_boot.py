@@ -194,6 +194,11 @@ def boot_capture(image, seconds, want_vga=False):
         s.sendall(b'7 6 * .\r')
         time.sleep(1.5)
         out = drain(s, out)
+        # The memory map on the installed boot (private TASK_X64_FIRST_LEAF
+        # 67, D2): vbr.asm calls vbe_stub, which reads E820.
+        s.sendall(b'HEX MMAP-FROM . RAM-USABLE . DECIMAL\r')
+        time.sleep(1.5)
+        out = drain(s, out)
     except Exception:
         pass
     s.close()
@@ -210,6 +215,10 @@ with open('build/vbr-smoke.img', 'wb') as f:
 out, _ = boot_capture('build/vbr-smoke.img', 8)
 check('kernel reached ok prompt', 'ok' in out, out[-160:])
 check('interpreter alive (7 6 * = 42)', '42' in out, out[-160:])
+# QEMU's default -m (128): SeaBIOS's type-1 entry at 100000h is 7EE0000
+# long (measured 2026-12-10); MMAP-FROM 2 = the map came from E820.
+check('memory map from E820 (MMAP-FROM 2, RAM-USABLE 7EE0000)',
+      '2 7EE0000' in out, out[-160:])
 smoke1_saw_ok = 'ok' in out
 
 print('\nVBR smoke 2: UNBAKED template dies loudly (sentinel)')

@@ -25,10 +25,16 @@ that stops the image's reading, so the image's last suite) is listed as
 `RESULT <NAME> ABORT case LABEL`, LABEL the last case before the abort.
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
+                       [--mem MB] [--start FILE]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Each test
 image gets its own work folder: forth.d for test.img, <name>.d otherwise.
+
+--mem MB boots with -m MB (default 256). --start FILE types FILE's start
+lines in place of TEST_IMG.start: one image booted at several memory
+sizes, each boot's start line saying what it expects (suite E820,
+private TASK_X64_FIRST_LEAF 67). Flags come after the positional ones.
 """
 import hashlib
 import os
@@ -57,12 +63,19 @@ def main(argv):
     if '--sata' in argv:
         k = argv.index('--sata')
         sata, argv = argv[k + 1], argv[:k] + argv[k + 2:]
+    mem, start_path = '256', None
+    if '--mem' in argv:
+        k = argv.index('--mem')
+        mem, argv = str(int(argv[k + 1])), argv[:k] + argv[k + 2:]
+    if '--start' in argv:
+        k = argv.index('--start')
+        start_path, argv = argv[k + 1], argv[:k] + argv[k + 2:]
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
     port = int(sys.argv[4])    # from sys.argv: port_inventory traces it
     timeout = float(argv[4]) if len(argv) == 5 else 120.0
-    starts = [ln for ln in open(img + '.start').read().splitlines() if ln.strip()]
+    starts = [ln for ln in open(start_path or img + '.start').read().splitlines() if ln.strip()]
     tag = hashlib.sha256(open(product, 'rb').read()).hexdigest()[:8]
     want = {}
     for ln in open(expected_path).read().splitlines():
@@ -93,7 +106,7 @@ def main(argv):
         print(f'start line: {ln}', flush=True)
     stamp('start')
     t0 = time.time()
-    q = subprocess.run(['qemu-system-i386', '-drive', f'file={fl},format=raw,if=floppy', '-m', '256',
+    q = subprocess.run(['qemu-system-i386', '-drive', f'file={fl},format=raw,if=floppy', '-m', mem,
                         '-drive', f'file={ide},format=raw,if=ide,index=1', '-display', 'none',
                         '-serial', f'tcp:127.0.0.1:{port},server=on,wait=off',
                         '-daemonize', '-pidfile', pf] + disk, capture_output=True)
