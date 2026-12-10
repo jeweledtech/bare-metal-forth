@@ -61,7 +61,16 @@ Address Range           Size        Purpose
 0x220000 - 0x22BFFF    48 KB       XQ-DIR, the translated programs' directory (private
                                     TASK_X64_FIRST_LEAF 64): 1000h entries of 12 B, cleared
                                     by XQREG after XL-MAP64 and at END-SUITE; x64 test images
-                                    only. Checked by XL-VROOM64 M1-M3. 0x22C000-0x3FFFFF free
+                                    only. Checked by XL-VROOM64 M1-M3. 0x22C000-0x23FFFF free
+0x240000 - 0x2FFFFF    768 KB      The overlay's store (private TASK_X64_FIRST_LEAF 66, owner
+                                    2026-12-09), XL-OVL64 only: 1000h unit records of 32 B
+                                    (0x240000), the area's chunk map (0x260000, 16 KB), then the
+                                    units' compiled spans (0x264000 on); full: fault 30, "overlay
+                                    store full". Checked by XL-OVL64 M1, M3, M4
+0x300000 - 0x3FFFFF    1 MB max    The overlay area (private TASK_X64_FIRST_LEAF 66), XL-OVL64
+                                    only: units brought in from the store and evicted LRU; its
+                                    size OV-SIZE of a RAM figure (ram/256, at most 1 MB). Checked
+                                    by XL-OVL64 M2, M4
 0x400000 - 0x7FFFFF    4 MB max    UEFI boots: the boot module (block image) moved to MB2_MOVE_TO,
                                     its size from 0x400000 (0x3FC200 at 3968 blocks). Cap: OVMF's
                                     map has no room past 0x800000, so the whole image stays <= 4 MB
