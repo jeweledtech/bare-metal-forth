@@ -38,7 +38,7 @@
 </head>
 <body>
 <h1>ForthOS — 32-bit flat memory map</h1>
-<p class="subtitle">Click any region to learn about it. Address space from 0x0000 to 0xA0000+. ForthOS operates in 32-bit protected mode with direct hardware access — no HAL, no OS layer.</p>
+<p class="subtitle">Click any region to learn about it. Address space from 0x0000 to 0xA0000+. ForthOS operates in 32-bit protected mode with direct hardware access — no HAL barrier, no OS layer.</p>
 
 <svg width="100%" viewBox="0 0 680 560" role="img">
 <title>ForthOS 32-bit memory map</title>
@@ -94,7 +94,7 @@ const INFO = {
   rstack:{title:'Return stack',body:'The Forth return stack is managed via EBP (the x86 base pointer register). NEXT is encoded as AD FF 20 (LODSD + JMP [EAX]) — not FF E0 (JMP EAX). This is the DTC interpretation loop that makes Forth fast: no function call overhead, just pointer chasing.'},
   blocks:{title:'1 KB Forth-83 block buffers',body:'Forth-83 uses fixed 1024-byte blocks as its I/O unit — 16 lines of 64 characters each. The 64-character line limit is a hard constraint. Blocks 50–60 hold the HARDWARE vocabulary. Blocks are backed by ATA PIO disk reads and can be updated live with UPDATE + SAVE-BUFFERS.'},
   heap:{title:'Extended memory / heap',body:'Approximately 10 KB of headroom remains after the kernel and loaded vocabularies. The metacompiler uses T-IMAGE here — a flat 32-bit target memory image that replaces all three LMI segment types. Phase B6b produces a standalone 66,048-byte bootable metacompiled kernel from this region.'},
-  vga:{title:'VGA framebuffer + BIOS ROM',body:'The VGA framebuffer at 0xA0000 is used for direct text-mode output (80×25 characters). The BIOS ROM occupies 0xF0000–0xFFFFF. ForthOS writes directly to the framebuffer — no OS graphics layer, no HAL, no display driver abstraction.'}
+  vga:{title:'VGA framebuffer + BIOS ROM',body:'The VGA framebuffer at 0xA0000 is used for direct text-mode output (80×25 characters). The BIOS ROM occupies 0xF0000–0xFFFFF. ForthOS writes directly to the framebuffer — no OS graphics layer, no HAL barrier, no display driver stack.'}
 };
 function sel(k) {
   const d = INFO[k];
