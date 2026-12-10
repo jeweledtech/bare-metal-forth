@@ -27,7 +27,6 @@ Thumbs.db
 
 # Original conversation directories
 archive/
-CLAUDE.md
 
 # --- Paid content (private repo: forthos-vocabularies) ---
 # Tier 1: Disk Stack Pack
@@ -234,9 +233,6 @@ docs/TASK_PANEL_ARCHITECTURE_VALIDATION.md
 docs/2026-04-30_-_Mentor_Touchbase
 docs/MENTOR_SESSION_REFERENCE.docx
 docs/plans/
-
-# Local session state and working notes -- internal, never publish
-.claude/
 
 # Driver corpus: Microsoft- and Apple-copyrighted binaries.  The corpus lives in
 # ~/corpus, OUTSIDE every repository, and that is what keeps it out.  These
