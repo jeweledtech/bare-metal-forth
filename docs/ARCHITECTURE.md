@@ -73,6 +73,14 @@ Address Range           Size        Purpose
                                     type 1) and in the HP's UEFI map (100000-741DA000 type 1); QEMU's runs
                                     have 256 MB. Its overlap case: XL-BLOCK W2 (no row of this table) and
                                     W3 (no window the kernel owns)
+0x2500000 - 0x270BFFF   2 MB+48 KB  The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
+                                    test-x64t, -x64bt, -x64ct only. TW-P0 0x2500000 and TW-P1
+                                    0x2600000 (1 MB each: the program block's chunks before and
+                                    after a run, or all of it, TW-P0, for a full compare); TW-B
+                                    0x2700000 (a byte per 256-byte chunk); TW-L 0x2701000 (the
+                                    touched list); TW-H0/TW-H1 0x2705000/0x2706000 (the header
+                                    page); TW-O0/TW-O1 0x2708000/0x270A000 (the outside areas).
+                                    0x270C000-0x27FFFFF free
 0x2800000 - 0x33FFFFF   12 MB       Application region: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
 VBE LFB (PhysBasePtr)               BIOS VBE framebuffer when a `vbe` boot set a mode (MMIO)
