@@ -3759,15 +3759,20 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
 ; 2 E820 (vbe_stub).  RAM-USABLE ( -- u ): every type-1 byte below 4 GiB in
 ; the kept map (figure a, ruling U2); 0 with no map (OV-SIZE faults on
 ; that, D6).  First each fixed row (fixed_rows) must lie in type-1 memory
-; or in memory ForthOS owns; the first that does not: "RAM too small for
+; or in the UEFI boot module's final range (K1); the first that does not:
+; "RAM too small for
 ; memory map <lo>-<last> hits <base>-<last> type <t>" (or "hits no entry at
-; <addr>") and an abort (private TASK_X64_FIRST_LEAF 67, rulings U1, D3).
+; <addr>") and an abort (private TASK_X64_FIRST_LEAF 67, rulings U1, D3,
+; K1).
 ; The fixed regions docs/ARCHITECTURE.md lists from 1 MB to 0x3400000, [lo,
 ; hi) each (lines 57-94 at section 67): FE-BUF, XQ-DIR, the overlay's store
 ; and area, the UEFI boot module, FILE-BROWSER's NTFS maps, S3a's program
 ; block, the twin, the application region.  RAM-USABLE checks each lies in
-; type-1 memory or in what ForthOS owns (mb2_owned), ruling U1; a row added
-; to the map is added here.
+; type-1 memory or in [mb2_mod_start, mb2_mod_end), the boot module, which
+; mb2_entry moved there only over available memory; [0, 0) on a BIOS boot
+; (rulings U1, K1: windows 1 and 2 are claims, not loads, and would hide
+; firmware memory under the rows below 400000h).  A row added to the map is
+; added here; test_doc_drift gate E checks the two agree.
     align 4
 fixed_rows:
     dd 0x00210000, 0x00220000
@@ -3833,10 +3838,11 @@ DEFCODE "RAM-USABLE", RAM_USABLE, 0
     jmp .walk
 .own:
     mov edx, eax
-    call mb2_owned                      ; 1-3 a window of ForthOS's, 0 none
-    test eax, eax
-    jz .refuse
-    mov eax, [mb2_windows + eax * 8 - 4]  ; past that window
+    cmp eax, [mb2_mod_start]            ; the boot module, [start, end)
+    jb .refuse
+    cmp eax, [mb2_mod_end]
+    jae .refuse
+    mov eax, [mb2_mod_end]              ; past the module
     jmp .walk
 .next:
     add ebx, 8
