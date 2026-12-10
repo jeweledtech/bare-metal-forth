@@ -99,7 +99,7 @@ MODE = run_mode.resolve(ROOT, private=PRIVATE_DOCS)
 DOCS_TO_SCAN = [(rel, os.path.join(ROOT, rel)) for rel in PUBLIC_DOCS]
 if MODE.private:
     DOCS_TO_SCAN += [(rel, os.path.join(MODE.repo, rel)) for rel in PRIVATE_DOCS]
-TOTAL = 66 if MODE.private else 54
+TOTAL = 69 if MODE.private else 57
 PRIVATE_CHECKS = 12
 
 MENUENTRY_RE = re.compile(
@@ -684,6 +684,57 @@ def gate_d():
     check('D5 no word count on the page', not counts, f'{len(counts)}: {counts}')
 
 
+# ---------------------------------------------------------------------------
+# Gate E -- RAM-USABLE's fixed rows (private TASK_X64_FIRST_LEAF 67, owner
+# rulings U1, K2). forth.asm's fixed_rows copies, by hand, the [lo, hi) of
+# every row docs/ARCHITECTURE.md's memory map lists from 1 MB to 0x3400000;
+# RAM-USABLE checks each against the machine's map. A row added to one and
+# not the other must fail here: E2 and E3 plant one on each side and must
+# see the compare fail.
+# ---------------------------------------------------------------------------
+ARCH_DOC = 'docs/ARCHITECTURE.md'
+ROWS_LO, ROWS_TOP = 0x100000, 0x3400000
+DOC_ROW = re.compile(r'^(0x[0-9A-Fa-f]+) - (0x[0-9A-Fa-f]+)\s', re.M)
+
+
+def doc_rows(text):
+    """[lo, hi) of each map row from ROWS_LO to ROWS_TOP (the doc's hi is
+    the last byte)."""
+    rows = [(int(a, 16), int(b, 16) + 1) for a, b in DOC_ROW.findall(text)]
+    return sorted(r for r in rows if r[0] >= ROWS_LO and r[1] <= ROWS_TOP)
+
+
+def asm_rows(text):
+    """[lo, hi) pairs between fixed_rows: and fixed_rows_end:, or None."""
+    m = re.search(r'^fixed_rows:\n(.*?)^fixed_rows_end:', text, re.M | re.S)
+    if not m:
+        return None
+    return sorted((int(a, 16), int(b, 16)) for a, b in
+                  re.findall(r'^\s*dd\s+(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+)\s*$', m.group(1), re.M))
+
+
+def rows_agree(doc, asm):
+    d, a = doc_rows(doc), asm_rows(asm)
+    return a is not None and len(d) > 0 and d == a, d, a
+
+
+def gate_e():
+    print('Gate E: RAM-USABLE fixed_rows (forth.asm) vs ARCHITECTURE.md rows, 1 MB to 0x3400000')
+    doc, asm = read(ARCH_DOC), read(KERNEL_ASM)
+    ok, d, a = rows_agree(doc, asm)
+    fmt = lambda rs: ' '.join(f'{lo:X}-{hi:X}' for lo, hi in rs) if rs is not None else 'no fixed_rows'
+    print(f'  doc {len(d)}: {fmt(d)}')
+    print(f'  asm {len(a) if a is not None else 0}: {fmt(a)}')
+    check('E1 fixed_rows holds exactly the map rows from 1 MB to 0x3400000', ok,
+          f'doc only {sorted(set(d) - set(a or []))}; asm only {sorted(set(a or []) - set(d))}')
+    planted_doc = doc.replace('\n0x1000000 - ', '\n0x22C000 - 0x22FFFF    16 KB       planted\n0x1000000 - ', 1)
+    check('E2 planted: a row added to ARCHITECTURE.md only fails the compare',
+          planted_doc != doc and not rows_agree(planted_doc, asm)[0])
+    planted_asm = asm.replace('\nfixed_rows_end:', '\n    dd 0x0022C000, 0x00230000\nfixed_rows_end:', 1)
+    check('E3 planted: a row added to fixed_rows only fails the compare',
+          planted_asm != asm and not rows_agree(doc, planted_asm)[0])
+
+
 if __name__ == '__main__':
     gate_a()
     print()
@@ -694,5 +745,7 @@ if __name__ == '__main__':
     gate_c()
     print()
     gate_d()
+    print()
+    gate_e()
     print('\n' + MODE.line(PASS, TOTAL, MODE.not_run(PRIVATE_CHECKS)))
     sys.exit(0 if FAIL == 0 and PASS == TOTAL else 1)

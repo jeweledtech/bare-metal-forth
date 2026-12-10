@@ -1499,7 +1499,9 @@ test-forth: $(TEST_IMG)
 # length of the type-1 entry at 100000h SeaBIOS gives at that size, and
 # E820-ALL, figure (a), every type-1 byte below 4 GiB (measured 2026-12-10):
 # 256 and 64 PASS 8, (b) FEE0000 and 3EE0000; 48 ends at E7, "RAM too small
-# for memory map" (2FE0000 below 3400000h). E0 prints the kept map (D1a).
+# for memory map": the application region, 2800000h-33FFFFFh, hits the
+# reserved entry at 2FE0000 (rulings U1, U2: RAM-USABLE checks each fixed
+# row and answers (a)). E0 prints the kept map (D1a).
 TEST_E820_IMG = $(BUILD)/test-e820.img
 TEST_E820_FTH = tests/forth/runner.fth tests/forth/e820.fth
 $(TEST_E820_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_E820_FTH)
