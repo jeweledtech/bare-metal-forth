@@ -7,10 +7,12 @@
 \ (a): every type-1 byte below 4 GiB, as SeaBIOS gives them at
 \ this -m (QEMU 8.2.2, measured 2026-12-10): (b) FEE0000 (a)
 \ FF7FC00 at 256; 3EE0000 3F7FC00 at 64; 2EE0000 2F7FC00 at
-\ 48. E0 prints the whole kept map and both figures (D1a). At
-\ 48 the entry at 100000h ends at 2FE0000, below the top of
-\ the map's highest fixed row (3400000h), so E7 faults "RAM
-\ too small for memory map" and the suite ends there.
+\ 48. E0 prints the whole kept map and both figures (D1a).
+\ RAM-USABLE answers (a) once every fixed row from 1 MB to
+\ 3400000h lies in type-1 memory (ruling U1, U2). At 48 the
+\ application region (2800000h-33FFFFFh) runs past 2FE0000,
+\ so E7 faults "RAM too small for memory map" naming it and
+\ the entry it hits, and the suite ends there.
 \ All values hex.
 \ PRELOAD: FWMEM
 ONLY FORTH DEFINITIONS ALSO FWMEM HEX
@@ -27,6 +29,6 @@ T{ E4 3 T-ENT -> 100000 T-END 1 }T
 T{ E5 100000 MB2-MEMTYPE T-END 1- MB2-MEMTYPE T-END MB2-MEMTYPE
   -> 1 1 2 }T
 T{ E6 RAM-TYPE1 -> E820-ALL }T
-T{ E7 RAM-USABLE -> E820-WANT }T
+T{ E7 RAM-USABLE -> E820-ALL }T
 END-SUITE
 ONLY FORTH DEFINITIONS DECIMAL

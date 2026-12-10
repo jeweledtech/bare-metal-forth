@@ -215,10 +215,11 @@ with open('build/vbr-smoke.img', 'wb') as f:
 out, _ = boot_capture('build/vbr-smoke.img', 8)
 check('kernel reached ok prompt', 'ok' in out, out[-160:])
 check('interpreter alive (7 6 * = 42)', '42' in out, out[-160:])
-# -m 128, passed explicitly (owner ruling H3): SeaBIOS's type-1 entry at 100000h is 7EE0000
-# long (measured 2026-12-10); MMAP-FROM 2 = the map came from E820.
-check('memory map from E820 (MMAP-FROM 2, RAM-USABLE 7EE0000)',
-      '2 7EE0000' in out, out[-160:])
+# -m 128, passed explicitly (owner ruling H3): RAM-USABLE is figure (a),
+# every type-1 byte below 4 GiB (ruling U2): 9FC00 + 7EE0000 = 7F7FC00
+# (measured 2026-12-10); MMAP-FROM 2 = the map came from E820.
+check('memory map from E820 (MMAP-FROM 2, RAM-USABLE 7F7FC00)',
+      '2 7F7FC00' in out, out[-160:])
 smoke1_saw_ok = 'ok' in out
 
 print('\nVBR smoke 2: UNBAKED template dies loudly (sentinel)')
