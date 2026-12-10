@@ -29,7 +29,10 @@
 \              entry, and figures (a) and
 \              (b), the type-1 entry at
 \              1 MB (private TASK_X64_
-\              FIRST_LEAF 67, ruling D1a)
+\              FIRST_LEAF 67, ruling D1a);
+\              a key every 16 entries, so
+\              a 25-line screen shows each
+\              page whole (HP1)
 \ ============================================
 
 VOCABULARY FWMEM
@@ -99,6 +102,9 @@ VARIABLE FW-X
         DUP @ .H8 SPACE
         DUP 4 + @ OVER @ - .H8 SPACE
         DUP 8 + @ .FW-TYPE CR 0C +
+        I 1+ DUP 10 MOD 0= SWAP MB2-MMAP NIP
+        < AND IF ." -- more: any key --"
+            KEY DROP CR THEN
     LOOP THEN DROP
     ." (a) type-1 below 4 GiB "
     RAM-TYPE1 .H8 CR
