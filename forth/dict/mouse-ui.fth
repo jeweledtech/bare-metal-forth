@@ -4,9 +4,9 @@
 \ PLATFORM: x86
 \ SOURCE: hand-written
 \ CONFIDENCE: medium
-\ REQUIRES: PS2-MOUSE ( MOUSE-INIT MOUSE-CLICKS )
+\ REQUIRES: PS2-MOUSE ( MOUSE-INIT MOUSE-CLICKS MOUSE-WHEEL )
 \ REQUIRES: UI-CORE ( VGA-AT WT-COUNT VIEW-X )
-\ REQUIRES: UI-EVENTS ( UI-KEY-XT FOCUS-IDX )
+\ REQUIRES: UI-EVENTS ( UI-KEY-XT FOCUS-IDX IC-BS )
 \ REQUIRES: DIALOG ( DL-OPEN DL-HL WT-CHECK )
 \ ============================================
 \
@@ -31,6 +31,15 @@
 \   drop-down list       that row, Enter
 \   off an open list     Esc (closes it)
 \   anything else        nothing
+\
+\ A right click anywhere is Esc: it closes
+\ an open list, else cancels the form.
+\ The wheel (PS2-MOUSE's MOUSE-WHEEL?
+\ mice) moves the highlight of an open
+\ drop-down list a row a notch: toward
+\ the user Space (next), away Backspace
+\ (previous). Anywhere else it is
+\ ignored.
 \
 \ MOUSE-ON puts PTR-KEY in UI-EVENTS'
 \ UI-KEY, which FORM-RUN, DIALOG-RUN,
@@ -63,6 +72,7 @@ DECIMAL
 \ Colours swapped: 07 <-> 70.
 119 CONSTANT PTR-SWAP
 1 CONSTANT BTN-LEFT
+2 CONSTANT BTN-RIGHT
 
 \ ---- Position ---------------------------
 VARIABLE PTR-COL
@@ -185,10 +195,19 @@ VARIABLE HT-IDX
   WT-INPUT = IF 0 EXIT THEN
   KEY-ENTER ;
 
-\ A left click: the key it stands for and
+\ The buttons pressed since the last packet
+\ PTR-KEY took, read once for both.
+VARIABLE PTR-BTNS
+\ Wheel notches not yet turned into keys.
+VARIABLE PTR-WHEEL
+
+\ A click: the key it stands for and
 \ true, or false when it reaches nothing.
+\ Right is Esc; left as the table above.
 : PTR-CLICK ( -- key true | false )
-  MOUSE-CLICKS BTN-LEFT AND 0= IF
+  PTR-BTNS @ BTN-RIGHT AND IF
+    KEY-ESC TRUE EXIT THEN
+  PTR-BTNS @ BTN-LEFT AND 0= IF
     FALSE EXIT THEN
   DL-OPEN @ 0< 0= IF LIST-CLICK TRUE EXIT THEN
   PTR-COL @ PTR-ROW @ WIDGET-AT
@@ -202,7 +221,19 @@ VARIABLE HT-IDX
 \ goes back to what it was, so a form run
 \ inside another's KEY (Ctrl+W) leaves the
 \ outer one still woken by the mouse.
+\ One notch of the wheel as a key and true,
+\ while a list is open and notches wait;
+\ with no list open they are dropped.
+: WHEEL-KEY ( -- key true | false )
+  DL-OPEN @ 0< IF 0 PTR-WHEEL ! FALSE EXIT THEN
+  PTR-WHEEL @ 0> IF -1 PTR-WHEEL +!
+    CH-SPACE TRUE EXIT THEN
+  PTR-WHEEL @ 0< IF 1 PTR-WHEEL +!
+    IC-BS TRUE EXIT THEN
+  FALSE ;
+
 : PTR-KEY ( -- key )
+  WHEEL-KEY IF EXIT THEN
   PTR-CELL PTR-FRESH
   BEGIN
     MOUSE-KEY @ >R
@@ -211,8 +242,11 @@ VARIABLE HT-IDX
     DUP KEY-MOUSE =
   WHILE
     DROP MOUSE-ACK
+    MOUSE-CLICKS PTR-BTNS !
+    MOUSE-WHEEL PTR-WHEEL +!
     PTR-CELL PTR-SHOW
     PTR-CLICK IF PTR-HIDE EXIT THEN
+    WHEEL-KEY IF PTR-HIDE EXIT THEN
   REPEAT
   PTR-HIDE ;
 
@@ -221,6 +255,7 @@ VARIABLE HT-IDX
   MOUSE-INIT
   VGA-COLS 2 / VGA-ROWS 2 / PTR-SET
   0 MOUSE-CLICK-VAR !  MOUSE-ACK
+  0 MOUSE-WHEEL-VAR !  0 PTR-WHEEL !
   ['] PTR-KEY UI-KEY-XT ! ;
 
 : MOUSE-OFF ( -- )

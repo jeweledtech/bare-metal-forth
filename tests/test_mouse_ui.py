@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The mouse in forms: PS2-MOUSE's MOUSE-INIT, the kernel's click latch
-and MOUSE-KEY, and MOUSE-UI's pointer, hit-testing and clicks, and the wheel. Seventeen
-checks, M0-M16.
+and MOUSE-KEY, and MOUSE-UI's pointer, hit-testing, clicks, the right button and the
+wheel. Twenty checks, M0-M19.
 
   python3 tests/test_mouse_ui.py <serial-port> <monitor-port>   (cwd: tree root)
 
@@ -302,11 +302,51 @@ try:
           nums(r) == [-1, 0] and len(nums(r2)) == 3 and nums(r2)[0] == 2,
           f'{r!r} {r2!r}')
 
+    send('40 12 PTR-SET')
+    CUR[:] = [40, 12]
+    start('CGO')
+    move_to(3, 3)
+    mon_cmd('mouse_button 2')     # right, on the checkbox
+    mon_cmd('mouse_button 0')
+    done, r = finish()
+    r = send('RES @ . 0 ON@ .')
+    check('M15 a right click is Esc: the dialog ends IDCANCEL 2, the checkbox'
+          ' under it untouched', done and nums(r) == [2, 0], r)
+
+    send('40 12 PTR-SET')
+    CUR[:] = [40, 12]
+    start('DGO')
+    move_to(5, 3)
+    click()                       # open the list
+    mon_cmd('mouse_move 0 0 -1')  # a notch toward the user: next
+    mon_cmd('mouse_move 0 0 -1')  # and again
+    mon_cmd('mouse_move 0 0 1')   # a notch away: previous
+    a = vga_attr(3, 5)            # Two highlighted
+    s.sendall(b'\r')             # Enter chooses it
+    time.sleep(0.5)
+    mon_cmd('mouse_button 2')     # list closed: a right click ends the dialog
+    mon_cmd('mouse_button 0')
+    done, r = finish()
+    r = send('RES @ . 0 DL-WA DLW-SEL + C@ .')
+    check('M16 the wheel in an open list: down, down, up highlights Two,'
+          ' Enter chooses it; a right click then cancels the dialog',
+          done and nums(r) == [2, 2] and a == 0x70, f'{r!r} attr {a}')
+
+    send('40 12 PTR-SET')
+    CUR[:] = [40, 12]
+    start('CGO')
+    mon_cmd('mouse_move 0 0 -1')  # no list open: ignored
+    s.sendall(b'\x1b')
+    done, r = finish()
+    r = send('RES @ . 0 ON@ . 1 ON@ . PTR-WHEEL @ .')
+    check('M17 the wheel with no list open does nothing (no key, no notch kept)',
+          done and nums(r) == [2, 0, 0, 0], r)
+
     r = send('MOUSE-OFF UI-KEY-XT @ . MOUSE-KEY @ .')
-    check('M15 MOUSE-OFF: UI-KEY is KEY again, MOUSE-KEY 0', nums(r) == [0, 0], r)
+    check('M18 MOUSE-OFF: UI-KEY is KEY again, MOUSE-KEY 0', nums(r) == [0, 0], r)
 
     r = send('.S')
-    check('M16 the stack is empty', '<>' in r, r)
+    check('M19 the stack is empty', '<>' in r, r)
 finally:
     qemu_pid.kill_pidfile(PF)
 
