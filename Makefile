@@ -1495,13 +1495,16 @@ test-forth: $(TEST_IMG)
 
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
 # memory map vbe_stub reads, kept at kernel_start; one image booted at -m 256,
-# 64 and 48. Each boot's start line first defines E820-WANT, figure (b), the
-# length of the type-1 entry at 100000h SeaBIOS gives at that size, and
+# 64, 48 and 8. Each boot's start line first defines E820-WANT, figure (b),
+# the length of the type-1 entry at 100000h SeaBIOS gives at that size, and
 # E820-ALL, figure (a), every type-1 byte below 4 GiB (measured 2026-12-10):
-# 256 and 64 PASS 8, (b) FEE0000 and 3EE0000; 48 ends at E7, "RAM too small
-# for memory map": the application region, 2800000h-33FFFFFh, hits the
-# reserved entry at 2FE0000 (rulings U1, U2: RAM-USABLE checks each fixed
-# row and answers (a)). E0 prints the kept map (D1a).
+# 256, 64 and 48 PASS 8, (b) FEE0000, 3EE0000 and 2EE0000; 8 ends at E7,
+# "RAM too small for memory map": the UEFI boot module's row,
+# 400000h-7FFFFFh, which stays fixed, hits the reserved entry at 7E0000
+# (rulings U1, U2: RAM-USABLE checks each fixed row and answers (a)). The
+# rows above 8 MB are placed, not checked (private FUTURE-TODO 59, owner
+# rulings P1, R5, R5a), so 48 passes; 8 is the largest whole -m that refuses
+# (at 9 the entry at 100000h ends at 8E0000). E0 prints the kept map (D1a).
 TEST_E820_IMG = $(BUILD)/test-e820.img
 TEST_E820_FTH = tests/forth/runner.fth tests/forth/e820.fth
 $(TEST_E820_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_E820_FTH)
@@ -1512,13 +1515,14 @@ E820_START = printf 'HEX %s CONSTANT E820-WANT %s CONSTANT E820-ALL DECIMAL\n' $
 test-e820: $(TEST_E820_IMG)
 	@PIDF=$(BUILD)/test-e820.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-e820 --base $(TEST_PORT_BASE); \
-	echo "Running suite E820 at -m 256, 64 and 48..."; \
-	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); \
+	echo "Running suite E820 at -m 256, 64, 48 and 8..."; \
+	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); $(call E820_START,8,6E0000,77FC00); \
 	timeout --foreground $(T_E820) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 --start $(BUILD)/test-e820-256.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 64 --start $(BUILD)/test-e820-64.start || bad=1; \
-	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-48-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 48 --start $(BUILD)/test-e820-48.start || bad=1; \
-	if [ $$bad = 0 ]; then echo "test-e820: PASS (3 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
+	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 48 --start $(BUILD)/test-e820-48.start || bad=1; \
+	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-8-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 8 --start $(BUILD)/test-e820-8.start || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-e820: PASS (4 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
 .PHONY: test-e820
 
 # Slice 1 NTFS volume (private TASK_READ_AND_REBUILD_FORMS): resident,
