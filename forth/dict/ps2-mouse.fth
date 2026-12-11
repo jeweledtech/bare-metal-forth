@@ -10,7 +10,8 @@
 \
 \ PS/2 mouse driver using i8042 aux port.
 \ Kernel ISR (IRQ12) assembles 3-byte packets
-\ and updates mouse_x, mouse_y, mouse_btn.
+\ (4 with a wheel) and updates mouse_x,
+\ mouse_y, mouse_btn, mouse_wheel.
 \ This vocabulary provides init and read API.
 \
 \ Usage:
@@ -19,7 +20,11 @@
 \   MOUSE-XY ( -- x y )
 \   MOUSE-BUTTONS ( -- mask )
 \   MOUSE-CLICKS ( -- mask ) since last
+\   MOUSE-WHEEL ( -- n ) notches since last
+\     (+ toward the user, - away)
+\   MOUSE-WHEEL? ( -- flag ) 4-byte packets
 \   MOUSE-OK @ ( -- flag ) device ACKed
+\   MOUSE-ID @ ( -- id ) 0, 3 wheel, -1 none
 \
 \ ============================================
 
@@ -42,6 +47,7 @@ A8 CONSTANT AUX-ENABLE
 FF CONSTANT M-RESET
 F4 CONSTANT M-ENABLE-DATA
 F3 CONSTANT M-SET-RATE
+F2 CONSTANT M-GET-ID
 
 \ ---- Bounds ----
 VARIABLE MOUSE-XMAX
@@ -77,6 +83,12 @@ HEX
 \ True when the last MOUSE-INIT had both
 \ of its commands acknowledged.
 VARIABLE MOUSE-OK
+
+\ The ID the device gave after the wheel
+\ knock: 0 a plain mouse, 3 a wheel mouse
+\ (IntelliMouse), 4 five buttons, -1 no
+\ answer.
+VARIABLE MOUSE-ID
 
 \ ---- i8042 Helpers ----
 : M-WAIT-IN ( -- )
@@ -141,6 +153,19 @@ VARIABLE MOUSE-OK
     MOUSE-CLICK-VAR @  0 MOUSE-CLICK-VAR !
 ;
 
+\ Wheel notches since the last call,
+\ cleared by reading: + toward the user
+\ (scroll down), - away.
+: MOUSE-WHEEL ( -- n )
+    MOUSE-WHEEL-VAR @  0 MOUSE-WHEEL-VAR !
+;
+
+\ True when the device sends 4-byte
+\ packets, the 4th the wheel.
+: MOUSE-WHEEL? ( -- flag )
+    MOUSE-PKT-LEN @ 4 =
+;
+
 : MOUSE-BOUNDS! ( xmax ymax -- )
     MOUSE-YMAX ! MOUSE-XMAX !
 ;
@@ -166,6 +191,25 @@ VARIABLE MOUSE-OK
     PIC1-MASK OUTB
 ;
 
+\ The IntelliMouse knock: sample rates
+\ 200, 100, 80, then the ID. A wheel
+\ mouse answers 3 (or 4) and from then
+\ on sends 4-byte packets; a plain one
+\ answers 0 and keeps 3. Sets the
+\ kernel's packet length to match; run
+\ only with IRQ12 off at the controller.
+DECIMAL
+: M-RATE ( n -- ) M-SET-RATE M-SEND DROP M-SEND DROP ;
+: M-KNOCK ( -- )
+    200 M-RATE  100 M-RATE  80 M-RATE
+    M-GET-ID M-SEND M-ACK = IF M-READ ELSE -1 THEN
+    DUP MOUSE-ID !
+    DUP 3 = SWAP 4 = OR IF 4 ELSE 3 THEN
+    MOUSE-PKT-LEN !
+    100 M-RATE
+;
+HEX
+
 \ ---- Initialize mouse ----
 \ The controller's IRQ12 bit is set last:
 \ until then the replies are polled here,
@@ -185,9 +229,13 @@ VARIABLE MOUSE-OK
     DUP M-CFG!
     M-FLUSH
     M-DEFAULTS M-SEND M-ACK =
+    DUP IF M-KNOCK ELSE
+        -1 MOUSE-ID !  3 MOUSE-PKT-LEN !
+    THEN
     M-ENABLE-DATA M-SEND M-ACK = AND
     MOUSE-OK !
     M-FLUSH
+    0 MOUSE-WHEEL-VAR !
     0 MOUSE-X-VAR !
     0 MOUSE-Y-VAR !
     0 MOUSE-BTN-VAR !

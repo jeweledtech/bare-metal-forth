@@ -5072,7 +5072,7 @@ DEFVAR "KEY-MODS", KEY_MODS_VAR, key_mods
 ; kernel (private FUTURE-TODO entry 10).
 DEFVAR "KEY-HELD", KEY_HELD_VAR, ctrl_held
 
-; MOUSE-PKT-BUF - ( -- addr ) Address of 3-byte mouse packet buffer
+; MOUSE-PKT-BUF - ( -- addr ) Address of the 4-byte mouse packet buffer
 DEFCONST "MOUSE-PKT-BUF", MOUSE_PKT_BUF_CONST, mouse_pkt_buf
 
 ; MOUSE-PKT-READY - ( -- addr ) Address of mouse packet ready flag
@@ -5091,6 +5091,17 @@ DEFVAR "MOUSE-BTN-VAR", MOUSE_BTN_VAR, mouse_btn
 ; the ISR ORs in each button that goes down, so a press and release that
 ; both land between two reads still count.  Forth clears it.
 DEFVAR "MOUSE-CLICK-VAR", MOUSE_CLICK_VAR, mouse_click
+
+; MOUSE-PKT-LEN - ( -- addr ) Bytes in a packet: 3, or 4 once PS2-MOUSE's
+; MOUSE-INIT has put a wheel mouse in IntelliMouse mode (ID 3).  Set only
+; while IRQ12 is off at the controller, so the ISR never sees it change
+; in the middle of a packet.
+DEFVAR "MOUSE-PKT-LEN", MOUSE_PKT_LEN_VAR, mouse_pkt_len
+
+; MOUSE-WHEEL-VAR - ( -- addr ) Wheel notches since Forth last cleared it,
+; signed: positive is the wheel turned toward the user (scroll down),
+; negative away.  From byte 3's low nibble of a 4-byte packet.
+DEFVAR "MOUSE-WHEEL-VAR", MOUSE_WHEEL_VAR, mouse_wheel
 
 ; MOUSE-KEY - ( -- addr ) 0, or the code KEY returns when it would sleep
 ; and a mouse packet is ready (MOUSE-PKT-READY set).  A form loop sets it
@@ -5535,6 +5546,8 @@ init_idt:
     mov dword [mouse_btn], 0
     mov dword [mouse_click], 0
     mov dword [mouse_key], 0
+    mov dword [mouse_pkt_len], 3
+    mov dword [mouse_wheel], 0
 
     ; Clear ISR hook table (16 cells)
     mov edi, ISR_HOOK_TABLE
@@ -5625,8 +5638,8 @@ isr_keyboard:
 
 ; ----------------------------------------------------------------------------
 ; ISR: Mouse (IRQ12 / INT 0x2C)
-; Reads data byte into 3-byte packet buffer. When 3 bytes collected,
-; sets mouse_pkt_ready flag.
+; Reads data byte into the packet buffer. When MOUSE-PKT-LEN bytes (3, or 4
+; with a wheel) are collected, decodes them and sets mouse_pkt_ready.
 ; IRQ12 is on slave PIC (IRQ 8+4), so EOI goes to BOTH PIC2 and PIC1.
 ; ----------------------------------------------------------------------------
 isr_mouse:
@@ -5646,11 +5659,12 @@ isr_mouse:
 
     ; Advance packet index
     inc edi
-    cmp edi, 3
+    cmp edi, [mouse_pkt_len]
     jb .mouse_partial
 
-    ; Full 3-byte packet received — decode it
-    ; Byte 0: buttons/signs, Byte 1: X movement, Byte 2: Y movement
+    ; Full packet received — decode it
+    ; Byte 0: buttons/signs, Byte 1: X movement, Byte 2: Y movement,
+    ; Byte 3 (4-byte packets): wheel
     movzx eax, byte [mouse_pkt_buf]    ; buttons/flags byte
     mov ebx, eax
     and ebx, 0x07                       ; Low 3 bits = button state
@@ -5675,6 +5689,15 @@ isr_mouse:
     or ecx, 0xFFFFFF00                  ; Sign-extend negative
 .mouse_y_pos:
     add [mouse_y], ecx
+
+    ; Wheel (4-byte packets only): byte 3's low nibble, signed
+    cmp dword [mouse_pkt_len], 4
+    jb .mouse_done
+    movzx ecx, byte [mouse_pkt_buf + 3]
+    shl ecx, 28
+    sar ecx, 28
+    add [mouse_wheel], ecx
+.mouse_done:
 
     ; Reset packet index, set ready flag
     xor edi, edi
@@ -8086,11 +8109,12 @@ kb_ring_head:       dd 0            ; Write position (used by ISR only)
 kb_ring_tail:       dd 0            ; Read position (used by Forth)
 kb_ring_count:      dd 0            ; Number of bytes in buffer
 
-; Mouse packet buffer (3 bytes, filled by IRQ12 ISR)
-mouse_pkt_buf:      times 3 db 0
-                    align 4
-mouse_pkt_idx:      dd 0            ; Current byte index in packet (0-2)
-mouse_pkt_ready:    dd 0            ; 1 = full 3-byte packet available
+; Mouse packet buffer (3 or 4 bytes, filled by IRQ12 ISR)
+mouse_pkt_buf:      times 4 db 0
+mouse_pkt_idx:      dd 0            ; Current byte index in packet
+mouse_pkt_ready:    dd 0            ; 1 = a full packet available
+mouse_pkt_len:      dd 3            ; 3, or 4 in IntelliMouse mode
+mouse_wheel:        dd 0            ; Wheel notches since Forth cleared it
 
 ; Mouse state (decoded from packets)
 mouse_x:            dd 0            ; Accumulated X position

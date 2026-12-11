@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The mouse in forms: PS2-MOUSE's MOUSE-INIT, the kernel's click latch
-and MOUSE-KEY, and MOUSE-UI's pointer, hit-testing and clicks. Fifteen
-checks, M0-M14.
+and MOUSE-KEY, and MOUSE-UI's pointer, hit-testing and clicks, and the wheel. Seventeen
+checks, M0-M16.
 
   python3 tests/test_mouse_ui.py <serial-port> <monitor-port>   (cwd: tree root)
 
@@ -208,9 +208,15 @@ try:
           len(v) == 6 and v[:3] == [-1, 40, 12] and v[4] == v[5] ^ 0x77 and v[3] == v[5],
           r)
 
-    mon_cmd('mouse_move -3000 -3000')
+    # One mouse_move reaches the guest as at most a few packets of 127
+    # (4 of them once packets are 4 bytes, with the wheel) and QEMU keeps
+    # the rest for the next move, so a single far move leaves a remainder
+    # that spoils the move back. Steps of 120 send all of each move.
+    for _ in range(7):
+        mon_cmd('mouse_move -120 -120')
     r = send('PTR-CELL PTR-COL @ . PTR-ROW @ .')
-    mon_cmd('mouse_move 3000 3000')
+    for _ in range(7):
+        mon_cmd('mouse_move 120 120')
     r2 = send('PTR-CELL PTR-COL @ . PTR-ROW @ .')
     check('M7 the pointer stays on the screen: 0 0 and 79 24',
           nums(r) == [0, 0] and nums(r2) == [79, 24], f'{r!r} {r2!r}')
@@ -280,11 +286,27 @@ try:
     check('M12 a click off an open list closes it without choosing',
           done and nums(r) == [2, -1, 0], r)
 
+    # ---- The wheel and the right button ----
+    r = send('MOUSE-ID @ . MOUSE-WHEEL? . MOUSE-PKT-LEN @ .')
+    check('M13 the IntelliMouse knock: QEMU\'s mouse answers ID 3, 4-byte packets',
+          nums(r) == [3, -1, 4], r)
+
+    send('MOUSE-WHEEL DROP')
+    mon_cmd('mouse_move 0 0 1')
+    r = send('MOUSE-WHEEL . MOUSE-WHEEL .')
+    mon_cmd('mouse_move 0 0 -1')
+    mon_cmd('mouse_move 0 0 -1')
+    r2 = send('MOUSE-WHEEL . MOUSE-XY . .')
+    check('M14 the wheel: one notch away is -1, then cleared to 0; two toward'
+          ' are +2; the position does not move',
+          nums(r) == [-1, 0] and len(nums(r2)) == 3 and nums(r2)[0] == 2,
+          f'{r!r} {r2!r}')
+
     r = send('MOUSE-OFF UI-KEY-XT @ . MOUSE-KEY @ .')
-    check('M13 MOUSE-OFF: UI-KEY is KEY again, MOUSE-KEY 0', nums(r) == [0, 0], r)
+    check('M15 MOUSE-OFF: UI-KEY is KEY again, MOUSE-KEY 0', nums(r) == [0, 0], r)
 
     r = send('.S')
-    check('M14 the stack is empty', '<>' in r, r)
+    check('M16 the stack is empty', '<>' in r, r)
 finally:
     qemu_pid.kill_pidfile(PF)
 
