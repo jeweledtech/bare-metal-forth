@@ -1682,7 +1682,7 @@ X64C_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-bl
 TEST_X64_IMG = $(BUILD)/test-x64.img
 # The overlay's spill disk (private TASK_X64_FIRST_LEAF 68, FUTURE-TODO 58):
 # 1 MiB of zeros, test-x64's second SATA disk (port 1). The spill range is
-# blocks 1-38Eh on it (LBA E3h-7FEh, under ahci.fth's BLK-CEIL-LBA 800h);
+# blocks 0-38Eh on it (LBA E1h-7FEh, under ahci.fth's BLK-CEIL-LBA 800h);
 # the launcher runs from a copy, so every run starts blank (ruling S1).
 OVL_SPILL_IMG = $(BUILD)/ovl-spill.img
 $(OVL_SPILL_IMG):

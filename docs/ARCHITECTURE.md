@@ -228,7 +228,7 @@ Block ranges written at run time:
 
 | Range | Disk | Set by | Contents |
 |---|---|---|---|
-| blocks 1-38Eh (LBA E3h-7FEh) | QEMU only: test-x64's second SATA disk, build/ovl-spill.img (port 1) | OV-SPILL! (private xl-ovl64.fth, TASK_X64_FIRST_LEAF 68) | the overlay's spilled unit bodies; per-run scratch, never read across boots; on iron no range is set (private FUTURE-TODO 63) |
+| blocks 0-38Eh (LBA E1h-7FEh) | QEMU only: test-x64's second SATA disk, build/ovl-spill.img (port 1) | OV-SPILL! (private xl-ovl64.fth, TASK_X64_FIRST_LEAF 68) | the overlay's spilled unit bodies; per-run scratch, never read across boots; on iron no range is set (private FUTURE-TODO 63) |
 
 ## Interrupt Infrastructure
 
