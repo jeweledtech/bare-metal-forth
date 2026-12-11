@@ -37,11 +37,14 @@ ALSO NTFS
 HEX
 
 \ ---- Memory layout constants ----
-\ Map arrays at 16MB. Offsets sized for up
-\ to 2M MFT records (~250K directories).
-\ Trigger for HIGH-ALLOT: next panel needing
-\ high memory builds a bump allocator here.
-1000000 CONSTANT MAP-BASE
+\ Map arrays, 20 MB, placed when this loads
+\ (REGION; private FUTURE-TODO 59): at 16MB
+\ when that fits, else first fit from 8MB;
+\ "RAM too small for MAP-BASE" otherwise.
+\ Offsets sized for up to 2M MFT records
+\ (~250K directories).
+1000000 1400000 S" MAP-BASE" REGION
+CONSTANT MAP-BASE
 
 \ Region offsets (no overlap at any scale):
 \ PARENT-OF: 8MB (4 bytes x 2M records)

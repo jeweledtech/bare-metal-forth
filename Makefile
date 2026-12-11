@@ -2613,7 +2613,8 @@ $(TEST_URW_FONTS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py
 # recipe boots one small image three times, its first start line loading
 # the writer and S3a: at -m 256 URWRITER then XL-BLOCK and the other order,
 # usual slots both ways (APP-BASE 2800000, XL-WIN 2400000); at -m 40
-# URWRITER alone, APP-BASE by first fit at 800000.
+# URWRITER alone, APP-BASE by first fit at 800000. FONTS-LOAD runs on that
+# line too: it reads blocks, so not from the suite's own (as URW-FONTS' SETUP).
 TEST_REGION_APP_IMG = $(BUILD)/test-region-app.img
 TEST_REGION_APP_FTH = tests/forth/runner.fth $(PRIVATE_REPO)/tests/forth/region-app.fth
 $(TEST_REGION_APP_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_REGION_APP_FTH)
@@ -2628,9 +2629,9 @@ test-urw-fonts: $(call FULL_ONLY,$(TEST_URW_FONTS_IMG) $(URW_FILES_IMG) $(TEST_R
 	echo "Running in-machine URW-FONTS suite..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_URW_FONTS_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/urw-fonts-expected.txt $$(($(TEST_PORT_BASE)+137)) 150 --sata $(URW_FILES_IMG); \
 	echo "Running REGION-APP at -m 256 (both load orders) and -m 40..."; \
-	$(call REGION_APP_START,wx,2800000 2400000,'S" URWRITER" LOAD-VOCAB S" XL-BLOCK" LOAD-VOCAB'); \
-	$(call REGION_APP_START,xw,2800000 2400000,'S" XL-BLOCK" LOAD-VOCAB S" URWRITER" LOAD-VOCAB'); \
-	$(call REGION_APP_START,40,800000 0,'S" URWRITER" LOAD-VOCAB'); \
+	$(call REGION_APP_START,wx,2800000 2400000,'S" URWRITER" LOAD-VOCAB S" XL-BLOCK" LOAD-VOCAB ALSO URW-FONTS FONTS-LOAD PREVIOUS'); \
+	$(call REGION_APP_START,xw,2800000 2400000,'S" XL-BLOCK" LOAD-VOCAB S" URWRITER" LOAD-VOCAB ALSO URW-FONTS FONTS-LOAD PREVIOUS'); \
+	$(call REGION_APP_START,40,800000 0,'S" URWRITER" LOAD-VOCAB ALSO URW-FONTS FONTS-LOAD PREVIOUS'); \
 	$(call REGION_APP_RUN,wx,256); $(call REGION_APP_RUN,xw,256); $(call REGION_APP_RUN,40,40)
 
 # test-translator runs check-sync first: its suite reads copies of private files

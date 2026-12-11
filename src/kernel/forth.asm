@@ -3764,15 +3764,17 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
 ; memory map <lo>-<last> hits <base>-<last> type <t>" (or "hits no entry at
 ; <addr>") and an abort (private TASK_X64_FIRST_LEAF 67, rulings U1, D3,
 ; K1).
-; The fixed regions docs/ARCHITECTURE.md lists from 1 MB to 0x3400000, [lo,
-; hi) each (lines 57-94 at section 67): FE-BUF, XQ-DIR, the overlay's store
-; and area, the UEFI boot module, FILE-BROWSER's NTFS maps, S3a's program
-; block, the twin, the application region.  RAM-USABLE checks each lies in
-; type-1 memory or in [mb2_mod_start, mb2_mod_end), the boot module, which
-; mb2_entry moved there only over available memory; [0, 0) on a BIOS boot
-; (rulings U1, K1: windows 1 and 2 are claims, not loads, and would hide
-; firmware memory under the rows below 400000h).  A row added to the map is
-; added here; test_doc_drift gate E checks the two agree.
+; The rows docs/ARCHITECTURE.md tags [fixed] from 1 MB to 0x3400000, [lo,
+; hi) each: FE-BUF, XQ-DIR, the overlay's store and area, the UEFI boot
+; module.  The rows above 8 MB (FILE-BROWSER's NTFS maps, S3a's block, the
+; twin, the application region) are [placed]: REGION gives their bases
+; when their vocabularies load (private FUTURE-TODO 59, owner rulings P1,
+; R4).  RAM-USABLE checks each fixed row lies in type-1 memory or in
+; [mb2_mod_start, mb2_mod_end), the boot module, which mb2_entry moved
+; there only over available memory; [0, 0) on a BIOS boot (rulings U1, K1:
+; windows 1 and 2 are claims, not loads, and would hide firmware memory
+; under the rows below 400000h).  A row added to the map is added here;
+; test_doc_drift gate E checks the two agree.
     align 4
 fixed_rows:
     dd 0x00210000, 0x00220000
@@ -3780,10 +3782,6 @@ fixed_rows:
     dd 0x00240000, 0x00300000
     dd 0x00300000, 0x00400000
     dd 0x00400000, 0x00800000
-    dd 0x01000000, 0x02400000
-    dd 0x02400000, 0x02500000
-    dd 0x02500000, 0x0270C000
-    dd 0x02800000, 0x03400000
 fixed_rows_end:
 ram_row:        dd 0                    ; RAM-USABLE's refusal: the row,
 ram_ent:        dd 0                    ; the kept entry (0 = none), and
@@ -3909,6 +3907,322 @@ DEFCODE "RAM-USABLE", RAM_USABLE, 0
     mov esi, msg_crlf_ram
     call print_string
     pop esi
+    jmp abort_common
+
+; REGION ( usual size c-addr u -- base ): a placed region's base (private
+; FUTURE-TODO 59, owner rulings P3, A1, A4).  a) a name already placed:
+; its base, no new entry (RELOAD-VOCAB).  b) else the usual slot, when
+; [usual, usual+size) lies in type-1 memory and overlaps no fixed row and
+; no placed region.  c) else first fit from 800000h up on 64 KB
+; boundaries, by the same test.  d) else "RAM too small for <name> size
+; <size> largest gap <gap>" (the longest run of free 64 KB granules from
+; 800000h; kept in REGIONS) and an abort.  With no map (MMAP-FROM 0) only
+; the overlaps are checked: the usual slot is taken as today.  The same
+; machine and load order give the same bases; where every usual slot fits
+; (>= 52 MB) they are today's addresses.  REGION-FIXED (ruling A2): the
+; usual slot or "<name> region taken", never first fit.  Names 1-15
+; characters ("region name not 1-15 characters"); 8 regions ("region table
+; full at <name>").  REGION? ( c-addr u -- base -1 | 0 ).  REGIONS ( -- a ):
+; the count, the last refusal's size and gap, its name (16 B, counted),
+; then 8 entries of 24 B: base, size, name (16 B, counted).
+REGION_MAX      equ 8
+    align 4
+region_n:       dd 0
+region_rsz:     dd 0
+region_rgap:    dd 0
+region_rname:   times 16 db 0
+region_ents:    times REGION_MAX * 24 db 0
+rg_usual:       dd 0
+rg_size:        dd 0
+rg_run:         dd 0
+rg_start:       dd 0
+rg_best:        dd 0
+rg_fixed:       db 0
+    align 4
+rg_name:        times 16 db 0
+
+; rg_take: EBX = c-addr, ECX = u -> rg_name, counted and zero-padded; CF
+; set when u is 0 or over 15.
+rg_take:
+    push edi
+    xor eax, eax
+    mov [rg_name], eax
+    mov [rg_name + 4], eax
+    mov [rg_name + 8], eax
+    mov [rg_name + 12], eax
+    test ecx, ecx
+    jz .bad
+    cmp ecx, 15
+    ja .bad
+    mov [rg_name], cl
+    push esi
+    mov esi, ebx
+    mov edi, rg_name + 1
+    cld
+    rep movsb
+    pop esi
+    pop edi
+    clc
+    ret
+.bad:
+    pop edi
+    stc
+    ret
+
+; rg_find: rg_name -> EDI = its entry, 0 = none.
+rg_find:
+    push ecx
+    push eax
+    mov edi, region_ents
+    mov ecx, [region_n]
+.l:
+    jecxz .none
+    mov eax, [edi + 8]
+    cmp eax, [rg_name]
+    jne .n
+    mov eax, [edi + 12]
+    cmp eax, [rg_name + 4]
+    jne .n
+    mov eax, [edi + 16]
+    cmp eax, [rg_name + 8]
+    jne .n
+    mov eax, [edi + 20]
+    cmp eax, [rg_name + 12]
+    je .r
+.n:
+    add edi, 24
+    dec ecx
+    jmp .l
+.none:
+    xor edi, edi
+.r:
+    pop eax
+    pop ecx
+    ret
+
+; rg_free: EAX = a, ECX = size -> CF clear when [a, a+size) is below 4 GiB,
+; overlaps no fixed row and no placed region, and (with a map) lies in
+; type-1 memory; CF set otherwise.  Keeps EAX and ECX.
+rg_free:
+    push ebx
+    push ecx
+    push edx
+    push edi
+    mov edx, eax
+    add edx, ecx                        ; the end
+    jc .no
+    mov ebx, fixed_rows
+.f:
+    cmp ebx, fixed_rows_end
+    jae .p
+    cmp eax, [ebx + 4]
+    jae .fn
+    cmp [ebx], edx
+    jb .no
+.fn:
+    add ebx, 8
+    jmp .f
+.p:
+    mov ebx, region_ents
+    mov edi, [region_n]
+.pl:
+    test edi, edi
+    jz .m
+    mov ecx, [ebx]
+    add ecx, [ebx + 4]
+    cmp eax, ecx
+    jae .pn
+    cmp [ebx], edx
+    jb .no
+.pn:
+    add ebx, 24
+    dec edi
+    jmp .pl
+.m:
+    cmp byte [mmap_from], 0
+    je .yes
+    mov ecx, eax                        ; the first address not yet covered
+.w:
+    cmp ecx, edx
+    jae .yes
+    xchg eax, ecx
+    call mmap_entry
+    xchg eax, ecx
+    test edi, edi
+    jz .no
+    cmp dword [edi + 8], 1
+    jne .no
+    mov ecx, [edi + 4]                  ; past this type-1 entry
+    jmp .w
+.yes:
+    clc
+    jmp .r
+.no:
+    stc
+.r:
+    pop edi
+    pop edx
+    pop ecx
+    pop ebx
+    ret
+
+; rg_pname: prints rg_name.
+rg_pname:
+    movzx ecx, byte [rg_name]
+    mov ebx, rg_name + 1
+.l:
+    jecxz .r
+    mov al, [ebx]
+    call print_char
+    inc ebx
+    dec ecx
+    jmp .l
+.r:
+    ret
+
+DEFCODE "REGION", RGN, 0
+    mov byte [rg_fixed], 0
+    jmp region_common
+
+DEFCODE "REGION-FIXED", RGN_FIXED, 0
+    mov byte [rg_fixed], 1
+    jmp region_common
+
+DEFCODE "REGION?", RGN_Q, 0
+    pop ecx
+    pop ebx
+    call rg_take
+    jc .no
+    call rg_find
+    test edi, edi
+    jz .no
+    push dword [edi]
+    push dword -1
+    NEXT
+.no:
+    push dword 0
+    NEXT
+
+DEFCODE "REGIONS", RGN_TAB, 0
+    push dword region_n
+    NEXT
+
+region_common:
+    pop ecx                             ; u
+    pop ebx                             ; c-addr
+    pop eax
+    mov [rg_size], eax
+    pop eax
+    mov [rg_usual], eax
+    call rg_take
+    jc .long
+    call rg_find                        ; a) placed already
+    test edi, edi
+    jz .new
+    push dword [edi]
+    NEXT
+.new:
+    cmp dword [region_n], REGION_MAX
+    jae .full
+    mov eax, [rg_usual]                 ; b) the usual slot
+    mov ecx, [rg_size]
+    call rg_free
+    jnc .take
+    cmp byte [rg_fixed], 0
+    jne .taken
+    xor edx, edx                        ; c) first fit from 800000h
+    mov [rg_run], edx
+    mov [rg_best], edx
+    mov eax, 0x800000
+.g:
+    push ecx
+    mov ecx, 0x10000
+    call rg_free
+    pop ecx
+    jc .gap
+    cmp dword [rg_run], 0
+    jne .grow
+    mov [rg_start], eax
+.grow:
+    add dword [rg_run], 0x10000
+    cmp [rg_run], ecx
+    jae .first
+    jmp .step
+.gap:
+    mov edx, [rg_run]
+    cmp edx, [rg_best]
+    jbe .zero
+    mov [rg_best], edx
+.zero:
+    mov dword [rg_run], 0
+.step:
+    add eax, 0x10000
+    jnz .g
+    mov edx, [rg_run]                   ; d) past 4 GiB: refused
+    cmp edx, [rg_best]
+    jbe .refuse
+    mov [rg_best], edx
+.refuse:
+    mov eax, [rg_size]
+    mov [region_rsz], eax
+    mov eax, [rg_best]
+    mov [region_rgap], eax
+    mov eax, [rg_name]
+    mov [region_rname], eax
+    mov eax, [rg_name + 4]
+    mov [region_rname + 4], eax
+    mov eax, [rg_name + 8]
+    mov [region_rname + 8], eax
+    mov eax, [rg_name + 12]
+    mov [region_rname + 12], eax
+    mov esi, msg_rg_small
+    call print_string
+    call rg_pname
+    mov esi, msg_rg_size
+    call print_string
+    mov eax, [rg_size]
+    call print_hex
+    mov esi, msg_rg_gap
+    call print_string
+    mov eax, [rg_best]
+    call print_hex
+    jmp .crlf
+.first:
+    mov eax, [rg_start]
+.take:
+    mov edi, [region_n]
+    imul edi, edi, 24
+    add edi, region_ents
+    mov [edi], eax
+    mov edx, [rg_size]
+    mov [edi + 4], edx
+    mov edx, [rg_name]
+    mov [edi + 8], edx
+    mov edx, [rg_name + 4]
+    mov [edi + 12], edx
+    mov edx, [rg_name + 8]
+    mov [edi + 16], edx
+    mov edx, [rg_name + 12]
+    mov [edi + 20], edx
+    inc dword [region_n]
+    push eax
+    NEXT
+.taken:
+    call rg_pname
+    mov esi, msg_rg_taken
+    call print_string
+    jmp .crlf
+.full:
+    mov esi, msg_rg_full
+    call print_string
+    call rg_pname
+    jmp .crlf
+.long:
+    mov esi, msg_rg_long
+    call print_string
+.crlf:
+    mov esi, msg_crlf_ram
+    call print_string
     jmp abort_common
 
 ; MB2-EFI-ST ( -- addr|0 ): the EFI system table GRUB passed (UEFI boot);
@@ -7987,6 +8301,12 @@ msg_ram_hits:   db ' hits ', 0
 msg_ram_type:   db ' type ', 0
 msg_ram_none:   db 'no entry at ', 0
 msg_crlf_ram:   db 13, 10, 0
+msg_rg_small:   db 'RAM too small for ', 0
+msg_rg_size:    db ' size ', 0
+msg_rg_gap:     db ' largest gap ', 0
+msg_rg_taken:   db ' region taken', 0
+msg_rg_full:    db 'region table full at ', 0
+msg_rg_long:    db 'region name not 1-15 characters', 0
 msg_order_full: db 'SEARCH ORDER FULL', 13, 10, 0
 msg_embed_aborted: db 'EMBED ABORTED at ', 0
 msg_embed_tail: db ': later embedded vocabularies not loaded', 13, 10, 0

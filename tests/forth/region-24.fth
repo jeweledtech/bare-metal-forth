@@ -11,13 +11,15 @@
 \ full", an abort (REGION-24 ABORT F9). All values hex.
 ONLY FORTH DEFINITIONS HEX
 SUITE REGION-24
+\ T-CNT: a counted string's text (no COUNT in the kernel).
 \ T-S=: two strings, same bytes.
+: T-CNT ( a -- a+1 u ) DUP 1+ SWAP C@ ;
 : T-S= ( a1 u1 a2 u2 -- f ) ROT OVER <> IF DROP 2DROP 0 EXIT
   THEN DUP 0= IF DROP 2DROP -1 EXIT THEN 0 DO OVER I + C@
   OVER I + C@ <> IF 2DROP UNLOOP 0 EXIT THEN LOOP 2DROP -1 ;
 T{ G1 S" MAP-BASE" REGION? -> 0 }T
 T{ G2 REGIONS 4 + @ REGIONS 8 + @ -> 1400000 FE0000 }T
-T{ G3 REGIONS 0C + COUNT S" MAP-BASE" T-S= -> -1 }T
+T{ G3 REGIONS 0C + T-CNT S" MAP-BASE" T-S= -> -1 }T
 T{ G4 REGIONS @ -> 0 }T
 \ F1-F8 fill the table, each at its usual slot.
 T{ F1 800000 10000 S" F1" REGION -> 800000 }T

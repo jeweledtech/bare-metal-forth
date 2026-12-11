@@ -767,6 +767,11 @@ WRITER_GLOBS = ['forth/dict/urw-*.fth', 'forth/dict/urwriter.fth', 'tests/forth/
 # urw-samples.fth holds pixel sums (T-LINE's second result), not addresses;
 # some fall in the range by value.
 WRITER_SKIP = {'tests/forth/urw-samples.fth'}
+# The one statement that places the region, the same in each of the
+# writer's vocabularies that uses it (no vocabulary of theirs is loaded by
+# all; REGION gives every later one the first one's base): its usual slot is
+# the only literal allowed. It keeps BASE.
+APP_PLACE = '2800000 C00000 S" APP-BASE" REGION'
 
 
 def app_literals(text):
@@ -775,6 +780,8 @@ def app_literals(text):
     skipped."""
     hits, base = [], 10
     for n, line in enumerate(text.split('\n'), 1):
+        if APP_PLACE in line:
+            continue
         toks, i = line.split(), 0
         while i < len(toks):
             t = toks[i]
@@ -816,8 +823,8 @@ def gate_f():
                 hits.append(f'{os.path.relpath(f, MODE.repo)}:{n} {t}')
     print(f'  {len(hits)} literal(s)' + ''.join(f'\n    {h}' for h in hits))
     check('F1 the writer\'s files hold no literal in the application region', not hits, f'{len(hits)} found')
-    planted = 'HEX\n2D00000 CONSTANT X\nDECIMAL 50012160 CONSTANT Y ( 2800000 ) \\ 2800000\n'
-    check('F2 planted: a hex and a decimal literal are found, a comment is not',
+    planted = 'HEX\n2D00000 CONSTANT X\nDECIMAL 50012160 CONSTANT Y ( 2800000 ) \\ 2800000\n' + APP_PLACE + '\n'
+    check('F2 planted: a hex and a decimal literal are found, a comment and the placing line are not',
           [t for _, t in app_literals(planted)] == ['2D00000', '50012160'])
 
 
