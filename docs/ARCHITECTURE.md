@@ -222,6 +222,13 @@ SURVEYOR is block-loaded (unembedded 2026-09-01 to fit the physical allocator wi
 - Flags: bit 0 = valid, bit 1 = dirty
 - LOAD redirects the interpreter to read from a block buffer
 - THRU uses DO/LOOP to load a range of blocks
+- Block n is LBA 2n + E1h on its disk (BLOCKS_LBA_BASE: the boot sector and the padded kernel come first). On a SATA disk, ahci.fth writes blocks only below LBA 800h (BLK-CEIL-LBA), blocks 0-38Eh.
+
+Block ranges written at run time:
+
+| Range | Disk | Set by | Contents |
+|---|---|---|---|
+| blocks 1-38Eh (LBA E3h-7FEh) | QEMU only: test-x64's second SATA disk, build/ovl-spill.img (port 1) | OV-SPILL! (private xl-ovl64.fth, TASK_X64_FIRST_LEAF 68) | the overlay's spilled unit bodies; per-run scratch, never read across boots; on iron no range is set (private FUTURE-TODO 63) |
 
 ## Interrupt Infrastructure
 

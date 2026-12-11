@@ -1680,6 +1680,14 @@ X64A_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-bl
 X64B_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-x64-check.fth $(PRIVATE_REPO)/tests/forth/xl-nocpuid64.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-check.fth $(BUILD)/x64-leaf-prog.fth $(BUILD)/x64-ref-leaf.fth $(PRIVATE_REPO)/tests/forth/xl-leaf64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-a10-check.fth $(BUILD)/x64-a10-prog.fth $(BUILD)/x64-ref-a10.fth $(PRIVATE_REPO)/tests/forth/xl-a10-cases.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-check.fth $(BUILD)/x64-6f0-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-6f0.fth $(PRIVATE_REPO)/tests/forth/xl-6f0-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22220-check.fth $(BUILD)/x64-22220-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22220.fth $(PRIVATE_REPO)/tests/forth/xl-22220-cases.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-check.fth $(BUILD)/x64-22a8-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-22a8.fth $(PRIVATE_REPO)/tests/forth/xl-22a8-cases.fth $(PRIVATE_REPO)/tests/forth/xl-hfree-check.fth $(BUILD)/x64-hfree-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-hfree.fth $(PRIVATE_REPO)/tests/forth/xl-simple-check.fth $(BUILD)/x64-shp-prog.fth $(BUILD)/x64-ref-shp.fth $(PRIVATE_REPO)/tests/forth/xl-shp-cases.fth $(BUILD)/x64-ref-1c38.fth $(BUILD)/x64-ref-220f0.fth $(BUILD)/x64-ref-240fc.fth $(PRIVATE_REPO)/tests/forth/xl-atomhp-cases.fth $(BUILD)/x64-ref-251b0.fth $(PRIVATE_REPO)/tests/forth/xl-probehp-cases.fth $(BUILD)/x64-ref-24838.fth $(PRIVATE_REPO)/tests/forth/xl-ssehp-cases.fth $(BUILD)/x64-ref-4644.fth $(PRIVATE_REPO)/tests/forth/xl-swaphp-cases.fth $(PRIVATE_REPO)/tests/forth/xl-hfree-cases.fth $(PRIVATE_REPO)/tests/forth/xl-int64-check.fth $(BUILD)/x64-ref-mul.fth $(PRIVATE_REPO)/tests/forth/xl-mul64-cases.fth $(BUILD)/x64-ref-rexb.fth $(PRIVATE_REPO)/tests/forth/xl-rexb64-cases.fth $(BUILD)/x64-ref-bit.fth $(PRIVATE_REPO)/tests/forth/xl-bit64-cases.fth $(BUILD)/x64-ref-cext.fth $(PRIVATE_REPO)/tests/forth/xl-cext64-cases.fth $(PRIVATE_REPO)/tests/forth/xl-ck-check.fth $(BUILD)/x64-25090-prog.fth $(BUILD)/xc-hp64.fth $(BUILD)/x64-ref-25090.fth $(PRIVATE_REPO)/tests/forth/xl-25090-cases.fth $(BUILD)/x64-27314-prog.fth $(BUILD)/xc-dell64.fth $(BUILD)/x64-ref-27314.fth $(PRIVATE_REPO)/tests/forth/xl-27314-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth $(PRIVATE_REPO)/tests/forth/xl-cpguard64.fth $(PRIVATE_REPO)/tests/forth/xl-cpuid64.fth
 X64C_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-nox64chk.fth $(PRIVATE_REPO)/tests/forth/xl-mcpys-check.fth $(BUILD)/x64-mcpys-prog.fth $(BUILD)/xc-dell64.fth $(BUILD)/x64-ref-mcpys.fth $(BUILD)/x64-ref-gcall.fth $(BUILD)/x64-ref-11abc.fth $(BUILD)/x64-ref-9910.fth $(BUILD)/x64-ref-6420.fth $(PRIVATE_REPO)/tests/forth/xl-simple-check.fth $(BUILD)/x64-sdell-prog.fth $(BUILD)/x64-ref-sdell.fth $(PRIVATE_REPO)/tests/forth/xl-sdell-cases.fth $(BUILD)/x64-ref-6d00.fth $(BUILD)/x64-ref-25f50.fth $(BUILD)/x64-ref-1bc8.fth $(PRIVATE_REPO)/tests/forth/xl-atomdell-cases.fth $(BUILD)/x64-ref-27440.fth $(PRIVATE_REPO)/tests/forth/xl-probedell-cases.fth $(BUILD)/x64-ref-87e0.fth $(PRIVATE_REPO)/tests/forth/xl-swapdell-cases.fth $(PRIVATE_REPO)/tests/forth/xl-mcpys-cases.fth $(PRIVATE_REPO)/tests/forth/x64-floor.fth
 TEST_X64_IMG = $(BUILD)/test-x64.img
+# The overlay's spill disk (private TASK_X64_FIRST_LEAF 68, FUTURE-TODO 58):
+# 1 MiB of zeros, test-x64's second SATA disk (port 1). The spill range is
+# blocks 1-38Eh on it (LBA E3h-7FEh, under ahci.fth's BLK-CEIL-LBA 800h);
+# the launcher runs from a copy, so every run starts blank (ruling S1).
+OVL_SPILL_IMG = $(BUILD)/ovl-spill.img
+$(OVL_SPILL_IMG):
+	@mkdir -p $(BUILD)
+	head -c 1048576 /dev/zero > $@
 TEST_X64B_IMG = $(BUILD)/test-x64b.img
 TEST_X64C_IMG = $(BUILD)/test-x64c.img
 # Each generated file a test image loads is checked first by
@@ -2475,12 +2483,12 @@ $(TEST_X64C_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tool
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64C_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64C_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-test-x64: $(call FULL_ONLY,$(TEST_X64_IMG) $(NTFS_READ_IMG))
+test-x64: $(call FULL_ONLY,$(TEST_X64_IMG) $(NTFS_READ_IMG) $(OVL_SPILL_IMG))
 	@$(RUN_MODE) test-x64 --private tests/forth/x64.fth; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-x64.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64 --base $(TEST_PORT_BASE); \
 	echo "Running in-machine 64-bit suites..."; \
-	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_X64_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64-expected.txt $$(($(TEST_PORT_BASE)+138)) 150 --sata $(NTFS_READ_IMG)
+	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_X64_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64-expected.txt $$(($(TEST_PORT_BASE)+138)) 150 --sata $(NTFS_READ_IMG) --sata $(OVL_SPILL_IMG)
 # test-x64b reads for 300 s under its own limit (private TASK_X64_FIRST_LEAF 32:
 # the simple imports' cases took it from 109 s to 157 s; 43: the atomics' 24
 # proof cases, each through the simple harness's whole-image checksum, from

@@ -28,7 +28,9 @@ Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
-controller (a private suite that reads a disk, e.g. NTFS). Each test
+controller (a private suite that reads a disk, e.g. NTFS). Given more
+than once, the nth disk goes on port n-1 of the one controller (the
+overlay's spill disk, private TASK_X64_FIRST_LEAF 68). Each test
 image gets its own work folder: forth.d for test.img, <name>.d otherwise.
 
 --mem MB boots with -m MB (default 256). --start FILE types FILE's start
@@ -59,10 +61,11 @@ def stamp(what):
 
 
 def main(argv):
-    sata = None
-    if '--sata' in argv:
+    satas = []
+    while '--sata' in argv:
         k = argv.index('--sata')
-        sata, argv = argv[k + 1], argv[:k] + argv[k + 2:]
+        satas.append(argv[k + 1])
+        argv = argv[:k] + argv[k + 2:]
     mem, start_path = '256', None
     if '--mem' in argv:
         k = argv.index('--mem')
@@ -95,12 +98,12 @@ def main(argv):
     qemu_pid.kill_pidfile(pf)
     shutil.copyfile(img, fl)          # run from copies (R6): the
     shutil.copyfile(img, ide)         # built image is never written
-    disk = []
-    if sata:
-        sd = os.path.join(work, 'sata.img')
+    disk = ['-device', 'ich9-ahci,id=ahci0'] if satas else []
+    for n, sata in enumerate(satas):
+        sd = os.path.join(work, 'sata.img' if n == 0 else f'sata{n}.img')
         shutil.copyfile(sata, sd)
-        disk = ['-drive', f'file={sd},format=raw,if=none,id=sata0',
-                '-device', 'ich9-ahci,id=ahci0', '-device', 'ide-hd,drive=sata0,bus=ahci0.0']
+        disk += ['-drive', f'file={sd},format=raw,if=none,id=sata{n}',
+                 '-device', f'ide-hd,drive=sata{n},bus=ahci0.{n}']
     print(f'image {img}  banner wanted TEST-IMAGE {tag}', flush=True)
     for ln in starts:
         print(f'start line: {ln}', flush=True)
