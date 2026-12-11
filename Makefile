@@ -875,6 +875,9 @@ test-log-decode-layout:
 # Run the INSTALL write-allowlist gate (Piece 1).
 # Needs $(COMBINED): INSTALL is block-loaded off the catalog, not
 # embedded, so the block store has to be attached.
+# The loader device's 0x3310000 lies in the application region's usual
+# slot: only valid at >= 52 MB, the writer not loaded in this run;
+# test_install.py checks APP-BASE is not placed (private FUTURE-TODO 59, R3).
 test-install: $(call FULL_ONLY,$(COMBINED) $(BOOTLOADER) $(VBR) $(IMAGE))
 	@$(RUN_MODE) test-install --tree forth/dict/ahci.fth --reason 'needs the private vocabularies'; $(RUN_MODE_END); \
 	cp $(COMBINED) $(COMBINED_IDE) || exit 1; \
@@ -1510,19 +1513,39 @@ TEST_E820_FTH = tests/forth/runner.fth tests/forth/e820.fth
 $(TEST_E820_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_E820_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_E820_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# The same recipe boots the placed-region allocator's suites (private
+# FUTURE-TODO 59, owner rulings P3, P5, R4a, A1-A4): REGION at -m 256
+# (b, a, c, the twin fixed, first fit clear of it, REGION?; ends at
+# R10, "TV region taken"); REGION-24 at -m 24, its first start line
+# loading FILE-BROWSER, whose NTFS maps (1400000h) do not fit: "RAM too
+# small for MAP-BASE", largest gap FE0000; then the table filled, the
+# ninth "region table full" (ends at F9).
+TEST_REGION_IMG = $(BUILD)/test-region.img
+TEST_REGION_FTH = tests/forth/runner.fth tests/forth/region.fth
+$(TEST_REGION_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_REGION_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_REGION_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+TEST_REGION24_IMG = $(BUILD)/test-region-24.img
+TEST_REGION24_FTH = tests/forth/runner.fth tests/forth/region-24.fth
+$(TEST_REGION24_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_REGION24_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_REGION24_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 T_E820 ?= 120
 E820_START = printf 'HEX %s CONSTANT E820-WANT %s CONSTANT E820-ALL DECIMAL\n' $(2) $(3) > $(BUILD)/test-e820-$(1).start; cat $(TEST_E820_IMG).start >> $(BUILD)/test-e820-$(1).start
-test-e820: $(TEST_E820_IMG)
+test-e820: $(TEST_E820_IMG) $(TEST_REGION_IMG) $(TEST_REGION24_IMG)
 	@PIDF=$(BUILD)/test-e820.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-e820 --base $(TEST_PORT_BASE); \
-	echo "Running suite E820 at -m 256, 64, 48 and 8..."; \
+	echo "Running suite E820 at -m 256, 64, 48 and 8, REGION at 256, REGION-24 at 24..."; \
 	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); $(call E820_START,8,6E0000,77FC00); \
+	printf 'S" FILE-BROWSER" LOAD-VOCAB\n' > $(BUILD)/test-region-24.start; cat $(TEST_REGION24_IMG).start >> $(BUILD)/test-region-24.start; \
 	timeout --foreground $(T_E820) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 --start $(BUILD)/test-e820-256.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 64 --start $(BUILD)/test-e820-64.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 48 --start $(BUILD)/test-e820-48.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-8-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 8 --start $(BUILD)/test-e820-8.start || bad=1; \
-	if [ $$bad = 0 ]; then echo "test-e820: PASS (4 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
+	python3 tests/forth_launch.py $(TEST_REGION_IMG) $(COMBINED) tests/forth/region-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_REGION24_IMG) $(COMBINED) tests/forth/region-24-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 24 --start $(BUILD)/test-region-24.start || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-e820: PASS (6 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
 .PHONY: test-e820
 
 # Slice 1 NTFS volume (private TASK_READ_AND_REBUILD_FORMS): resident,
@@ -2586,12 +2609,29 @@ URW_FONTS_FTH = $(PRIVATE_REPO)/tests/forth/urw-fonts.fth $(PRIVATE_REPO)/tests/
 $(TEST_URW_FONTS_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tests/forth/runner.fth $(URW_FONTS_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(URW_FONTS_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-test-urw-fonts: $(call FULL_ONLY,$(TEST_URW_FONTS_IMG) $(URW_FILES_IMG))
+# REGION-APP (private FUTURE-TODO 59, owner rulings R1, P4, P5): the same
+# recipe boots one small image three times, its first start line loading
+# the writer and S3a: at -m 256 URWRITER then XL-BLOCK and the other order,
+# usual slots both ways (APP-BASE 2800000, XL-WIN 2400000); at -m 40
+# URWRITER alone, APP-BASE by first fit at 800000.
+TEST_REGION_APP_IMG = $(BUILD)/test-region-app.img
+TEST_REGION_APP_FTH = tests/forth/runner.fth $(PRIVATE_REPO)/tests/forth/region-app.fth
+$(TEST_REGION_APP_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_REGION_APP_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_REGION_APP_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+REGION_APP_START = { printf '%s\n' $(3); printf 'HEX %s CONSTANT APP-WANT %s CONSTANT XL-WANT DECIMAL\n' $(2); cat $(TEST_REGION_APP_IMG).start; } > $(BUILD)/test-region-app-$(1).start
+REGION_APP_RUN = timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_REGION_APP_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/region-app-expected.txt $$(($(TEST_PORT_BASE)+137)) 150 --mem $(2) --start $(BUILD)/test-region-app-$(1).start
+test-urw-fonts: $(call FULL_ONLY,$(TEST_URW_FONTS_IMG) $(URW_FILES_IMG) $(TEST_REGION_APP_IMG))
 	@$(RUN_MODE) test-urw-fonts --private tests/forth/urw-fonts.fth; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-urw-fonts.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-urw-fonts --base $(TEST_PORT_BASE); \
 	echo "Running in-machine URW-FONTS suite..."; \
-	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_URW_FONTS_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/urw-fonts-expected.txt $$(($(TEST_PORT_BASE)+137)) 150 --sata $(URW_FILES_IMG)
+	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_URW_FONTS_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/urw-fonts-expected.txt $$(($(TEST_PORT_BASE)+137)) 150 --sata $(URW_FILES_IMG); \
+	echo "Running REGION-APP at -m 256 (both load orders) and -m 40..."; \
+	$(call REGION_APP_START,wx,2800000 2400000,'S" URWRITER" LOAD-VOCAB S" XL-BLOCK" LOAD-VOCAB'); \
+	$(call REGION_APP_START,xw,2800000 2400000,'S" XL-BLOCK" LOAD-VOCAB S" URWRITER" LOAD-VOCAB'); \
+	$(call REGION_APP_START,40,800000 0,'S" URWRITER" LOAD-VOCAB'); \
+	$(call REGION_APP_RUN,wx,256); $(call REGION_APP_RUN,xw,256); $(call REGION_APP_RUN,40,40)
 
 # test-translator runs check-sync first: its suite reads copies of private files
 # (tools/translator/ is ignored here), so a stale copy fails by name (owner
@@ -2818,11 +2858,14 @@ $(FLAGS_FORMS): $(call stamp,flag-kind-cut,$(FLAG_KIND_CUT))
 $(BUILD)/xl-flagforms64.fth: $(call stamp,xl-flagforms64.fth,$(FLAGFORMS64_ARGS))
 $(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
 $(TEST_E820_IMG): $(call stamp,test-e820.img,$(TEST_E820_FTH))
+$(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
+$(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_NTFS_IMG): $(call stamp,test-ntfs.img,$(NTFS_READ_FTH))
 $(TEST_X64_IMG): $(call stamp,test-x64.img,$(X64A_FTH))
 $(TEST_X64B_IMG): $(call stamp,test-x64b.img,$(X64B_FTH))
 $(TEST_X64C_IMG): $(call stamp,test-x64c.img,$(X64C_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
+$(TEST_REGION_APP_IMG): $(call stamp,test-region-app.img,$(TEST_REGION_APP_FTH))
 REACTOS_NOTEPAD = $(CORPUS_ROOT)/reactos_0.4.15_notepad/notepad.exe
 HP_NOTEPAD = $(CORPUS_ROOT)/hp_19045_notepad/notepad.exe
 $(LEAF_FTH) $(XC_FTH) $(PROG_FTH) $(PROG2_FTH) $(PROG3_FTH) $(PROG4_FTH): $(REACTOS_NOTEPAD)

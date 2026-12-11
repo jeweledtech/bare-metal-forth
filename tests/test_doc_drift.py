@@ -99,8 +99,8 @@ MODE = run_mode.resolve(ROOT, private=PRIVATE_DOCS)
 DOCS_TO_SCAN = [(rel, os.path.join(ROOT, rel)) for rel in PUBLIC_DOCS]
 if MODE.private:
     DOCS_TO_SCAN += [(rel, os.path.join(MODE.repo, rel)) for rel in PRIVATE_DOCS]
-TOTAL = 69 if MODE.private else 57
-PRIVATE_CHECKS = 12
+TOTAL = 73 if MODE.private else 59
+PRIVATE_CHECKS = 14
 
 MENUENTRY_RE = re.compile(
     r'menuentry\s+"ForthOS \(installed to disk\)"\s*\{.*?\n[>\s~]*\}',
@@ -697,11 +697,27 @@ ROWS_LO, ROWS_TOP = 0x100000, 0x3400000
 DOC_ROW = re.compile(r'^(0x[0-9A-Fa-f]+) - (0x[0-9A-Fa-f]+)\s', re.M)
 
 
+ROW_TAG = re.compile(r'\[(fixed|placed)\]')
+
+
+def doc_rows_tagged(text):
+    """([lo, hi), tag) of each map row from ROWS_LO to ROWS_TOP (the doc's
+    hi is the last byte); tag is 'fixed', 'placed' or None, the first
+    [fixed] or [placed] on the row's own line (private FUTURE-TODO 59, G2)."""
+    out = []
+    for m in DOC_ROW.finditer(text):
+        lo, hi = int(m.group(1), 16), int(m.group(2), 16) + 1
+        if lo >= ROWS_LO and hi <= ROWS_TOP:
+            eol = text.find('\n', m.end())
+            t = ROW_TAG.search(text, m.end(), eol if eol >= 0 else len(text))
+            out.append(((lo, hi), t.group(1) if t else None))
+    return sorted(out)
+
+
 def doc_rows(text):
-    """[lo, hi) of each map row from ROWS_LO to ROWS_TOP (the doc's hi is
-    the last byte)."""
-    rows = [(int(a, 16), int(b, 16) + 1) for a, b in DOC_ROW.findall(text)]
-    return sorted(r for r in rows if r[0] >= ROWS_LO and r[1] <= ROWS_TOP)
+    """[lo, hi) of each map row tagged [fixed] from ROWS_LO to ROWS_TOP:
+    RAM-USABLE checks those; [placed] rows are given by REGION."""
+    return [r for r, t in doc_rows_tagged(text) if t == 'fixed']
 
 
 def asm_rows(text):
@@ -719,20 +735,90 @@ def rows_agree(doc, asm):
 
 
 def gate_e():
-    print('Gate E: RAM-USABLE fixed_rows (forth.asm) vs ARCHITECTURE.md rows, 1 MB to 0x3400000')
+    print('Gate E: RAM-USABLE fixed_rows (forth.asm) vs ARCHITECTURE.md [fixed] rows, 1 MB to 0x3400000')
     doc, asm = read(ARCH_DOC), read(KERNEL_ASM)
     ok, d, a = rows_agree(doc, asm)
     fmt = lambda rs: ' '.join(f'{lo:X}-{hi:X}' for lo, hi in rs) if rs is not None else 'no fixed_rows'
     print(f'  doc {len(d)}: {fmt(d)}')
     print(f'  asm {len(a) if a is not None else 0}: {fmt(a)}')
-    check('E1 fixed_rows holds exactly the map rows from 1 MB to 0x3400000', ok,
+    check('E1 fixed_rows holds exactly the [fixed] map rows from 1 MB to 0x3400000', ok,
           f'doc only {sorted(set(d) - set(a or []))}; asm only {sorted(set(a or []) - set(d))}')
-    planted_doc = doc.replace('\n0x1000000 - ', '\n0x22C000 - 0x22FFFF    16 KB       planted\n0x1000000 - ', 1)
+    planted_doc = doc.replace('\n0x1000000 - ', '\n0x22C000 - 0x22FFFF    16 KB       [fixed] planted\n0x1000000 - ', 1)
     check('E2 planted: a row added to ARCHITECTURE.md only fails the compare',
           planted_doc != doc and not rows_agree(planted_doc, asm)[0])
     planted_asm = asm.replace('\nfixed_rows_end:', '\n    dd 0x0022C000, 0x00230000\nfixed_rows_end:', 1)
     check('E3 planted: a row added to fixed_rows only fails the compare',
           planted_asm != asm and not rows_agree(doc, planted_asm)[0])
+    untagged = lambda text: [f'{lo:X}-{hi:X}' for (lo, hi), t in doc_rows_tagged(text) if t is None]
+    u = untagged(doc)
+    check('E4 every map row from 1 MB to 0x3400000 is tagged [fixed] or [placed]', not u,
+          f'untagged: {u}')
+    planted_u = doc.replace('\n0x1000000 - ', '\n0x22C000 - 0x22FFFF    16 KB       planted\n0x1000000 - ', 1)
+    check('E5 planted: an untagged row fails E4', planted_u != doc and len(untagged(planted_u)) > len(u))
+
+
+# Gate F (private FUTURE-TODO 59, owner ruling R1): the application region
+# is placed (APP-BASE); the writer's files name each address APP-BASE +
+# offset, never a literal inside the region's usual slot. Private: the
+# files are the private repo's.
+APP_LO, APP_HI = 0x2800000, 0x3400000
+WRITER_GLOBS = ['forth/dict/urw-*.fth', 'forth/dict/urwriter.fth', 'tests/forth/urw-*.fth',
+                'tests/forth/urwriter.fth']
+# urw-samples.fth holds pixel sums (T-LINE's second result), not addresses;
+# some fall in the range by value.
+WRITER_SKIP = {'tests/forth/urw-samples.fth'}
+
+
+def app_literals(text):
+    """(line, token) of each number in [APP_LO, APP_HI), read in the base
+    in force (HEX/DECIMAL, DECIMAL at the start); comments and strings
+    skipped."""
+    hits, base = [], 10
+    for n, line in enumerate(text.split('\n'), 1):
+        toks, i = line.split(), 0
+        while i < len(toks):
+            t = toks[i]
+            if t == '\\':
+                break
+            if t == '(' or t == '.(':
+                while i < len(toks) and not toks[i].endswith(')'):
+                    i += 1
+            elif t in ('."', 'S"', 'C"', 'ABORT"'):
+                while i < len(toks) and not (toks[i].endswith('"') and (i > 0 and toks[i] != t)):
+                    i += 1
+            elif t.upper() == 'HEX':
+                base = 16
+            elif t.upper() == 'DECIMAL':
+                base = 10
+            else:
+                try:
+                    v = int(t, base)
+                except ValueError:
+                    v = None
+                if v is not None and APP_LO <= v < APP_HI:
+                    hits.append((n, t))
+            i += 1
+    return hits
+
+
+def gate_f():
+    print('Gate F: no literal in 0x2800000-0x33FFFFF in the writer\'s files (APP-BASE + offset)')
+    if not MODE.private:
+        print('  not run (public mode)')
+        return
+    import glob
+    hits = []
+    for g in WRITER_GLOBS:
+        for f in sorted(glob.glob(os.path.join(MODE.repo, g))):
+            if os.path.relpath(f, MODE.repo) in WRITER_SKIP:
+                continue
+            for n, t in app_literals(open(f).read()):
+                hits.append(f'{os.path.relpath(f, MODE.repo)}:{n} {t}')
+    print(f'  {len(hits)} literal(s)' + ''.join(f'\n    {h}' for h in hits))
+    check('F1 the writer\'s files hold no literal in the application region', not hits, f'{len(hits)} found')
+    planted = 'HEX\n2D00000 CONSTANT X\nDECIMAL 50012160 CONSTANT Y ( 2800000 ) \\ 2800000\n'
+    check('F2 planted: a hex and a decimal literal are found, a comment is not',
+          [t for _, t in app_literals(planted)] == ['2D00000', '50012160'])
 
 
 if __name__ == '__main__':
@@ -747,5 +833,7 @@ if __name__ == '__main__':
     gate_d()
     print()
     gate_e()
+    print()
+    gate_f()
     print('\n' + MODE.line(PASS, TOTAL, MODE.not_run(PRIVATE_CHECKS)))
     sys.exit(0 if FAIL == 0 and PASS == TOTAL else 1)

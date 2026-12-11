@@ -1783,6 +1783,12 @@ send(f'{BASE} OWN-BASE !  225 OWN-LEN !', 0.5)
 check('pristine image at 0x3310000: its first kernel cell is kernel.bin\'s',
       val('HEX 3310200 @ DECIMAL')[0] == int.from_bytes(open('build/kernel.bin', 'rb').read(4), 'little'),
       'loader device missing from the test-install recipe?')
+# The loader's 0x3310000 is inside the application region's usual slot
+# (0x2800000-0x33FFFFF): only valid at >= 52 MB, with the writer not
+# loaded in this run, so APP-BASE is not placed (private FUTURE-TODO 59,
+# owner ruling R3).
+check('APP-BASE not placed in this run (the loader at 0x3310000 is free to use)',
+      val('S" APP-BASE" REGION?')[0] == 0, 'REGION? missing, or the writer was loaded')
 send('53542912 MEM-BASE !', 0.3)
 send('100 ESP-BASE !  64 ESP-LEN !', 0.5)
 send('VBR-FIX VBR-TPL !', 0.5)
