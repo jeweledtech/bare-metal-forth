@@ -1028,6 +1028,49 @@ _gbad = [v for v in ('X64A_FTH', 'X64B_FTH', 'X64T_FTH', 'X64BT_FTH')
 check('every image that reads xl-x64-check.fth reads xl-x64-g.fth just before it',
       not _gbad, f'not so in: {_gbad}')
 
+# The abort run (private TASK_X64_FIRST_LEAF 69r, owner rulings N1d, O1):
+# test-x64mt boots a second, small image whose first typed line ends in a
+# real abort inside a suite with the thread record page on, and whose second
+# reads the check suite, the one RESULT the launcher matches. The start
+# file of two lines is make-test-image.py --start-at's: the second begins
+# at the one block that starts with the marker line.
+print('\nThe abort run')
+check('the abort image reads, in order, the three base files, the marker, teb\'s '
+      'image, xl-teb64.fth, the planted abort and, last, the check suite',
+      [os.path.basename(f) for f in _var('X64AB_FTH')] ==
+      ['x64.fth', 'xl-block64.fth', 'xl-win64.fth', 'xl-tebab-m.fth',
+       'x64-ref-tebimg.fth', 'xl-teb64.fth', 'xl-tebab-a.fth', 'xl-tebab-b.fth'],
+      ' '.join(_var('X64AB_FTH')))
+_rec = ' '.join(_prereqs(rules, 'test-x64mt')[1])
+check('test-x64mt starts the launcher twice, the second time on the abort image '
+      'with its two-line start file and its own expected line',
+      _rec.count('tests/forth_launch.py') == 2 and
+      '--start build/test-x64ab.start' in _rec and 'x64ab-expected.txt' in _rec, _rec[-300:])
+_mk = os.path.join(ROOT, 'tools', 'make-test-image.py')
+with tempfile.TemporaryDirectory() as d:
+    prod, img = os.path.join(d, 'p.bin'), os.path.join(d, 't.img')
+    open(prod, 'wb').write(b'P' * 512)
+    blk = lambda t: t.encode().ljust(64) + b' ' * 960
+    open(img, 'wb').write(b'P' * 512 + blk('banner') + blk('\\ one') + blk('\\ two')
+                          + blk('\\ check.fth - last'))
+    open(img + '.start', 'w').write('S" V" LOAD-VOCAB\nDECIMAL 70 73 THRU\n')
+    def _at(marker):
+        r = subprocess.run([sys.executable, _mk, '--start-at', marker, prod, img,
+                            os.path.join(d, 'o.start')], capture_output=True, text=True)
+        got = open(os.path.join(d, 'o.start')).read() if r.returncode == 0 else ''
+        return r.returncode, got, r.stdout + r.stderr
+    rc, got, out = _at('\\ check.fth ')
+    check('make-test-image --start-at: the first read stops before the marked block, '
+          'the last typed line reads the banner and from that block on',
+          rc == 0 and got == 'S" V" LOAD-VOCAB\nDECIMAL 70 72 THRU\n'
+          'DECIMAL 70 70 THRU 73 73 THRU\n', (got or out)[-200:])
+    rc, got, out = _at('\\ absent ')
+    check('make-test-image --start-at refuses a marker no block starts with, by name',
+          rc != 0 and 'absent' in out and 'no block' in out, out[-200:])
+    rc, got, out = _at('\\ ')
+    check('make-test-image --start-at refuses a marker more than one block starts with',
+          rc != 0 and '3 blocks' in out, out[-200:])
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
