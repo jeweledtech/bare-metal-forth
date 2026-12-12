@@ -1161,6 +1161,12 @@ check('test-x64h starts the launcher once, on its own image, expected file and p
       _trec.count('tests/forth_launch.py') == 1 and '$(TEST_X64H_IMG)' in _trec
       and 'x64h-expected.txt' in _trec and '$(TEST_PORT_BASE)+146' in _trec,
       _trec[-300:])
+# 69e, F (owner ruling V7): the launcher compares the serial line's bytes
+# between the whole run's two markers with the private file's nine bytes.
+check('test-x64h\'s launcher line compares the raw bytes between PROGRAM-OUT-BEGIN and '
+      'PROGRAM-OUT-END with hostrun64-out.bin',
+      '--raw PROGRAM-OUT-BEGIN PROGRAM-OUT-END $(PRIVATE_REPO)/tests/forth/hostrun64-out.bin'
+      in _trec, _trec[-300:])
 
 # test-pubvocab (private TASK_X64_FIRST_LEAF 69d, owner ruling S1): the
 # suites of the public vocabularies SHA256, RTC and MACHINE in an image of
