@@ -64,7 +64,16 @@ line: `DECIMAL blk LOAD RUN-CARD`. RUN-CARD runs from the prompt, so its
 loads are not nested. The product part, the test blocks and OUT.start are
 exactly as without --card; THRU never covers the new block. Refused, by
 name: a start line with a SETUP or PAYLOAD piece (its word is not found
-when RUN-CARD is compiled) and a body of more than 14 lines.
+when RUN-CARD is compiled) and a block of more than 16 lines.
+
+RUN-CARD's first word is RC-QUIET. A line typed on the machine's keyboard
+starts to run while Enter is still down; its release byte then lands in the
+kernel's keyboard buffer, which nothing in a run reads, and the runner
+fails every case that ends with a byte there (found on hardware
+2026-12-12). RC-QUIET empties the buffer and waits until no byte has come
+for 19 timer ticks (about a second at the timer's 18.2 a second); a held
+key repeats, so it is waited out, and its release with it. On the serial
+line no byte comes and the wait is the one second.
 
 Usage:
   make-test-image.py [--card] PRODUCT OUT [SOURCE.fth ...]   build, print
@@ -316,10 +325,24 @@ def build(product_path, out_path, sources, card=False):
             sys.exit('make-test-image: --card: the start line holds a SETUP or '
                      'PAYLOAD piece, whose word is not found when RUN-CARD is '
                      'compiled; nothing built')
-        body = [f'  S" {v}" LOAD-VOCAB' for v in preloads]
+        body, cur = [], ' '
+        for piece in [f'S" {v}" LOAD-VOCAB' for v in preloads]:
+            if len(cur) + 1 + len(piece) > WB.SCREEN_COLS:
+                body.append(cur)
+                cur = ' '
+            cur += ' ' + piece
+        if cur.strip():
+            body.append(cur)
         body.append(f'  DECIMAL {first} {first + len(src_blocks)} THRU ;')
         clines = ['\\ RUN-CARD (tools/make-test-image.py --card, generated)',
-                  'DECIMAL : RUN-CARD'] + body
+                  'DECIMAL',
+                  ': RC-EMPTY ( -- ) KB-RING-COUNT @ DUP KB-RING-TAIL @ + 15 AND',
+                  '  KB-RING-TAIL ! NEGATE KB-RING-COUNT +! ;',
+                  ': RC-WAIT ( -- f ) RC-EMPTY TICK-COUNT @ BEGIN',
+                  '  KB-RING-COUNT @ IF DROP -1 EXIT THEN',
+                  '  TICK-COUNT @ OVER - 19 < 0= UNTIL DROP 0 ;',
+                  ': RC-QUIET ( -- ) BEGIN RC-WAIT 0= UNTIL ;',
+                  ': RUN-CARD RC-QUIET'] + body
         if len(clines) > 16 or any(len(ln) > WB.SCREEN_COLS for ln in clines):
             sys.exit(f'make-test-image: --card: RUN-CARD does not fit one block '
                      f'({len(clines)} lines); nothing built')
