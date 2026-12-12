@@ -43,20 +43,21 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOTAL = 141
+TOTAL = 142
 N_LIMIT = 10
 
-# The 32 that run in a public clone: 31 on the free kernel, and the host-only
+# The 33 that run in a public clone: 32 on the free kernel, and the host-only
 # test-sync-copies (private TASK_SYNC_COPIES). (Measured, M1/M2;
 # test-block-read-error added by private TASK_KERNEL_BLOCK_READ_ERROR;
 # test-vbe-boot and test-vbe-nostub by private TASK_UNICORN_WRITER, measured
-# in a public clone 2026-11-02; test-forth by TASK_FORTH_TEST_RUNNER step 6).
+# in a public clone 2026-11-02; test-forth by TASK_FORTH_TEST_RUNNER step 6;
+# test-pubvocab by private TASK_X64_FIRST_LEAF 69d, owner ruling S1).
 RUN = '''test-xhci test-pci-bar test-block-reload test-blk-evict test-block-read-error test-stack-floor
 test-vga-wrap test-reload-vocab test-load-vocab test-vbr test-pxe-label test-uefi2-gdt
 test-carrier-write-safe test-memdisk test-mirror test-hal test-hal-match test-network
 test-vocabs test-integration test-file-stream test-net-flush-lf test-console-band
 test-search-order test-vocab-dedup test-window-forms test-double-cell
-test-forth83 test-forth test-vbe-boot test-vbe-nostub test-sync-copies'''.split()
+test-forth83 test-forth test-pubvocab test-vbe-boot test-vbe-nostub test-sync-copies'''.split()
 # The 35 that skip whole, and the reason each names (test-ntfs-read by
 # private TASK_READ_AND_REBUILD_FORMS slice 1, test-x64, test-x64b and test-x64c by
 # private TASK_X64_FIRST_LEAF section 8 (split 2026-12-05, again 64a 2026-12-09), test-urw-fonts by private
@@ -83,7 +84,7 @@ test-make-wiring test-port-inventory test-kill-traps test-pipeline
 test-free-boot test-public-clone test-nasm-pin test-net-receive-replace
 test-capture-boot-path'''.split()
 ALL = RUN + list(SKIP) + SELF_SKIP + OTHER
-assert (len(RUN), len(SKIP), len(SELF_SKIP), len(OTHER), len(set(ALL))) == (32, 35, 2, 20, 89)
+assert (len(RUN), len(SKIP), len(SELF_SKIP), len(OTHER), len(set(ALL))) == (33, 35, 2, 20, 90)
 
 PASS = FAIL = 0
 
