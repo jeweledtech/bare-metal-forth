@@ -1504,14 +1504,22 @@ test-forth: $(TEST_IMG)
 TEST_PUBVOCAB_IMG = $(BUILD)/test-pubvocab.img
 TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth
 $(TEST_PUBVOCAB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_PUBVOCAB_FTH)
-	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
+	@python3 tools/make-test-image.py --card $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-T_PUBVOCAB ?= 60
+# The image is built with --card, and booted twice more with the card's one
+# line typed on the machine's keyboard (the launcher's --keys): Enter
+# released after 100 ms, and held 2 s. A key's release must not reach a
+# case: RUN-CARD waits for the keyboard to go quiet first.
+T_PUBVOCAB ?= 120
 test-pubvocab: $(TEST_PUBVOCAB_IMG)
 	@PIDF=$(BUILD)/test-pubvocab.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-pubvocab --base $(TEST_PORT_BASE); \
 	echo "Running in-machine suites, the public vocabularies SHA256, RTC, MACHINE..."; \
-	timeout --foreground $(T_PUBVOCAB) python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40
+	timeout --foreground $(T_PUBVOCAB) sh -c 'bad=0; \
+	python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40 --start $(TEST_PUBVOCAB_IMG).card --keys 100 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40 --start $(TEST_PUBVOCAB_IMG).card --keys 2000 || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-pubvocab: PASS (3 boots)"; else echo "test-pubvocab: FAIL"; fi; exit $$bad'
 
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
 # memory map vbe_stub reads, kept at kernel_start; one image booted at -m 256,

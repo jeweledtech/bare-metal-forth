@@ -1102,10 +1102,22 @@ check('make-test-image --card: OUT.card is the one line DECIMAL <block> LOAD RUN
 _cb = (img1 or b'')[-1024:].decode('ascii', 'replace')
 _rows = [_cb[i:i + 64].rstrip() for i in range(0, 1024, 64)]
 _body = ' '.join(r.strip() for r in _rows if r and not r.startswith('\\'))
-check('make-test-image --card: the last block defines RUN-CARD, its body the start '
-      'line\'s pieces in order, compiled in decimal',
+check('make-test-image --card: the last block defines RUN-CARD, its body RC-QUIET, '
+      'then the start line\'s pieces in order, compiled in decimal',
       rc1 == 0 and st0 is not None
-      and _body == 'DECIMAL : RUN-CARD ' + st0.strip() + ' ;', _body[-200:])
+      and _body.startswith('DECIMAL : RC-EMPTY ')
+      and _body.endswith(': RUN-CARD RC-QUIET ' + st0.strip() + ' ;'), _body[-200:])
+# A key's release reaches the machine after the typed line has started to
+# run (found on hardware 2026-12-12: the runner fails a case that ends with
+# a byte in the keyboard's buffer). RC-QUIET empties the buffer and waits
+# until no byte has come for 19 timer ticks, about a second, before
+# anything is read; a held key repeats, so it is waited out.
+check('make-test-image --card: RC-QUIET empties the keyboard\'s buffer and waits until '
+      'no byte has come for 19 timer ticks',
+      ': RC-EMPTY ( -- ) KB-RING-COUNT @ DUP KB-RING-TAIL @ + 15 AND KB-RING-TAIL ! '
+      'NEGATE KB-RING-COUNT +! ;' in _body
+      and 'TICK-COUNT @ OVER - 19 < 0= UNTIL' in _body
+      and ': RC-QUIET ( -- ) BEGIN RC-WAIT 0= UNTIL ;' in _body, _body[:300])
 check('make-test-image --card: the image is the one made without it plus that one '
       'block, the start line the same; without --card no OUT.card',
       rc0 == 0 and rc1 == 0 and img1 is not None and img0 is not None
@@ -1243,10 +1255,16 @@ check('test-pubvocab\'s image holds the runner and the three vocabularies\' suit
       ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
        'tests/forth/machine.fth'], ' '.join(_var('TEST_PUBVOCAB_FTH')))
 _prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
-check('test-pubvocab starts the launcher once, on its own image, expected file and port',
-      _prec.count('tests/forth_launch.py') == 1 and '$(TEST_PUBVOCAB_IMG)' in _prec
-      and ' tests/forth/pubvocab-expected.txt' in _prec
-      and '$(TEST_PORT_BASE)+147' in _prec, _prec[-300:])
+check('test-pubvocab starts the launcher three times, on its own image, expected file '
+      'and port: by its start line, then twice by the card\'s line typed on the keyboard, '
+      'Enter released after 100 ms and after 2 s',
+      _prec.count('tests/forth_launch.py') == 3
+      and _prec.count(' tests/forth/pubvocab-expected.txt') == 3
+      and _prec.count('$(TEST_PORT_BASE)+147') == 3
+      and '--start $(TEST_PUBVOCAB_IMG).card --keys 100 ' in _prec
+      and '--start $(TEST_PUBVOCAB_IMG).card --keys 2000 ' in _prec
+      and 'tools/make-test-image.py --card $(COMBINED) $@'
+      in ' '.join(_prereqs(rules, 'build/test-pubvocab.img')[1]), _prec[-400:])
 check('test-pubvocab needs nothing private',
       bool(_prec) and 'PRIVATE_REPO' not in _prec and 'RUN_MODE' not in _prec
       and 'FULL_ONLY' not in ' '.join(_prereqs(rules, 'test-pubvocab')[0]), _prec[-300:])

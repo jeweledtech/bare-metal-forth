@@ -26,6 +26,7 @@ that stops the image's reading, so the image's last suite) is listed as
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
+                       [--keys MS]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -45,14 +46,25 @@ text END must be FILE's bytes exactly, CR and LF included; nothing is
 stripped or decoded. One BEGIN line, no more. The bytes are those read
 after the last start line is typed. A mismatch fails the run and shows
 both byte strings in hex.
+
+--keys MS types the last start line on the machine's own keyboard, not the
+serial line, as a person at the machine does (a hardware card's line): each
+character a key pressed and released, then Enter pressed and released MS
+milliseconds later. Held longer than half a second, Enter repeats every
+100 ms until it is released, as a keyboard's own repeat does. The keys go
+through QEMU's control socket (a file in the image's work folder, no port).
+The serial line is only read. (A key's release reaches the machine after
+the line has started to run; found on hardware 2026-12-12.)
 """
 import hashlib
+import json
 import os
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,6 +91,42 @@ def raw_check(raw, begin, end, want):
     return None
 
 
+def key_events(sock, events):
+    """One input-send-event over QEMU's control socket; the reply is read."""
+    sock.sendall(json.dumps({'execute': 'input-send-event',
+                             'arguments': {'events': events}}).encode() + b'\n')
+    sock.recv(4096)
+
+
+def key(q, down):
+    return {'type': 'key', 'data': {'down': down, 'key': {'type': 'qcode', 'data': q}}}
+
+
+def type_line(sock, line, hold_ms):
+    """Type line and press Enter; a thread releases Enter after hold_ms."""
+    for ch in line:
+        q = 'spc' if ch == ' ' else 'minus' if ch == '-' else ch.lower()
+        if not (ch == ' ' or ch == '-' or ch.isdigit() or (ch.isalpha() and ch.isupper())):
+            sys.exit(f'forth_launch: --keys cannot type {ch!r}')
+        ev = [key(q, True)]
+        key_events(sock, ([key('shift', True)] if ch.isalpha() else []) + ev)
+        time.sleep(0.03)
+        key_events(sock, [key(q, False)] + ([key('shift', False)] if ch.isalpha() else []))
+        time.sleep(0.03)
+    t0 = time.time()
+    key_events(sock, [key('ret', True)])
+
+    def hold():
+        while time.time() - t0 < hold_ms / 1000.0:
+            time.sleep(0.02 if hold_ms <= 500 or time.time() - t0 < 0.5 else 0.1)
+            if hold_ms > 500 and 0.5 <= time.time() - t0 < hold_ms / 1000.0:
+                key_events(sock, [key('ret', True)])
+        key_events(sock, [key('ret', False)])
+    th = threading.Thread(target=hold, daemon=True)
+    th.start()
+    return th
+
+
 def stamp(what):
     print(f'{what} {time.strftime("%Y-%m-%d %H:%M:%S")}', flush=True)
 
@@ -100,6 +148,10 @@ def main(argv):
     if '--raw' in argv:
         k = argv.index('--raw')
         raw, argv = (argv[k + 1], argv[k + 2], open(argv[k + 3], 'rb').read()), argv[:k] + argv[k + 4:]
+    keys = None
+    if '--keys' in argv:
+        k = argv.index('--keys')
+        keys, argv = int(argv[k + 1]), argv[:k] + argv[k + 2:]
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
@@ -131,6 +183,11 @@ def main(argv):
         shutil.copyfile(sata, sd)
         disk += ['-drive', f'file={sd},format=raw,if=none,id=sata{n}',
                  '-device', f'ide-hd,drive=sata{n},bus=ahci0.{n}']
+    qmp = os.path.relpath(os.path.join(work, 'qmp.sock'))
+    if keys is not None:
+        if os.path.exists(qmp):
+            os.remove(qmp)
+        disk += ['-qmp', f'unix:{qmp},server=on,wait=off']
     print(f'image {img}  banner wanted TEST-IMAGE {tag}', flush=True)
     for ln in starts:
         print(f'start line: {ln}', flush=True)
@@ -161,7 +218,16 @@ def main(argv):
                 why = f'start line {k + 1} of {len(starts)}: no ok ({how})'
                 break
         else:
-            s.sendall(starts[-1].encode('ascii') + b'\r')
+            if keys is None:
+                s.sendall(starts[-1].encode('ascii') + b'\r')
+            else:
+                c = socket.socket(socket.AF_UNIX)
+                c.connect(qmp)
+                c.recv(4096)
+                c.sendall(b'{"execute": "qmp_capabilities"}\n')
+                c.recv(4096)
+                print(f'typed on the keyboard, Enter held {keys} ms', flush=True)
+                type_line(c, starts[-1], keys)
         buf = ''
         while why == 'timeout' and time.time() < deadline:
             try:
