@@ -271,9 +271,22 @@ _e1 = [l.strip() for l in _pc[_ents[1]:_ents[2]]] if len(_ents) >= 3 else []
 check('stick BIOS entry 1 is the test image: memdisk raw, /forth-test.img',
       'linux16 /memdisk raw' in _e1 and 'initrd16 /forth-test.img' in _e1,
       f'{_e1}')
-check('stick default=0 and forth-test.img in no other entry',
+check('stick default=0 and forth-test.img in no other BIOS entry',
       'set default=0' in [l.strip() for l in _body]
-      and sum('forth-test.img' in l for l in _body) == 1)
+      and sum('forth-test.img' in l for l in _pc) == 1)
+# The test image on a UEFI boot too: UEFI entry 1 loads /forth-test.img as
+# entry 0 loads /forth.img (multiboot2 kernel, the image as the module).
+_efi = _body[_body.index('else'):] if 'else' in _body else []
+_uents = [i for i, l in enumerate(_efi) if l.strip().startswith('menuentry')]
+_u0 = [l.strip() for l in _efi[_uents[0]:_uents[1]]] if len(_uents) >= 3 else []
+_u1 = [l.strip() for l in _efi[_uents[1]:_uents[2]]] if len(_uents) >= 3 else []
+check('stick UEFI entry 1 is the test image: multiboot2 and module2 /forth-test.img, '
+      'efi_gop, the stick found by that file; entry 0 still /forth.img alone',
+      'multiboot2 /forth-test.img' in _u1 and 'module2 /forth-test.img' in _u1
+      and 'insmod efi_gop' in _u1
+      and 'search --no-floppy --set=root --file /forth-test.img' in _u1
+      and 'multiboot2 /forth.img' in _u0
+      and not any('forth-test.img' in l for l in _u0), f'{_u1}')
 
 print(f'\nPassed: {PASS}/{PASS + FAIL}')
 sys.exit(1 if FAIL else 0)
