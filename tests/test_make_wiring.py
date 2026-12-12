@@ -1121,6 +1121,21 @@ check('the HP copy\'s table is made with the per-program rows file; the changed 
       'xl-host64-rows.txt' in _hrec and 'hp_19045_hostname/HOSTNAME.EXE' in _hrec
       and '$(BUILD)/hostx.exe' in _xrec and 'xl-host64-rows.txt' not in _xrec,
       (_hrec + ' | ' + _xrec)[-300:])
+# 69e, T2 (owner ruling V6a): the fourth suite's image is our own, a
+# library based at 180000000 (tools/translator/tests/dll180.asm), staged
+# as the others are; its table is made from that image with the shared
+# rows alone.
+_dpre, _drec = _prereqs(rules, 'build/x64dll180.exe')
+_opre, _orec = _prereqs(rules, 'build/x64-ordimg.fth')
+check('the library image is assembled from our own dll180.asm and staged for XL-ORD64',
+      any(p.endswith('tools/translator/tests/dll180.asm') for p in _dpre)
+      and '$(NASM)' in ' '.join(_drec)
+      and 'build/x64dll180.exe' in _opre and 'XL-ORD64' in ' '.join(_orec),
+      (' '.join(_dpre) + ' | ' + ' '.join(_orec))[-300:])
+_lrec = ' '.join(_prereqs(rules, 'build/xc-dll180.fth')[1])
+check('its table is made from build/x64dll180.exe, the shared rows alone',
+      '$(BUILD)/x64dll180.exe' in _lrec and 'xl-win64-rows.txt' in _lrec
+      and 'xl-host64-rows.txt' not in _lrec, _lrec[-300:])
 _trec = ' '.join(_prereqs(rules, 'test-x64h')[1])
 check('test-x64h starts the launcher once, on its own image, expected file and port',
       _trec.count('tests/forth_launch.py') == 1 and '$(TEST_X64H_IMG)' in _trec
