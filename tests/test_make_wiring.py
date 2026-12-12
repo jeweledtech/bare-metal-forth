@@ -662,7 +662,7 @@ CARRIED = ['build/' + n for n in (
     'x64-store2-prog.fth', 'x64-heap-prog.fth', 'x64-heap2-prog.fth', 'x64-hfree-prog.fth',
     'x64-mcpys-prog.fth', 'x64-25090-prog.fth', 'x64-27314-prog.fth', 'x64-shp-prog.fth',
     'x64-sdell-prog.fth', 'x64-atom-prog.fth', 'x64-stklim-prog.fth', 'x64-sse-prog.fth',
-    'x64-divsh-prog.fth', 'x64-fence-prog.fth', 'x64-ssemv-prog.fth', 'x64-retps-prog.fth', 'x64-reps-prog.fth', 'x64-repsf-prog.fth', 'x64-cpuid-prog.fth', 'x64-xmmsave-prog.fth', 'x64-jcca-prog.fth', 'x64-xmmimp-prog.fth', 'x64-xjunk-prog.fth', 'x64-vroom-prog.fth', 'x64-units-prog.fth', 'x64-units-units.fth', 'x64-gdisp-prog.fth', 'x64-fjoin-prog.fth', 'x64-teb-prog.fth', 'x64-host-prog.fth', 'x64-ovl-units-u.fth', 'x64-ovl-vroom-u.fth', 'x64-ovl-ovl-u.fth',
+    'x64-divsh-prog.fth', 'x64-fence-prog.fth', 'x64-ssemv-prog.fth', 'x64-retps-prog.fth', 'x64-reps-prog.fth', 'x64-repsf-prog.fth', 'x64-cpuid-prog.fth', 'x64-xmmsave-prog.fth', 'x64-jcca-prog.fth', 'x64-xmmimp-prog.fth', 'x64-xjunk-prog.fth', 'x64-vroom-prog.fth', 'x64-units-prog.fth', 'x64-units-units.fth', 'x64-gdisp-prog.fth', 'x64-fjoin-prog.fth', 'x64-teb-prog.fth', 'x64-host-prog.fth', 'x64-host-units.fth', 'x64-ovl-units-u.fth', 'x64-ovl-vroom-u.fth', 'x64-ovl-ovl-u.fth',
     'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-x64b.img', 'test-x64c.img',
     'test-urw-fonts.img', 'test-e820.img', 'test-pubvocab.img', 'test-region.img', 'test-region-24.img', 'test-region-app.img')]
 # 18c: a cut that splits one generated whole into two suites is stamped once,
@@ -1139,6 +1139,23 @@ _lrec = ' '.join(_prereqs(rules, 'build/xc-dll180.fth')[1])
 check('its table is made from build/x64dll180.exe, the shared rows alone',
       '$(BUILD)/x64dll180.exe' in _lrec and 'xl-win64-rows.txt' in _lrec
       and 'xl-host64-rows.txt' not in _lrec, _lrec[-300:])
+# 69e, A (owner rulings V1, V2): the whole run's suite stages the HP's
+# copy again; its units file opens with the overlay on (the whole program
+# does not fit the dictionary) and holds -t units64 of the entry and the
+# three functions reached only by pointer.
+_rpre, _rrec = _prereqs(rules, 'build/x64-hostrunimg.fth')
+_upre, _urec = _prereqs(rules, 'build/x64-host-units.fth')
+_utxt = ' '.join(_urec)
+check('the whole run\'s suite stages the HP\'s HOSTNAME.EXE as XL-HOSTRUN64',
+      'hp_19045_hostname/HOSTNAME.EXE' in ' '.join(_rrec)
+      and 'XL-HOSTRUN64' in ' '.join(_rrec), ' '.join(_rrec)[-300:])
+check('its units file turns the overlay on, then -t units64 of the HP\'s copy at '
+      'the entry and the three table targets (X64_HOST_UNITS)',
+      'RAM-USABLE OV-ON' in _utxt and '-t units64' in _utxt
+      and 'hp_19045_hostname/HOSTNAME.EXE' in _utxt
+      and _utxt.index('RAM-USABLE OV-ON') < _utxt.index('-t units64')
+      and _var('X64_HOST_UNITS') ==
+      ['0x140001C10,0x140001910,0x140001CB0,0x1400019F0'], _utxt[-300:])
 _trec = ' '.join(_prereqs(rules, 'test-x64h')[1])
 check('test-x64h starts the launcher once, on its own image, expected file and port',
       _trec.count('tests/forth_launch.py') == 1 and '$(TEST_X64H_IMG)' in _trec
