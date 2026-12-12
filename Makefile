@@ -2831,7 +2831,7 @@ $(BUILD)/x64-host-prog.fth: $(TRANSLATOR_BIN)
 	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
 $(TEST_X64H_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64H_FTH)
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64H_FTH))
-	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64H_FTH)
+	@python3 tools/make-test-image.py --card $(COMBINED) $@ tests/forth/runner.fth $(X64H_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 # 69e: the whole run's three runs take the image from about 13 s to about
 # 21 s; the limits keep their ratio to the run (40 and 60 s before).
