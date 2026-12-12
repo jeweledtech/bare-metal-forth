@@ -60,6 +60,10 @@ Usage:
   make-test-image.py PRODUCT OUT [SOURCE.fth ...]   build, print first block
   make-test-image.py --verify PRODUCT OUT           re-read OUT from disk;
       exit 1 unless its first len(PRODUCT) bytes hash identical to PRODUCT
+  make-test-image.py --start-at MARKER PRODUCT OUT OUT2.start
+      OUT.start with its THRU stopped before the one block that starts with
+      MARKER, then a last typed line reading the banner and from that block
+      on: for an image whose first read is meant to end in an abort
 
 The first test block number is computed, never hard-coded:
   (len(PRODUCT) - HEADER) / 1024, HEADER = boot sector + padded kernel,
@@ -336,9 +340,48 @@ def verify(product_path, out_path):
     print(f'OK: test image product part = {product_path} ({want[:16]})')
 
 
+def start_at(marker, product_path, img_path, out_path):
+    """A start file for an image whose first read is meant to end in an abort
+    (private TASK_X64_FIRST_LEAF 69r, owner ruling O1): IMG.start's lines with
+    the THRU stopped before the one block that starts with MARKER, then a last
+    typed line that reads the banner again (the launcher checks it in the last
+    line's output) and from that block to the end."""
+    product = open(product_path, 'rb').read()
+    img = open(img_path, 'rb').read()
+    lines = [ln for ln in open(img_path + '.start').read().splitlines() if ln.strip()]
+    m = re.search(r'DECIMAL (\d+) (\d+) THRU$', lines[-1])
+    if not m:
+        sys.exit(f'make-test-image: --start-at: {img_path}.start does not end in a THRU')
+    first, last = int(m.group(1)), int(m.group(2))
+    hits = [first + i for i in range(1, last - first + 1)
+            if img[len(product) + i * BLOCK:].startswith(marker.encode('ascii'))]
+    if len(hits) != 1:
+        sys.exit(f'make-test-image: --start-at: {marker!r} starts '
+                 f'{"no block" if not hits else f"{len(hits)} blocks"} of {img_path}; '
+                 f'it must start exactly one; nothing written')
+    at = hits[0]
+    if at < first + 2:
+        sys.exit(f'make-test-image: --start-at: {marker!r} starts the first source '
+                 f'block; nothing would be read before it')
+    lines[-1] = lines[-1][:m.start()] + f'DECIMAL {first} {at - 1} THRU'
+    lines.append(f'DECIMAL {first} {first} THRU {at} {last} THRU')
+    limit = line_limit()
+    for ln in lines:
+        if len(ln) > limit:
+            sys.exit(f'make-test-image: --start-at: a typed line is {len(ln)} '
+                     f'characters, over the prompt\'s {limit}')
+    with open(out_path + '.tmp', 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.replace(out_path + '.tmp', out_path)
+    for ln in lines:
+        print(f'  start line: {ln}')
+
+
 def main(argv):
     if len(argv) == 3 and argv[0] == '--verify':
         verify(argv[1], argv[2])
+    elif len(argv) == 5 and argv[0] == '--start-at':
+        start_at(argv[1], argv[2], argv[3], argv[4])
     elif len(argv) >= 2 and not argv[0].startswith('-'):
         build(argv[0], argv[1], argv[2:])
     else:

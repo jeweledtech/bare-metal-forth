@@ -2661,6 +2661,14 @@ TEST_X64T_IMG = $(BUILD)/test-x64t.img
 TEST_X64BT_IMG = $(BUILD)/test-x64bt.img
 TEST_X64CT_IMG = $(BUILD)/test-x64ct.img
 TEST_X64MT_IMG = $(BUILD)/test-x64mt.img
+# The abort run (private TASK_X64_FIRST_LEAF 69r, owner rulings N1d, O1):
+# test-x64mt's second boot, a small image of its own. Its first typed line
+# reads teb's image, xl-teb64.fth (the thread record page on) and the planted
+# suite, which ends in a real abort; its second reads XL-TEBABORT64, the one
+# RESULT matched: the marker says the abort hook ran, and a read in the page
+# is fault 1 again. build/test-x64ab.start is make-test-image.py --start-at's.
+X64AB_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-m.fth $(BUILD)/x64-ref-tebimg.fth $(PRIVATE_REPO)/tests/forth/xl-teb64.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-a.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-b.fth
+TEST_X64AB_IMG = $(BUILD)/test-x64ab.img
 $(TEST_X64T_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64T_FTH)
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64T_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64T_FTH)
@@ -2673,6 +2681,12 @@ $(TEST_X64CT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py too
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64CT_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64CT_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(TEST_X64AB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64AB_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64AB_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64AB_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+$(BUILD)/test-x64ab.start: $(TEST_X64AB_IMG) tools/make-test-image.py
+	@python3 tools/make-test-image.py --start-at '\ xl-tebab-b.fth ' $(COMBINED) $(TEST_X64AB_IMG) $@
 $(TEST_X64MT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64MT_FTH)
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64MT_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64MT_FTH)
@@ -2703,13 +2717,17 @@ test-x64ct: $(call FULL_ONLY,$(TEST_X64CT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64c-tw
 	echo "Running in-machine 64-bit suites, twin of the third image..."; \
 	timeout --foreground $(T_X64CT) python3 tests/forth_launch.py $(TEST_X64CT_IMG) $(COMBINED) $(BUILD)/x64c-twin-expected.txt $$(($(TEST_PORT_BASE)+143)) 620 --sata $(NTFS_READ_IMG)
 # test-x64mt (69r): XL-MEM64 and store's sweep, out of test-x64t.
+# Then the abort run on its own small image (N1d, O1; X64AB_FTH above).
 T_X64MT ?= 120
-test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-twin-expected.txt)
+test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-twin-expected.txt $(BUILD)/test-x64ab.start)
 	@$(RUN_MODE) test-x64mt --private tests/forth/x64.fth; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-x64mt.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64mt --base $(TEST_PORT_BASE); \
 	echo "Running in-machine 64-bit suites, XL-MEM64's own twin image..."; \
-	timeout --foreground $(T_X64MT) python3 tests/forth_launch.py $(TEST_X64MT_IMG) $(COMBINED) $(BUILD)/x64m-twin-expected.txt $$(($(TEST_PORT_BASE)+145)) 100 --sata $(NTFS_READ_IMG)
+	timeout --foreground $(T_X64MT) python3 tests/forth_launch.py $(TEST_X64MT_IMG) $(COMBINED) $(BUILD)/x64m-twin-expected.txt $$(($(TEST_PORT_BASE)+145)) 100 --sata $(NTFS_READ_IMG); \
+	echo "Running the abort run: a real abort with the thread record page on, then XL-TEBABORT64..."; \
+	PIDF=$(BUILD)/test-x64ab.d/qemu.pid; $(QEMU_KILL); \
+	timeout --foreground 60 python3 tests/forth_launch.py $(TEST_X64AB_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64ab-expected.txt $$(($(TEST_PORT_BASE)+145)) 40 --start $(BUILD)/test-x64ab.start --sata $(NTFS_READ_IMG)
 
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
