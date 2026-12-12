@@ -1003,6 +1003,31 @@ rc, out = catalog_on(['\\ CATALOG: JOINTEST', '\\ the same, broken',
 check('write-catalog builds the same vocabulary with the line broken',
       rc == 0, out.strip()[-240:])
 
+# XL-MEM64's own twin image (private TASK_X64_FIRST_LEAF 69r, owner rulings
+# M2, N2-N4): test-x64mt holds XL-MEM64 with store's sweep on the slim
+# checker (xl-x64-g.fth) and never the full one; test-x64t holds neither
+# XL-MEM64 nor store's sweep; test-x64 keeps XL-MEM64, and every image that
+# reads xl-x64-check.fth reads xl-x64-g.fth just before it.
+print("\nXL-MEM64's own twin image")
+_names = {v: [os.path.basename(f) for f in _var(v)]
+          for v in ('X64A_FTH', 'X64B_FTH', 'X64T_FTH', 'X64BT_FTH', 'X64MT_FTH')}
+check('test-x64mt is in test:', 'test-x64mt' in wired)
+_mt = _names['X64MT_FTH']
+check('test-x64mt reads XL-MEM64, store\'s sweep, the slim checker and its guard, '
+      'and not xl-x64-check.fth',
+      all(n in _mt for n in ('xl-mem64-cases.fth', 'x64-sw-store.fth', 'xl-x64-g.fth',
+                             'xl-slimchk.fth', 'xl-twin64.fth'))
+      and 'xl-x64-check.fth' not in _mt, ' '.join(_mt))
+check('test-x64t reads neither XL-MEM64 nor store\'s sweep; test-x64 keeps XL-MEM64',
+      not {'xl-mem64-cases.fth', 'x64-sw-store.fth', 'x64-store2-prog.fth'}
+      & set(_names['X64T_FTH']) and 'xl-mem64-cases.fth' in _names['X64A_FTH']
+      and 'xl-fstore64b-cases.fth' in _names['X64T_FTH'])
+_gbad = [v for v in ('X64A_FTH', 'X64B_FTH', 'X64T_FTH', 'X64BT_FTH')
+         if 'xl-x64-check.fth' not in _names[v] or 'xl-x64-g.fth' not in _names[v]
+         or _names[v].index('xl-x64-g.fth') + 1 != _names[v].index('xl-x64-check.fth')]
+check('every image that reads xl-x64-check.fth reads xl-x64-g.fth just before it',
+      not _gbad, f'not so in: {_gbad}')
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
