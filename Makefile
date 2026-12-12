@@ -374,7 +374,7 @@ combined: $(COMBINED) $(COMBINED_IDE)
 # product part hashes identical to combined.img. Not a test-* target: it
 # builds, it does not test.
 TEST_IMG = $(BUILD)/test.img
-TEST_FTH = $(wildcard tests/forth/runner.fth tests/forth/state-core.fth tests/forth/forth83.fth tests/forth/ui-clip.fth tests/forth/ui-check.fth tests/forth/key-nav.fth tests/forth/mem-map.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth tests/forth/runner-skip.fth)
+TEST_FTH = $(wildcard tests/forth/runner.fth tests/forth/state-core.fth tests/forth/forth83.fth tests/forth/ui-clip.fth tests/forth/ui-check.fth tests/forth/key-nav.fth tests/forth/mem-map.fth tests/forth/runner-skip.fth)
 $(TEST_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -2735,6 +2735,66 @@ test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-tw
 	PIDF=$(BUILD)/test-x64ab.d/qemu.pid; $(QEMU_KILL); \
 	timeout --foreground 60 python3 tests/forth_launch.py $(TEST_X64AB_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64ab-expected.txt $$(($(TEST_PORT_BASE)+145)) 40 --start $(BUILD)/test-x64ab.start --sata $(NTFS_READ_IMG)
 
+# test-x64h (private TASK_X64_FIRST_LEAF 69d; owner rulings C5-C7, R1-R11,
+# R7a): the imports on the success path of the HP's HOSTNAME.EXE, an image of
+# its own. SHA256, RTC and MACHINE (forth/dict) are read in here only, so
+# their suites are this image's (tests/forth/sha256.fth, rtc.fth, machine.fth).
+# xl-host64.fth holds the models, outside the suites. Each of the three
+# suites is opened by a file that stages the program's bytes and maps them
+# (X64H_STAGE: the file as cells, low byte first, the zero cells left out),
+# then reads _initterm's row (xl-iterm64.fth) and the call table. The HP
+# copy's table carries its per-program rows as a grant list with the file's
+# sha256 and size (xl_calltable.py's fourth argument); the machine grants
+# them only to a staged file of that sha256 and size. XL-HOSTX64 stages
+# build/hostx.exe, the HP's copy with byte 78 changed (the T of its DOS
+# text, to U): the HP copy's table does not bind, its own table (the shared
+# rows alone) does, and the grant is refused. The corpus file is listed as a
+# prerequisite below, with the other corpus files, once CORPUS_ROOT is known.
+X64_HOST_PROGS = 140001E84 140001478
+X64H_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth $(PRIVATE_REPO)/tests/forth/xl-host64.fth \
+	$(BUILD)/x64-hostimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(PRIVATE_REPO)/tests/forth/xl-host64-cases.fth \
+	$(BUILD)/x64-hostfnimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(BUILD)/x64-host-prog.fth $(PRIVATE_REPO)/tests/forth/xl-hostfn64-cases.fth \
+	$(BUILD)/x64-hostximg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-mid.fth $(BUILD)/xc-hostx64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-cases.fth
+TEST_X64H_IMG = $(BUILD)/test-x64h.img
+# $(call X64H_STAGE,FILE,SUITE): the suite's first file.
+define X64H_STAGE
+{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'SUITE $(2)'; \
+  echo 'XL-CLAIM DROP XL-OK64 VARIABLE FS-MAP'; echo ': SI ( v off -- ) XL-STAGE + ! ;'; \
+  n=$$(printf '%X' $$(stat -c %s $(1))); echo "XL-STAGE 0$$n ERASE"; \
+  od -An -v -tx4 -w4 $(1) | awk '$$1 != "00000000" { t = "0" toupper($$1) " 0" sprintf("%X", (NR - 1) * 4) " SI"; \
+    if (l == "") l = t; else if (length(l) + length(t) + 1 > 63) { print l; l = t } else l = l " " t } END { if (l != "") print l }'; \
+  echo "0$$n XL-FSZ ! XL-MAP64 FS-MAP !"; echo 'HEX'; } > $@.tmp && mv $@.tmp $@
+endef
+$(BUILD)/hostx.exe: | $(BUILD)
+	@[ "$$(od -An -tx1 -j78 -N1 $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE | tr -d ' ')" = 54 ] || { echo "hostx: byte 78 of $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE is not 54h (the T of its DOS text)"; exit 1; }
+	cp $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE $@.tmp && printf 'U' | dd of=$@.tmp bs=1 seek=78 conv=notrunc status=none && mv $@.tmp $@
+$(BUILD)/x64-hostimg.fth: Makefile | $(BUILD)
+	$(call X64H_STAGE,$(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE,XL-HOST64)
+$(BUILD)/x64-hostfnimg.fth: Makefile | $(BUILD)
+	$(call X64H_STAGE,$(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE,XL-HOSTFN64)
+$(BUILD)/x64-hostximg.fth: $(BUILD)/hostx.exe Makefile
+	$(call X64H_STAGE,$<,XL-HOSTX64)
+$(BUILD)/xc-host64.fth: $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt $(PRIVATE_REPO)/tests/forth/xl-host64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt $(PRIVATE_REPO)/tests/forth/xl-host64-rows.txt > $@.tmp && mv $@.tmp $@
+$(BUILD)/xc-hostx64.fth: $(BUILD)/hostx.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/hostx.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
+$(BUILD)/x64-host-prog.fth: $(TRANSLATOR_BIN)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64'; \
+	  for a in $(X64_HOST_PROGS); do \
+	    $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE -t prog64 -f 0x$$a || exit 1; \
+	    echo "XQT-$${a#1} XQN-$${a#1} XQREG"; done; } > $@.tmp && mv $@.tmp $@
+$(TEST_X64H_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64H_FTH)
+	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64H_FTH))
+	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64H_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_X64H ?= 60
+test-x64h: $(call FULL_ONLY,$(TEST_X64H_IMG) $(NTFS_READ_IMG))
+	@$(RUN_MODE) test-x64h --private tests/forth/x64.fth; $(RUN_MODE_END); \
+	PIDF=$(BUILD)/test-x64h.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64h --base $(TEST_PORT_BASE); \
+	echo "Running in-machine 64-bit suites, HOSTNAME.EXE's imports..."; \
+	timeout --foreground $(T_X64H) python3 tests/forth_launch.py $(TEST_X64H_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64h-expected.txt $$(($(TEST_PORT_BASE)+146)) 40 --sata $(NTFS_READ_IMG)
+
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
 # urw-doc.fth (Phase 3's document model), urw-layout.fth (Phase 4's
@@ -2995,6 +3055,7 @@ $(BUILD)/x64-cpuid-prog.fth: $(call stamp,x64-cpuid-prog.fth,$(X64_CPUID_PROGS))
 $(BUILD)/x64-gdisp-prog.fth: $(call stamp,x64-gdisp-prog.fth,$(X64_GDISP_SLOTS))
 $(BUILD)/x64-fjoin-prog.fth: $(call stamp,x64-fjoin-prog.fth,$(X64_FJOIN_SLOTS) $(X64_FJOIN_REFUSED))
 $(BUILD)/x64-teb-prog.fth: $(call stamp,x64-teb-prog.fth,$(X64_TEB_PROGS))
+$(BUILD)/x64-host-prog.fth: $(call stamp,x64-host-prog.fth,$(X64_HOST_PROGS))
 $(BUILD)/x64-xmmsave-prog.fth: $(call stamp,x64-xmmsave-prog.fth,$(X64_XMMSAVE_PROGS))
 $(BUILD)/x64-jcca-prog.fth: $(call stamp,x64-jcca-prog.fth,$(X64_JCCA_PROGS))
 $(BUILD)/x64-xmmimp-prog.fth: $(call stamp,x64-xmmimp-prog.fth,$(X64_XMMIMP_PROGS))
@@ -3025,6 +3086,7 @@ $(addprefix $(BUILD)/,x64-22220-prog.fth x64-6f0-prog.fth x64-a10-prog.fth \
 	x64-leaf-prog.fth x64-22a8-prog.fth x64-ref-22a8.fth xc-hp64.fth \
 	x64-hfree-prog.fth x64-ref-hfree.fth x64-25090-prog.fth x64-ref-25090.fth x64-shp-prog.fth \
 	x64-ref-shp.fth x64-ref-1c38.fth x64-ref-220f0.fth x64-ref-240fc.fth x64-ref-251b0.fth x64-ref-24838.fth x64-ref-4644.fth): $(HP_NOTEPAD)
+$(addprefix $(BUILD)/,hostx.exe x64-hostimg.fth x64-hostfnimg.fth xc-host64.fth x64-host-prog.fth): $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE
 $(addprefix $(BUILD)/,x64-mcpys-prog.fth x64-ref-mcpys.fth x64-ref-gcall.fth x64-ref-11abc.fth x64-ref-9910.fth x64-ref-6420.fth xc-dell64.fth x64-27314-prog.fth x64-ref-27314.fth \
 	x64-sdell-prog.fth x64-ref-sdell.fth x64-ref-6d00.fth x64-ref-25f50.fth x64-ref-1bc8.fth x64-ref-27440.fth x64-ref-87e0.fth): $(DELL_NOTEPAD)
 # The corpus files make-volume.sh reads (its $$CORPUS/ lines).
@@ -3198,7 +3260,7 @@ test-urw-canvas: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per
