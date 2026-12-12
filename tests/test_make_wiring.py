@@ -1084,6 +1084,39 @@ check('the abort image\'s copy of teb\'s image is made from build/x64-ref-tebimg
       and (not _abtxt or ('SUITE XL-TEBPLANT64\n' in _abtxt
                           and 'SUITE XL-TEB64\n' not in _abtxt)), _abrec[-200:])
 
+# test-x64h (private TASK_X64_FIRST_LEAF 69d, owner rulings R7, R7a, R8):
+# the imports on HOSTNAME.EXE's success path, an image of its own. The
+# models are read once, before the suites; each suite stages the file,
+# then reads _initterm's row, the call table and its own files. The table
+# of the HP's copy is made with the per-program rows file (its grant
+# list); the changed copy's table without it, and the changed-copy suite
+# reads the HP's table first, for the grant it must be refused.
+print('\ntest-x64h')
+check('test-x64h is in test:', 'test-x64h' in wired)
+check('test-x64h reads the three base files, the models, then three suites: the '
+      'table, the two functions, the changed copy',
+      [os.path.basename(f) for f in _var('X64H_FTH')] ==
+      ['x64.fth', 'xl-block64.fth', 'xl-win64.fth', 'xl-host64.fth',
+       'x64-hostimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
+       'xl-host64-cases.fth',
+       'x64-hostfnimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
+       'x64-host-prog.fth', 'xl-hostfn64-cases.fth',
+       'x64-hostximg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-hostx64-mid.fth',
+       'xc-hostx64.fth', 'xl-hostx64-cases.fth'],
+      ' '.join(os.path.basename(f) for f in _var('X64H_FTH')))
+_hrec = ' '.join(_prereqs(rules, 'build/xc-host64.fth')[1])
+_xrec = ' '.join(_prereqs(rules, 'build/xc-hostx64.fth')[1])
+check('the HP copy\'s table is made with the per-program rows file; the changed '
+      'copy\'s from build/hostx.exe, without it',
+      'xl-host64-rows.txt' in _hrec and 'hp_19045_hostname/HOSTNAME.EXE' in _hrec
+      and '$(BUILD)/hostx.exe' in _xrec and 'xl-host64-rows.txt' not in _xrec,
+      (_hrec + ' | ' + _xrec)[-300:])
+_trec = ' '.join(_prereqs(rules, 'test-x64h')[1])
+check('test-x64h starts the launcher once, on its own image, expected file and port',
+      _trec.count('tests/forth_launch.py') == 1 and '$(TEST_X64H_IMG)' in _trec
+      and 'x64h-expected.txt' in _trec and '$(TEST_PORT_BASE)+146' in _trec,
+      _trec[-300:])
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
