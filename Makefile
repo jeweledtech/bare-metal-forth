@@ -1496,6 +1496,23 @@ test-forth: $(TEST_IMG)
 	echo "Running in-machine Forth suites..."; \
 	timeout --foreground $(T_FORTH) python3 tests/forth_launch.py $(TEST_IMG) $(COMBINED) tests/forth/expected.txt $$(($(TEST_PORT_BASE)+135)) 150
 
+# test-pubvocab (private TASK_X64_FIRST_LEAF 69d, owner ruling S1): the
+# suites of the public vocabularies SHA256, RTC and MACHINE, an image of
+# their own, so a public clone runs them. Each file's PRELOAD line reads
+# its vocabulary in; the image holds nothing else, so no other suite's
+# ROOM line moves.
+TEST_PUBVOCAB_IMG = $(BUILD)/test-pubvocab.img
+TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth
+$(TEST_PUBVOCAB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_PUBVOCAB_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_PUBVOCAB ?= 60
+test-pubvocab: $(TEST_PUBVOCAB_IMG)
+	@PIDF=$(BUILD)/test-pubvocab.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-pubvocab --base $(TEST_PORT_BASE); \
+	echo "Running in-machine suites, the public vocabularies SHA256, RTC, MACHINE..."; \
+	timeout --foreground $(T_PUBVOCAB) python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40
+
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
 # memory map vbe_stub reads, kept at kernel_start; one image booted at -m 256,
 # 64, 48 and 8. Each boot's start line first defines E820-WANT, figure (b),
@@ -3071,6 +3088,7 @@ $(FLAGS_FORMS): $(call stamp,flag-kind-cut,$(FLAG_KIND_CUT))
 $(BUILD)/xl-flagforms64.fth: $(call stamp,xl-flagforms64.fth,$(FLAGFORMS64_ARGS))
 $(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
 $(TEST_E820_IMG): $(call stamp,test-e820.img,$(TEST_E820_FTH))
+$(TEST_PUBVOCAB_IMG): $(call stamp,test-pubvocab.img,$(TEST_PUBVOCAB_FTH))
 $(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
 $(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_NTFS_IMG): $(call stamp,test-ntfs.img,$(NTFS_READ_FTH))
@@ -3260,7 +3278,7 @@ test-urw-canvas: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-pubvocab test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per
