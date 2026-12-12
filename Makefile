@@ -1498,11 +1498,12 @@ test-forth: $(TEST_IMG)
 
 # test-pubvocab (private TASK_X64_FIRST_LEAF 69d, owner ruling S1): the
 # suites of the public vocabularies SHA256, RTC and MACHINE, an image of
-# their own, so a public clone runs them. Each file's PRELOAD line reads
+# their own, so a public clone runs them. CPUINFO's suite joined it in
+# private TASK_CPU_FEATURES (slice 1). Each file's PRELOAD line reads
 # its vocabulary in; the image holds nothing else, so no other suite's
 # ROOM line moves.
 TEST_PUBVOCAB_IMG = $(BUILD)/test-pubvocab.img
-TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth
+TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth tests/forth/cpuinfo.fth
 $(TEST_PUBVOCAB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --card $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -1514,7 +1515,7 @@ T_PUBVOCAB ?= 120
 test-pubvocab: $(TEST_PUBVOCAB_IMG)
 	@PIDF=$(BUILD)/test-pubvocab.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-pubvocab --base $(TEST_PORT_BASE); \
-	echo "Running in-machine suites, the public vocabularies SHA256, RTC, MACHINE..."; \
+	echo "Running in-machine suites, the public vocabularies SHA256, RTC, MACHINE, CPUINFO..."; \
 	timeout --foreground $(T_PUBVOCAB) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40 || bad=1; \
 	python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40 --start $(TEST_PUBVOCAB_IMG).card --keys 100 || bad=1; \
