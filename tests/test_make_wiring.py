@@ -1086,24 +1086,32 @@ check('the abort image\'s copy of teb\'s image is made from build/x64-ref-tebimg
 
 # test-x64h (private TASK_X64_FIRST_LEAF 69d, owner rulings R7, R7a, R8):
 # the imports on HOSTNAME.EXE's success path, an image of its own. The
-# models are read once, before the suites; each suite stages the file,
+# models are read once, before the suites, after the suites of the three
+# public vocabularies they use; each suite stages the file,
 # then reads _initterm's row, the call table and its own files. The table
 # of the HP's copy is made with the per-program rows file (its grant
 # list); the changed copy's table without it, and the changed-copy suite
 # reads the HP's table first, for the grant it must be refused.
 print('\ntest-x64h')
 check('test-x64h is in test:', 'test-x64h' in wired)
-check('test-x64h reads the three base files, the models, then three suites: the '
-      'table, the two functions, the changed copy',
+check('test-x64h reads the three base files, the three vocabularies\' suites, the '
+      'models, then three suites: the table, the two functions, the changed copy',
       [os.path.basename(f) for f in _var('X64H_FTH')] ==
-      ['x64.fth', 'xl-block64.fth', 'xl-win64.fth', 'xl-host64.fth',
-       'x64-hostimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
+      ['x64.fth', 'xl-block64.fth', 'xl-win64.fth', 'sha256.fth', 'rtc.fth',
+       'machine.fth', 'xl-host64.fth', 'x64-hostimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
        'xl-host64-cases.fth',
        'x64-hostfnimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
        'x64-host-prog.fth', 'xl-hostfn64-cases.fth',
        'x64-hostximg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-hostx64-mid.fth',
        'xc-hostx64.fth', 'xl-hostx64-cases.fth'],
       ' '.join(os.path.basename(f) for f in _var('X64H_FTH')))
+# R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
+# PRELOAD line is the whole image's, so their suites are test-x64h's, and
+# test-forth's image, whose suites' ROOM lines would move, holds none.
+check('test-forth\'s image holds none of the three vocabularies\' suites',
+      not {'sha256.fth', 'rtc.fth', 'machine.fth'}
+      & {os.path.basename(f) for f in _var('TEST_FTH')},
+      ' '.join(os.path.basename(f) for f in _var('TEST_FTH')))
 _hrec = ' '.join(_prereqs(rules, 'build/xc-host64.fth')[1])
 _xrec = ' '.join(_prereqs(rules, 'build/xc-hostx64.fth')[1])
 check('the HP copy\'s table is made with the per-program rows file; the changed '
