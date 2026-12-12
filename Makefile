@@ -2769,7 +2769,9 @@ test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-tw
 # library image based at 180000000. xl-teb64.fth (69e, owner ruling V3) is
 # read outside the suites: in this image alone the thread record page is on
 # for good (XL-TEB!, said by xl-host64.fth); XL-TEBON64 checks it after the
-# other suites have ended. The corpus file is listed as a
+# other suites have ended. The launcher's --raw (69e, owner ruling V7)
+# compares the serial line's bytes between the whole run's two marker lines
+# with the nine bytes of hostrun64-out.bin. The corpus file is listed as a
 # prerequisite below, with the other corpus files, once CORPUS_ROOT is known.
 X64_HOST_PROGS = 140001E84 140001478
 # 69e (owner rulings V1, V2): the whole program, from its entry, the last
@@ -2831,13 +2833,15 @@ $(TEST_X64H_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tool
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64H_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64H_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-T_X64H ?= 60
+# 69e: the whole run's three runs take the image from about 13 s to about
+# 21 s; the limits keep their ratio to the run (40 and 60 s before).
+T_X64H ?= 90
 test-x64h: $(call FULL_ONLY,$(TEST_X64H_IMG) $(NTFS_READ_IMG))
 	@$(RUN_MODE) test-x64h --private tests/forth/x64.fth; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-x64h.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-x64h --base $(TEST_PORT_BASE); \
 	echo "Running in-machine 64-bit suites, HOSTNAME.EXE's imports..."; \
-	timeout --foreground $(T_X64H) python3 tests/forth_launch.py $(TEST_X64H_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64h-expected.txt $$(($(TEST_PORT_BASE)+146)) 40 --sata $(NTFS_READ_IMG)
+	timeout --foreground $(T_X64H) python3 tests/forth_launch.py $(TEST_X64H_IMG) $(COMBINED) $(PRIVATE_REPO)/tests/forth/x64h-expected.txt $$(($(TEST_PORT_BASE)+146)) 70 --sata $(NTFS_READ_IMG) --raw PROGRAM-OUT-BEGIN PROGRAM-OUT-END $(PRIVATE_REPO)/tests/forth/hostrun64-out.bin
 
 # In-machine URW-FONTS (private TASK_UNICORN_WRITER fonts): the private
 # suites tests/forth/urw-fonts.fth, urw-canvas.fth, urw-samples.fth,
