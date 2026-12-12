@@ -2664,10 +2664,10 @@ TEST_X64MT_IMG = $(BUILD)/test-x64mt.img
 # The abort run (private TASK_X64_FIRST_LEAF 69r, owner rulings N1d, O1):
 # test-x64mt's second boot, a small image of its own. Its first typed line
 # reads teb's image, xl-teb64.fth (the thread record page on) and the planted
-# suite, which ends in a real abort; its second reads XL-TEBABORT64, the one
+# suite (XL-TEBPLANT64), which ends in a real abort; its second reads XL-TEBABORT64, the one
 # RESULT matched: the marker says the abort hook ran, and a read in the page
 # is fault 1 again. build/test-x64ab.start is make-test-image.py --start-at's.
-X64AB_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-m.fth $(BUILD)/x64-ref-tebimg.fth $(PRIVATE_REPO)/tests/forth/xl-teb64.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-a.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-b.fth
+X64AB_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-m.fth $(BUILD)/x64-ab-tebimg.fth $(PRIVATE_REPO)/tests/forth/xl-teb64.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-a.fth $(PRIVATE_REPO)/tests/forth/xl-tebab-b.fth
 TEST_X64AB_IMG = $(BUILD)/test-x64ab.img
 $(TEST_X64T_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64T_FTH)
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64T_FTH))
@@ -2681,6 +2681,12 @@ $(TEST_X64CT_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py too
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64CT_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64CT_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# The planted suite's own name (owner ruling P1): teb's image file with its
+# SUITE line renamed, so the first line's "RESULT XL-TEBPLANT64 ABORT" is
+# never read as XL-TEB64's. Exactly one line must change, else the build stops.
+$(BUILD)/x64-ab-tebimg.fth: $(BUILD)/x64-ref-tebimg.fth
+	@[ "$$(grep -c '^SUITE XL-TEB64$$' $<)" = 1 ] || { echo "x64-ab-tebimg: $< does not hold exactly one line SUITE XL-TEB64"; exit 1; }
+	@sed 's/^SUITE XL-TEB64$$/SUITE XL-TEBPLANT64/' $< > $@.tmp && mv $@.tmp $@
 $(TEST_X64AB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py tools/letter-hex.awk tests/forth/runner.fth $(X64AB_FTH)
 	@awk -f tools/letter-hex.awk $(filter $(BUILD)/%,$(X64AB_FTH))
 	@python3 tools/make-test-image.py $(COMBINED) $@ tests/forth/runner.fth $(X64AB_FTH)

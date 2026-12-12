@@ -1039,7 +1039,7 @@ check('the abort image reads, in order, the three base files, the marker, teb\'s
       'image, xl-teb64.fth, the planted abort and, last, the check suite',
       [os.path.basename(f) for f in _var('X64AB_FTH')] ==
       ['x64.fth', 'xl-block64.fth', 'xl-win64.fth', 'xl-tebab-m.fth',
-       'x64-ref-tebimg.fth', 'xl-teb64.fth', 'xl-tebab-a.fth', 'xl-tebab-b.fth'],
+       'x64-ab-tebimg.fth', 'xl-teb64.fth', 'xl-tebab-a.fth', 'xl-tebab-b.fth'],
       ' '.join(_var('X64AB_FTH')))
 _rec = ' '.join(_prereqs(rules, 'test-x64mt')[1])
 check('test-x64mt starts the launcher twice, the second time on the abort image '
@@ -1070,6 +1070,19 @@ with tempfile.TemporaryDirectory() as d:
     rc, got, out = _at('\\ ')
     check('make-test-image --start-at refuses a marker more than one block starts with',
           rc != 0 and '3 blocks' in out, out[-200:])
+
+# The planted suite has a name of its own (owner ruling P1): the abort
+# image's copy of teb's image opens XL-TEBPLANT64, never XL-TEB64, so its
+# "RESULT ... ABORT" line cannot be read as the real suite's.
+_abimg = os.path.join(ROOT_DIR, 'build', 'x64-ab-tebimg.fth')
+_abtxt = open(_abimg).read() if os.path.exists(_abimg) else ''
+_abrec = ' '.join(_prereqs(rules, 'build/x64-ab-tebimg.fth')[1])
+check('the abort image\'s copy of teb\'s image is made from build/x64-ref-tebimg.fth '
+      'and opens the suite XL-TEBPLANT64',
+      'build/x64-ref-tebimg.fth' in _prereqs(rules, 'build/x64-ab-tebimg.fth')[0]
+      and 'XL-TEBPLANT64' in _abrec
+      and (not _abtxt or ('SUITE XL-TEBPLANT64\n' in _abtxt
+                          and 'SUITE XL-TEB64\n' not in _abtxt)), _abrec[-200:])
 
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
