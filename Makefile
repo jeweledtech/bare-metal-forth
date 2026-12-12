@@ -2766,14 +2766,18 @@ test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-tw
 # build/hostx.exe, the HP's copy with byte 78 changed (the T of its DOS
 # text, to U): the HP copy's table does not bind, its own table (the shared
 # rows alone) does, and the grant is refused. XL-ORD64 (69e) stages our own
-# library image based at 180000000. The corpus file is listed as a
+# library image based at 180000000. xl-teb64.fth (69e, owner ruling V3) is
+# read outside the suites: in this image alone the thread record page is on
+# for good (XL-TEB!, said by xl-host64.fth); XL-TEBON64 checks it after the
+# other suites have ended. The corpus file is listed as a
 # prerequisite below, with the other corpus files, once CORPUS_ROOT is known.
 X64_HOST_PROGS = 140001E84 140001478
-X64H_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth $(PRIVATE_REPO)/tests/forth/xl-host64.fth \
+X64H_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth $(PRIVATE_REPO)/tests/forth/xl-teb64.fth $(PRIVATE_REPO)/tests/forth/xl-host64.fth \
 	$(BUILD)/x64-hostimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(PRIVATE_REPO)/tests/forth/xl-host64-cases.fth \
 	$(BUILD)/x64-hostfnimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(BUILD)/x64-host-prog.fth $(PRIVATE_REPO)/tests/forth/xl-hostfn64-cases.fth \
 	$(BUILD)/x64-hostximg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-mid.fth $(BUILD)/xc-hostx64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-cases.fth \
-	$(BUILD)/x64-ordimg.fth $(BUILD)/xc-dll180.fth $(PRIVATE_REPO)/tests/forth/xl-ord64-cases.fth
+	$(BUILD)/x64-ordimg.fth $(BUILD)/xc-dll180.fth $(PRIVATE_REPO)/tests/forth/xl-ord64-cases.fth \
+	$(PRIVATE_REPO)/tests/forth/xl-tebon64-cases.fth
 TEST_X64H_IMG = $(BUILD)/test-x64h.img
 # $(call X64H_STAGE,FILE,SUITE): the suite's first file.
 define X64H_STAGE
