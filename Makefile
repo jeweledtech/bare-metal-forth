@@ -2765,13 +2765,15 @@ test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-tw
 # them only to a staged file of that sha256 and size. XL-HOSTX64 stages
 # build/hostx.exe, the HP's copy with byte 78 changed (the T of its DOS
 # text, to U): the HP copy's table does not bind, its own table (the shared
-# rows alone) does, and the grant is refused. The corpus file is listed as a
+# rows alone) does, and the grant is refused. XL-ORD64 (69e) stages our own
+# library image based at 180000000. The corpus file is listed as a
 # prerequisite below, with the other corpus files, once CORPUS_ROOT is known.
 X64_HOST_PROGS = 140001E84 140001478
 X64H_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth $(PRIVATE_REPO)/tests/forth/xl-host64.fth \
 	$(BUILD)/x64-hostimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(PRIVATE_REPO)/tests/forth/xl-host64-cases.fth \
 	$(BUILD)/x64-hostfnimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(BUILD)/x64-host-prog.fth $(PRIVATE_REPO)/tests/forth/xl-hostfn64-cases.fth \
-	$(BUILD)/x64-hostximg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-mid.fth $(BUILD)/xc-hostx64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-cases.fth
+	$(BUILD)/x64-hostximg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-mid.fth $(BUILD)/xc-hostx64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-cases.fth \
+	$(BUILD)/x64-ordimg.fth $(BUILD)/xc-dll180.fth $(PRIVATE_REPO)/tests/forth/xl-ord64-cases.fth
 TEST_X64H_IMG = $(BUILD)/test-x64h.img
 # $(call X64H_STAGE,FILE,SUITE): the suite's first file.
 define X64H_STAGE
@@ -2791,6 +2793,15 @@ $(BUILD)/x64-hostfnimg.fth: Makefile | $(BUILD)
 	$(call X64H_STAGE,$(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE,XL-HOSTFN64)
 $(BUILD)/x64-hostximg.fth: $(BUILD)/hostx.exe Makefile
 	$(call X64H_STAGE,$<,XL-HOSTX64)
+# 69e, T2 (owner ruling V6a): XL-ORD64's image, our own, a library based at
+# 180000000 with one import by name and one by ordinal; its call table, the
+# shared rows alone.
+$(BUILD)/x64dll180.exe: $(PRIVATE_REPO)/tools/translator/tests/dll180.asm | $(BUILD)
+	$(NASM) -f bin -o $@ $<
+$(BUILD)/x64-ordimg.fth: $(BUILD)/x64dll180.exe Makefile
+	$(call X64H_STAGE,$<,XL-ORD64)
+$(BUILD)/xc-dll180.fth: $(BUILD)/x64dll180.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
+	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(BUILD)/x64dll180.exe $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt > $@.tmp && mv $@.tmp $@
 $(BUILD)/xc-host64.fth: $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt $(PRIVATE_REPO)/tests/forth/xl-host64-rows.txt | $(BUILD)
 	python3 $(PRIVATE_REPO)/tools/xl_calltable.py $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt $(PRIVATE_REPO)/tests/forth/xl-host64-rows.txt > $@.tmp && mv $@.tmp $@
 $(BUILD)/xc-hostx64.fth: $(BUILD)/hostx.exe $(PRIVATE_REPO)/tools/xl_calltable.py $(PRIVATE_REPO)/tools/lic_imports/lic_imports.py $(PRIVATE_REPO)/tools/lic_imports/names.txt $(BUILD)/xl-win64-rows.txt | $(BUILD)
