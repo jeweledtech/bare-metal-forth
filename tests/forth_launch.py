@@ -25,7 +25,7 @@ that stops the image's reading, so the image's last suite) is listed as
 `RESULT <NAME> ABORT case LABEL`, LABEL the last case before the abort.
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
-                       [--mem MB] [--start FILE]
+                       [--mem MB] [--start FILE] [--raw BEGIN END FILE]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -37,6 +37,14 @@ image gets its own work folder: forth.d for test.img, <name>.d otherwise.
 lines in place of TEST_IMG.start: one image booted at several memory
 sizes, each boot's start line saying what it expects (suite E820,
 private TASK_X64_FIRST_LEAF 67). Flags come after the positional ones.
+
+--raw BEGIN END FILE (private TASK_X64_FIRST_LEAF 69e: a translated
+program's own output, seen from outside the machine): the bytes the serial
+line carries after the one line BEGIN (its CR LF taken) and before the
+text END must be FILE's bytes exactly, CR and LF included; nothing is
+stripped or decoded. One BEGIN line, no more. The bytes are those read
+after the last start line is typed. A mismatch fails the run and shows
+both byte strings in hex.
 """
 import hashlib
 import os
@@ -56,6 +64,21 @@ RESULT = re.compile(r'^RESULT (\S+) (PASS|FAIL|ABORT)\b(.*)$')
 FAIL_LINE = re.compile(r'^FAIL (\S+) case ')
 
 
+def raw_check(raw, begin, end, want):
+    """--raw: None when the bytes of raw after the one line BEGIN and
+    before the text END are exactly want; else what is wrong."""
+    b = b'\n' + begin.encode('ascii') + b'\r\n'
+    if raw.count(b) != 1:
+        return f'{raw.count(b)} {begin} line(s), want 1'
+    rest = raw.split(b, 1)[1]
+    k = rest.find(end.encode('ascii'))
+    if k < 0:
+        return f'no {end} after {begin}'
+    if rest[:k] != want:
+        return f'want {want.hex(" ")}, got {rest[:k].hex(" ")}'
+    return None
+
+
 def stamp(what):
     print(f'{what} {time.strftime("%Y-%m-%d %H:%M:%S")}', flush=True)
 
@@ -73,6 +96,10 @@ def main(argv):
     if '--start' in argv:
         k = argv.index('--start')
         start_path, argv = argv[k + 1], argv[:k] + argv[k + 2:]
+    raw = None
+    if '--raw' in argv:
+        k = argv.index('--raw')
+        raw, argv = (argv[k + 1], argv[k + 2], open(argv[k + 3], 'rb').read()), argv[:k] + argv[k + 4:]
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
@@ -116,6 +143,7 @@ def main(argv):
     qemu_pid.check_launch(q, pf, port, 'test-forth')
     seen, banner, why = {}, None, 'timeout'
     fails = {}                       # suite -> its FAIL ... case lines
+    rawbuf = b''                     # --raw: every byte the main read got
     try:
         s = ser.connect_and_sync(port, budget=60)
         deadline = t0 + timeout
@@ -143,6 +171,7 @@ def main(argv):
             if not d:
                 why = 'serial closed'
                 break
+            rawbuf += d
             buf += d.decode('ascii', errors='replace')
             *lines, buf = buf.split('\n')
             done = False
@@ -196,6 +225,12 @@ def main(argv):
     for name in seen:
         if name not in want:
             bad.append(f'{name}: not listed in {expected_path}')
+    if raw is not None:
+        r = raw_check(rawbuf, *raw)
+        if r is None:
+            print(f'  match: raw bytes {raw[0]} to {raw[1]}: {raw[2].hex(" ")}', flush=True)
+        else:
+            bad.append(f'raw bytes {raw[0]} to {raw[1]}: {r}')
     for b in bad:
         print(f'  FAIL: {b}', flush=True)
     print(f'test-forth: {"PASS" if not bad else "FAIL"} '
