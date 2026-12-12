@@ -664,7 +664,7 @@ CARRIED = ['build/' + n for n in (
     'x64-sdell-prog.fth', 'x64-atom-prog.fth', 'x64-stklim-prog.fth', 'x64-sse-prog.fth',
     'x64-divsh-prog.fth', 'x64-fence-prog.fth', 'x64-ssemv-prog.fth', 'x64-retps-prog.fth', 'x64-reps-prog.fth', 'x64-repsf-prog.fth', 'x64-cpuid-prog.fth', 'x64-xmmsave-prog.fth', 'x64-jcca-prog.fth', 'x64-xmmimp-prog.fth', 'x64-xjunk-prog.fth', 'x64-vroom-prog.fth', 'x64-units-prog.fth', 'x64-units-units.fth', 'x64-gdisp-prog.fth', 'x64-fjoin-prog.fth', 'x64-teb-prog.fth', 'x64-host-prog.fth', 'x64-ovl-units-u.fth', 'x64-ovl-vroom-u.fth', 'x64-ovl-ovl-u.fth',
     'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-x64b.img', 'test-x64c.img',
-    'test-urw-fonts.img', 'test-e820.img', 'test-region.img', 'test-region-24.img', 'test-region-app.img')]
+    'test-urw-fonts.img', 'test-e820.img', 'test-pubvocab.img', 'test-region.img', 'test-region-24.img', 'test-region-app.img')]
 # 18c: a cut that splits one generated whole into two suites is stamped once,
 # and every file it splits depends on that one stamp.
 CUTS = {'x64-ref-store-cut': ['build/x64-ref-store-hi.fth', 'build/x64-ref-store-lo.fth'],
@@ -1124,6 +1124,26 @@ check('test-x64h starts the launcher once, on its own image, expected file and p
       _trec.count('tests/forth_launch.py') == 1 and '$(TEST_X64H_IMG)' in _trec
       and 'x64h-expected.txt' in _trec and '$(TEST_PORT_BASE)+146' in _trec,
       _trec[-300:])
+
+# test-pubvocab (private TASK_X64_FIRST_LEAF 69d, owner ruling S1): the
+# suites of the public vocabularies SHA256, RTC and MACHINE in an image of
+# their own that a public clone builds and runs: no private file, no
+# private repo. (test-x64h reads the same three files; they cost its
+# suites no room.)
+print('\ntest-pubvocab')
+check('test-pubvocab is in test:', 'test-pubvocab' in wired)
+check('test-pubvocab\'s image holds the runner and the three vocabularies\' suites',
+      _var('TEST_PUBVOCAB_FTH') ==
+      ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
+       'tests/forth/machine.fth'], ' '.join(_var('TEST_PUBVOCAB_FTH')))
+_prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
+check('test-pubvocab starts the launcher once, on its own image, expected file and port',
+      _prec.count('tests/forth_launch.py') == 1 and '$(TEST_PUBVOCAB_IMG)' in _prec
+      and ' tests/forth/pubvocab-expected.txt' in _prec
+      and '$(TEST_PORT_BASE)+147' in _prec, _prec[-300:])
+check('test-pubvocab needs nothing private',
+      bool(_prec) and 'PRIVATE_REPO' not in _prec and 'RUN_MODE' not in _prec
+      and 'FULL_ONLY' not in ' '.join(_prereqs(rules, 'test-pubvocab')[0]), _prec[-300:])
 
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
