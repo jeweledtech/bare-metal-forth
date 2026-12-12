@@ -56,8 +56,19 @@ the next. The runner skips a case after a suite's first failure by reading
 up to its `}T`, which it cannot do across a block's end. A case of more
 than 16 lines, or one with no `}T`, is refused, naming the file and line.
 
+With --card the build also writes one more generated block, after every
+other, and OUT.card. The block defines RUN-CARD, a word whose body is the
+start line's pieces (each LOAD-VOCAB, then the THRU), compiled in decimal;
+OUT.card holds the one line a hardware card types in place of the start
+line: `DECIMAL blk LOAD RUN-CARD`. RUN-CARD runs from the prompt, so its
+loads are not nested. The product part, the test blocks and OUT.start are
+exactly as without --card; THRU never covers the new block. Refused, by
+name: a start line with a SETUP or PAYLOAD piece (its word is not found
+when RUN-CARD is compiled) and a body of more than 14 lines.
+
 Usage:
-  make-test-image.py PRODUCT OUT [SOURCE.fth ...]   build, print first block
+  make-test-image.py [--card] PRODUCT OUT [SOURCE.fth ...]   build, print
+      first block
   make-test-image.py --verify PRODUCT OUT           re-read OUT from disk;
       exit 1 unless its first len(PRODUCT) bytes hash identical to PRODUCT
   make-test-image.py --start-at MARKER PRODUCT OUT OUT2.start
@@ -173,7 +184,7 @@ def case_layout(text, path):
     return out
 
 
-def build(product_path, out_path, sources):
+def build(product_path, out_path, sources, card=False):
     product = open(product_path, 'rb').read()
     first = first_block(len(product))
     tag = sha256(product)[:8]
@@ -299,6 +310,23 @@ def build(product_path, out_path, sources):
                      f'over the prompt\'s {limit} (TIB_SIZE - 1); nothing '
                      f'built: {ln[:60]}...')
 
+    card_block, card_line = b'', None
+    if card:
+        if setups or pay_pieces:
+            sys.exit('make-test-image: --card: the start line holds a SETUP or '
+                     'PAYLOAD piece, whose word is not found when RUN-CARD is '
+                     'compiled; nothing built')
+        body = [f'  S" {v}" LOAD-VOCAB' for v in preloads]
+        body.append(f'  DECIMAL {first} {first + len(src_blocks)} THRU ;')
+        clines = ['\\ RUN-CARD (tools/make-test-image.py --card, generated)',
+                  'DECIMAL : RUN-CARD'] + body
+        if len(clines) > 16 or any(len(ln) > WB.SCREEN_COLS for ln in clines):
+            sys.exit(f'make-test-image: --card: RUN-CARD does not fit one block '
+                     f'({len(clines)} lines); nothing built')
+        card_block = WB.source_to_block('\n'.join(clines))
+        card_line = (f'DECIMAL {first + 1 + len(src_blocks) + len(pay_blocks)} '
+                     f'LOAD RUN-CARD')
+
     tmp = out_path + '.tmp'
     with open(tmp, 'wb') as f:
         f.write(product)
@@ -307,7 +335,13 @@ def build(product_path, out_path, sources):
             f.write(b)
         for b in pay_blocks:
             f.write(b)
+        f.write(card_block)
     os.replace(tmp, out_path)
+    if card_line:
+        with open(out_path + '.card', 'w') as f:
+            f.write(card_line + '\n')
+    elif os.path.exists(out_path + '.card'):
+        os.remove(out_path + '.card')
     last = first + len(src_blocks)
     with open(out_path + '.start', 'w') as f:
         f.write('\n'.join(starts) + '\n')
@@ -326,6 +360,8 @@ def build(product_path, out_path, sources):
           if src_blocks else '  source blocks 0')
     for (v, w, fp), piece in zip(payloads, pay_pieces):
         print(f'  payload {os.path.basename(fp)}: {piece}')
+    if card_line:
+        print(f'  card line: {card_line}')
 
 
 def verify(product_path, out_path):
@@ -382,6 +418,8 @@ def main(argv):
         verify(argv[1], argv[2])
     elif len(argv) == 5 and argv[0] == '--start-at':
         start_at(argv[1], argv[2], argv[3], argv[4])
+    elif len(argv) >= 3 and argv[0] == '--card' and not argv[1].startswith('-'):
+        build(argv[1], argv[2], argv[3:], card=True)
     elif len(argv) >= 2 and not argv[0].startswith('-'):
         build(argv[0], argv[1], argv[2:])
     else:
