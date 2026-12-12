@@ -1045,7 +1045,7 @@ _rec = ' '.join(_prereqs(rules, 'test-x64mt')[1])
 check('test-x64mt starts the launcher twice, the second time on the abort image '
       'with its two-line start file and its own expected line',
       _rec.count('tests/forth_launch.py') == 2 and
-      '--start build/test-x64ab.start' in _rec and 'x64ab-expected.txt' in _rec, _rec[-300:])
+      '--start $(BUILD)/test-x64ab.start' in _rec and 'x64ab-expected.txt' in _rec, _rec[-300:])
 _mk = os.path.join(ROOT, 'tools', 'make-test-image.py')
 with tempfile.TemporaryDirectory() as d:
     prod, img = os.path.join(d, 'p.bin'), os.path.join(d, 't.img')
