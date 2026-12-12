@@ -1142,8 +1142,9 @@ check('the abort image\'s copy of teb\'s image is made from build/x64-ref-tebimg
 print('\ntest-x64h')
 check('test-x64h is in test:', 'test-x64h' in wired)
 check('test-x64h reads the three base files, the three vocabularies\' suites, the '
-      'page, the models, then six suites: the table, the two functions, the changed '
-      'copy, the library image based at 180000000, the page on for good, the whole run',
+      'page, the models, then seven suites: the table, the two functions, the changed '
+      'copy, the library image based at 180000000, the page on for good, the whole run, '
+      'the whole run against the reference bytes',
       [os.path.basename(f) for f in _var('X64H_FTH')] ==
       ['x64.fth', 'xl-block64.fth', 'xl-win64.fth', 'sha256.fth', 'rtc.fth',
        'machine.fth', 'xl-teb64.fth', 'xl-host64.fth', 'x64-hostimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
@@ -1155,7 +1156,10 @@ check('test-x64h reads the three base files, the three vocabularies\' suites, th
        'x64-ordimg.fth', 'xc-dll180.fth', 'xl-ord64-cases.fth',
        'xl-tebon64-cases.fth',
        'x64-hostrunimg.fth', 'xl-iterm64.fth', 'xc-host64.fth', 'xl-host64-check.fth',
-       'xl-ovl64.fth', 'x64-host-units.fth', 'xl-hostrun64-cases.fth'],
+       'xl-ovl64.fth', 'x64-host-units.fth', 'xl-hostrun64-cases.fth',
+       'x64-hostrefimg.fth', 'x64-hostref.fth', 'xl-iterm64.fth', 'xc-host64.fth',
+       'xl-host64-check.fth', 'xl-ovl64.fth', 'x64-host-units.fth',
+       'xl-hostref64-cases.fth'],
       ' '.join(os.path.basename(f) for f in _var('X64H_FTH')))
 # R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
 # PRELOAD line is the whole image's, so their suites are test-x64h's, and
@@ -1196,6 +1200,18 @@ _utxt = ' '.join(_urec)
 check('the whole run\'s suite stages the HP\'s HOSTNAME.EXE as XL-HOSTRUN64',
       'hp_19045_hostname/HOSTNAME.EXE' in ' '.join(_rrec)
       and 'XL-HOSTRUN64' in ' '.join(_rrec), ' '.join(_rrec)[-300:])
+# 69f (owner rulings X4c, Y5, Y6): the seventh suite stages the same copy
+# under its own name; the reference bytes come from the private
+# tests/forth/hostname-ref.txt, written out as HREF and HREF-N.
+_fpre, _frec = _prereqs(rules, 'build/x64-hostrefimg.fth')
+_bpre, _brec = _prereqs(rules, 'build/x64-hostref.fth')
+check('the reference suite stages the same copy as XL-HOSTREF64; its reference '
+      'bytes are made from the private tests/forth/hostname-ref.txt as HREF, HREF-N',
+      'hp_19045_hostname/HOSTNAME.EXE' in ' '.join(_frec)
+      and 'XL-HOSTREF64' in ' '.join(_frec)
+      and any(p.endswith('tests/forth/hostname-ref.txt') for p in _bpre)
+      and 'CREATE HREF' in ' '.join(_brec) and 'HREF-N' in ' '.join(_brec),
+      (' '.join(_frec) + ' | ' + ' '.join(_bpre) + ' | ' + ' '.join(_brec))[-300:])
 check('its units file turns the overlay on, then -t units64 of the HP\'s copy at '
       'the entry and the three table targets (X64_HOST_UNITS)',
       'RAM-USABLE OV-ON' in _utxt and '-t units64' in _utxt
