@@ -1071,6 +1071,53 @@ with tempfile.TemporaryDirectory() as d:
     check('make-test-image --start-at refuses a marker more than one block starts with',
           rc != 0 and '3 blocks' in out, out[-200:])
 
+# --card (private TASK_X64_FIRST_LEAF, slice (f); owner rulings Y7, Y7a): a
+# card types no long start line. The build writes one more generated block,
+# after every other, holding `: RUN-CARD ... ;`, its body the start line's
+# pieces, and OUT.card, the one short line the card carries: DECIMAL, that
+# block's number, LOAD RUN-CARD. The product part and the start line are as
+# without it.
+def _card(lines, card=True):
+    with tempfile.TemporaryDirectory() as td:
+        prod, src = os.path.join(td, 'prod.img'), os.path.join(td, 'x.fth')
+        out = os.path.join(td, 'out.img')
+        open(prod, 'wb').write(bytes(115200 + 4096))
+        open(src, 'w').write('\n'.join(lines) + '\n')
+        r = subprocess.run([sys.executable, _mk] + (['--card'] if card else [])
+                           + [prod, out, src], capture_output=True, text=True)
+        rd = lambda q, m='r': open(q, m).read() if os.path.exists(q) else None
+        return (r.returncode, r.stdout + r.stderr, rd(out, 'rb'), rd(out + '.start'),
+                rd(out + '.card'))
+
+
+_src = ['\\ PRELOAD: SHA256', '\\ PRELOAD: RTC', ': X 1 ;']
+rc0, out0, img0, st0, cd0 = _card(_src, card=False)
+rc1, out1, img1, st1, cd1 = _card(_src)
+_m = re.match(r'^DECIMAL (\d+) (\d+) THRU$', (st0 or '').split('LOAD-VOCAB ')[-1].strip())
+_blk = int(_m.group(2)) + 1 if _m else -1
+check('make-test-image --card: OUT.card is the one line DECIMAL <block> LOAD RUN-CARD, '
+      'the block the one after the last the start line reads',
+      rc1 == 0 and cd1 == f'DECIMAL {_blk} LOAD RUN-CARD\n'
+      and f'card line: DECIMAL {_blk} LOAD RUN-CARD' in out1, (cd1 or out1)[-200:])
+_cb = (img1 or b'')[-1024:].decode('ascii', 'replace')
+_rows = [_cb[i:i + 64].rstrip() for i in range(0, 1024, 64)]
+_body = ' '.join(r.strip() for r in _rows if r and not r.startswith('\\'))
+check('make-test-image --card: the last block defines RUN-CARD, its body the start '
+      'line\'s pieces in order, compiled in decimal',
+      rc1 == 0 and st0 is not None
+      and _body == 'DECIMAL : RUN-CARD ' + st0.strip() + ' ;', _body[-200:])
+check('make-test-image --card: the image is the one made without it plus that one '
+      'block, the start line the same; without --card no OUT.card',
+      rc0 == 0 and rc1 == 0 and img1 is not None and img0 is not None
+      and img1[:-1024] == img0 and st1 == st0 and cd0 is None, out1[-200:])
+rc2, out2, _i, _s, cd2 = _card(['\\ PRELOAD: SHA256', '\\ SETUP: SHA256 GO', ': X 1 ;'])
+check('make-test-image --card refuses, by name, a start line that holds a SETUP or '
+      'PAYLOAD piece (its word is not found when RUN-CARD is compiled)',
+      rc2 != 0 and '--card' in out2 and 'SETUP' in out2 and cd2 is None, out2[-200:])
+_irec = ' '.join(_prereqs(rules, 'build/test-x64h.img')[1])
+check('test-x64h\'s image is built with --card (the HP card boots this image)',
+      'tools/make-test-image.py --card $(COMBINED) $@' in _irec, _irec[-300:])
+
 # The planted suite has a name of its own (owner ruling P1): the abort
 # image's copy of teb's image opens XL-TEBPLANT64, never XL-TEB64, so its
 # "RESULT ... ABORT" line cannot be read as the real suite's.
