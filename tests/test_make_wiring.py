@@ -1182,6 +1182,44 @@ check('test-pubvocab needs nothing private',
       bool(_prec) and 'PRIVATE_REPO' not in _prec and 'RUN_MODE' not in _prec
       and 'FULL_ONLY' not in ' '.join(_prereqs(rules, 'test-pubvocab')[0]), _prec[-300:])
 
+# The launcher's --raw (private TASK_X64_FIRST_LEAF 69e, F; owner ruling
+# V7: the launcher sees a translated program's own bytes on the serial
+# line, with host cases of its own). forth_launch.raw_check is given the
+# bytes read, the two marker texts and the bytes wanted; it answers None
+# for a match, else what is wrong. No machine is booted here.
+print('\nthe launcher\'s raw-bytes check')
+sys.path.insert(0, os.path.join(ROOT_DIR, 'tests'))
+try:
+    import forth_launch
+    _rc = getattr(forth_launch, 'raw_check', None)
+except Exception as e:          # the launcher must import without a machine
+    _rc = None
+    print(f'  (forth_launch not imported: {type(e).__name__}: {e})')
+
+
+def _raw(body, begin=b'\r\nPROGRAM-OUT-BEGIN\r\n', end=b'PROGRAM-OUT-END\r\n'):
+    if _rc is None:
+        return 'no raw_check'
+    return _rc(b'ok \r\nW4 E1 C7 ' + begin + body + end + b'\r\nXL fault:  at 00000000\r\n',
+               'PROGRAM-OUT-BEGIN', 'PROGRAM-OUT-END', b'FORTHOS\r\n')
+
+
+_r = _raw(b'FORTHOS\r\n')
+check('raw: the bytes between the two markers are the file\'s: a match', _r is None, str(_r))
+_r = _raw(b'FORTHOS\n')
+check('raw: a missing CR is not a match, and both byte strings are shown in hex',
+      isinstance(_r, str) and '46 4f 52 54 48 4f 53 0d 0a' in _r
+      and '46 4f 52 54 48 4f 53 0a' in _r, str(_r))
+_r = _raw(b'FORTHOS\r\n\x00')
+check('raw: an extra byte is not a match',
+      isinstance(_r, str) and '46 4f 52 54 48 4f 53 0d 0a 00' in _r, str(_r))
+_r = _raw(b'FORTHOS\r\n', begin=b'\r\n')
+check('raw: no begin line is not a match, and says so',
+      isinstance(_r, str) and 'PROGRAM-OUT-BEGIN' in _r, str(_r))
+_r = _raw(b'FORTHOS\r\n', end=b'')
+check('raw: no end marker is not a match, and says so',
+      isinstance(_r, str) and 'PROGRAM-OUT-END' in _r, str(_r))
+
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
