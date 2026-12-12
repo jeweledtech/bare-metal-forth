@@ -84,7 +84,7 @@ Address Range           Size        Purpose
                                     have 256 MB. Its overlap case: XL-BLOCK W2 (no row of this table) and
                                     W3 (no window the kernel owns)
 0x2500000 - 0x270BFFF   2 MB+48 KB  [placed] The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
-                                    test-x64t, -x64bt, -x64ct only. TW-P0 0x2500000 and TW-P1
+                                    test-x64t, -x64bt, -x64ct, -x64mt only. TW-P0 0x2500000 and TW-P1
                                     0x2600000 (1 MB each: the program block's chunks before and
                                     after a run, or all of it, TW-P0, for a full compare); TW-B
                                     0x2700000 (a byte per 256-byte chunk); TW-L 0x2701000 (the
