@@ -2772,12 +2772,19 @@ test-x64mt: $(call FULL_ONLY,$(TEST_X64MT_IMG) $(NTFS_READ_IMG) $(BUILD)/x64m-tw
 # other suites have ended. The corpus file is listed as a
 # prerequisite below, with the other corpus files, once CORPUS_ROOT is known.
 X64_HOST_PROGS = 140001E84 140001478
+# 69e (owner rulings V1, V2): the whole program, from its entry, the last
+# suite, XL-HOSTRUN64. Its units file turns the overlay on (the whole does
+# not fit the dictionary), then holds -t units64 of the entry (140001C10) and
+# the three functions reached only by pointer, through _initterm's tables and
+# the unhandled-exception filter's slot.
+X64_HOST_UNITS = 0x140001C10,0x140001910,0x140001CB0,0x1400019F0
 X64H_FTH = $(PRIVATE_REPO)/tests/forth/x64.fth $(PRIVATE_REPO)/tests/forth/xl-block64.fth $(PRIVATE_REPO)/tests/forth/xl-win64.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth $(PRIVATE_REPO)/tests/forth/xl-teb64.fth $(PRIVATE_REPO)/tests/forth/xl-host64.fth \
 	$(BUILD)/x64-hostimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(PRIVATE_REPO)/tests/forth/xl-host64-cases.fth \
 	$(BUILD)/x64-hostfnimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(BUILD)/x64-host-prog.fth $(PRIVATE_REPO)/tests/forth/xl-hostfn64-cases.fth \
 	$(BUILD)/x64-hostximg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-mid.fth $(BUILD)/xc-hostx64.fth $(PRIVATE_REPO)/tests/forth/xl-hostx64-cases.fth \
 	$(BUILD)/x64-ordimg.fth $(BUILD)/xc-dll180.fth $(PRIVATE_REPO)/tests/forth/xl-ord64-cases.fth \
-	$(PRIVATE_REPO)/tests/forth/xl-tebon64-cases.fth
+	$(PRIVATE_REPO)/tests/forth/xl-tebon64-cases.fth \
+	$(BUILD)/x64-hostrunimg.fth $(PRIVATE_REPO)/tests/forth/xl-iterm64.fth $(BUILD)/xc-host64.fth $(PRIVATE_REPO)/tests/forth/xl-host64-check.fth $(PRIVATE_REPO)/tests/forth/xl-ovl64.fth $(BUILD)/x64-host-units.fth $(PRIVATE_REPO)/tests/forth/xl-hostrun64-cases.fth
 TEST_X64H_IMG = $(BUILD)/test-x64h.img
 # $(call X64H_STAGE,FILE,SUITE): the suite's first file.
 define X64H_STAGE
@@ -2795,6 +2802,11 @@ $(BUILD)/x64-hostimg.fth: Makefile | $(BUILD)
 	$(call X64H_STAGE,$(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE,XL-HOST64)
 $(BUILD)/x64-hostfnimg.fth: Makefile | $(BUILD)
 	$(call X64H_STAGE,$(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE,XL-HOSTFN64)
+$(BUILD)/x64-hostrunimg.fth: Makefile | $(BUILD)
+	$(call X64H_STAGE,$(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE,XL-HOSTRUN64)
+$(BUILD)/x64-host-units.fth: $(TRANSLATOR_BIN)
+	{ echo 'ONLY FORTH DEFINITIONS ALSO XL-BLOCK ALSO XL-BLOCK64 HEX'; echo 'RAM-USABLE OV-ON'; \
+	  $(TRANSLATOR_BIN) $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE -t units64 -f $(X64_HOST_UNITS) || exit 1; } > $@.tmp && mv $@.tmp $@
 $(BUILD)/x64-hostximg.fth: $(BUILD)/hostx.exe Makefile
 	$(call X64H_STAGE,$<,XL-HOSTX64)
 # 69e, T2 (owner ruling V6a): XL-ORD64's image, our own, a library based at
@@ -3088,6 +3100,7 @@ $(BUILD)/x64-gdisp-prog.fth: $(call stamp,x64-gdisp-prog.fth,$(X64_GDISP_SLOTS))
 $(BUILD)/x64-fjoin-prog.fth: $(call stamp,x64-fjoin-prog.fth,$(X64_FJOIN_SLOTS) $(X64_FJOIN_REFUSED))
 $(BUILD)/x64-teb-prog.fth: $(call stamp,x64-teb-prog.fth,$(X64_TEB_PROGS))
 $(BUILD)/x64-host-prog.fth: $(call stamp,x64-host-prog.fth,$(X64_HOST_PROGS))
+$(BUILD)/x64-host-units.fth: $(call stamp,x64-host-units.fth,$(X64_HOST_UNITS))
 $(BUILD)/x64-xmmsave-prog.fth: $(call stamp,x64-xmmsave-prog.fth,$(X64_XMMSAVE_PROGS))
 $(BUILD)/x64-jcca-prog.fth: $(call stamp,x64-jcca-prog.fth,$(X64_JCCA_PROGS))
 $(BUILD)/x64-xmmimp-prog.fth: $(call stamp,x64-xmmimp-prog.fth,$(X64_XMMIMP_PROGS))
@@ -3119,7 +3132,7 @@ $(addprefix $(BUILD)/,x64-22220-prog.fth x64-6f0-prog.fth x64-a10-prog.fth \
 	x64-leaf-prog.fth x64-22a8-prog.fth x64-ref-22a8.fth xc-hp64.fth \
 	x64-hfree-prog.fth x64-ref-hfree.fth x64-25090-prog.fth x64-ref-25090.fth x64-shp-prog.fth \
 	x64-ref-shp.fth x64-ref-1c38.fth x64-ref-220f0.fth x64-ref-240fc.fth x64-ref-251b0.fth x64-ref-24838.fth x64-ref-4644.fth): $(HP_NOTEPAD)
-$(addprefix $(BUILD)/,hostx.exe x64-hostimg.fth x64-hostfnimg.fth xc-host64.fth x64-host-prog.fth): $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE
+$(addprefix $(BUILD)/,hostx.exe x64-hostimg.fth x64-hostfnimg.fth x64-hostrunimg.fth xc-host64.fth x64-host-prog.fth x64-host-units.fth): $(CORPUS_ROOT)/hp_19045_hostname/HOSTNAME.EXE
 $(addprefix $(BUILD)/,x64-mcpys-prog.fth x64-ref-mcpys.fth x64-ref-gcall.fth x64-ref-11abc.fth x64-ref-9910.fth x64-ref-6420.fth xc-dell64.fth x64-27314-prog.fth x64-ref-27314.fth \
 	x64-sdell-prog.fth x64-ref-sdell.fth x64-ref-6d00.fth x64-ref-25f50.fth x64-ref-1bc8.fth x64-ref-27440.fth x64-ref-87e0.fth): $(DELL_NOTEPAD)
 # The corpus files make-volume.sh reads (its $$CORPUS/ lines).
