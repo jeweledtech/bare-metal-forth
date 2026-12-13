@@ -1560,14 +1560,14 @@ E820_START = printf 'HEX %s CONSTANT E820-WANT %s CONSTANT E820-ALL DECIMAL\n' $
 test-e820: $(TEST_E820_IMG) $(TEST_REGION_IMG) $(TEST_REGION24_IMG)
 	@PIDF=$(BUILD)/test-e820.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-e820 --base $(TEST_PORT_BASE); \
-	echo "Running suite E820 at -m 256, 64, 48 and 8, REGION at 256, REGION-24 at 24..."; \
-	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); $(call E820_START,8,6E0000,77FC00); \
+	echo "Running suite E820 at -m 256, 64, 48 and 4, REGION at 256, REGION-24 at 24..."; \
+	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); $(call E820_START,4,2E0000,37FC00); \
 	printf 'S" FILE-BROWSER" LOAD-VOCAB\n' > $(BUILD)/test-region-24.start; cat $(TEST_REGION24_IMG).start >> $(BUILD)/test-region-24.start; \
 	timeout --foreground $(T_E820) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 --start $(BUILD)/test-e820-256.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 64 --start $(BUILD)/test-e820-64.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 48 --start $(BUILD)/test-e820-48.start || bad=1; \
-	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-8-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 8 --start $(BUILD)/test-e820-8.start || bad=1; \
+	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-4-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 4 --start $(BUILD)/test-e820-4.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_REGION_IMG) $(COMBINED) tests/forth/region-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 || bad=1; \
 	python3 tests/forth_launch.py $(TEST_REGION24_IMG) $(COMBINED) tests/forth/region-24-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 24 --start $(BUILD)/test-region-24.start || bad=1; \
 	if [ $$bad = 0 ]; then echo "test-e820: PASS (6 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'

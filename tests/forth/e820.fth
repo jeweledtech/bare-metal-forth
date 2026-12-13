@@ -7,15 +7,17 @@
 \ (a): every type-1 byte below 4 GiB, as SeaBIOS gives them at
 \ this -m (QEMU 8.2.2, measured 2026-12-10): (b) FEE0000 (a)
 \ FF7FC00 at 256; 3EE0000 3F7FC00 at 64; 2EE0000 2F7FC00 at
-\ 48; 6E0000 77FC00 at 8. E0 prints the whole kept map and
+\ 48; 2E0000 37FC00 at 4. E0 prints the whole kept map and
 \ both figures (D1a).
 \ RAM-USABLE answers (a) once every fixed row from 1 MB up
 \ lies in type-1 memory (ruling U1, U2). The rows above 8 MB
 \ are placed, not fixed (private FUTURE-TODO 59, rulings P1,
-\ R5), so 48 passes. At 8 the UEFI boot module's row
-\ (400000h-7FFFFFh, fixed) runs past 7E0000, so E7 faults
-\ "RAM too small for memory map" naming it and the entry it
-\ hits, and the suite ends there (ruling R5a).
+\ R5), so 48 passes. The UEFI boot module is placed, not
+\ fixed (private TASK_X64_FIRST_LEAF 70), so 8 and 5 pass.
+\ At 4 the overlay area's row (300000h-3FFFFFh, fixed) runs
+\ past 3E0000, so E7 faults "RAM too small for memory map"
+\ naming it and the entry it hits, and the suite ends there
+\ (ruling R5a).
 \ All values hex.
 \ PRELOAD: FWMEM
 ONLY FORTH DEFINITIONS ALSO FWMEM HEX
