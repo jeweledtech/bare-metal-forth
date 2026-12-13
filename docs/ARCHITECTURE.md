@@ -59,37 +59,24 @@ Address Range           Size        Purpose
                                     2026-11-27 (owner). Not cleared at boot; MIRROR does not save
                                     it (a dictionary snapshot: LOOKINGGLASS restores FE-SIZE
                                     without the text). Checked by tests/forth/mem-map.fth
-0x220000 - 0x22BFFF    48 KB       [fixed] XQ-DIR, the translated programs' directory (private
-                                    TASK_X64_FIRST_LEAF 64): 1000h entries of 12 B, cleared
-                                    by XQREG after XL-MAP64 and at END-SUITE; x64 test images
-                                    only. Checked by XL-VROOM64 M1-M3. 0x22C000-0x23FFFF free
+0x220000 - 0x22BFFF    48 KB       [fixed] The translated programs' directory (private
+                                    TASK_X64_FIRST_LEAF 64); x64 test images only.
+                                    0x22C000-0x23FFFF free
 0x240000 - 0x2FFFFF    768 KB      [fixed] The overlay's store (private TASK_X64_FIRST_LEAF 66, owner
-                                    2026-12-09), XL-OVL64 only: 1000h unit records of 32 B
-                                    (0x240000), the area's chunk map (0x260000, 16 KB), then the
-                                    units' compiled spans (0x264000 on); full: fault 30, "overlay
-                                    store full". Checked by XL-OVL64 M1, M3, M4
-0x300000 - 0x3FFFFF    1 MB max    [fixed] The overlay area (private TASK_X64_FIRST_LEAF 66), XL-OVL64
-                                    only: units brought in from the store and evicted LRU; its
-                                    size OV-SIZE of a RAM figure (ram/256, at most 1 MB). Checked
-                                    by XL-OVL64 M2, M4
+                                    2026-12-09); x64 test images only
+0x300000 - 0x3FFFFF    1 MB max    [fixed] The overlay area (private TASK_X64_FIRST_LEAF 66); x64 test
+                                    images only. Its size follows the RAM figure, at most 1 MB
 0x400000 - 0x7FFFFF    4 MB max    [fixed] UEFI boots: the boot module (block image) moved to MB2_MOVE_TO,
                                     its size from 0x400000 (0x3FC200 at 3968 blocks). Cap: OVMF's
                                     map has no room past 0x800000, so the whole image stays <= 4 MB
                                     (3983 blocks fit, 3984 refused; measured 2026-11-10)
 0x1000000 - 0x23FFFFF   20 MB       [placed] FILE-BROWSER's NTFS maps (MAP-BASE and its offsets); usual slot
-0x2400000 - 0x24FFFFF   1 MB        [placed] S3a's program block (private TASK_S3A_FIRST_TRANSLATED_LEAF, owner
-                                    2026-11-30): one translated program's block, XL-WIN (placed: REGION, private
-                                    FUTURE-TODO 59; XL-STAGE its second half). Free under OVMF (900000-1E93F000
-                                    type 1) and in the HP's UEFI map (100000-741DA000 type 1); QEMU's runs
-                                    have 256 MB. Its overlap case: XL-BLOCK W2 (no row of this table) and
-                                    W3 (no window the kernel owns)
+0x2400000 - 0x24FFFFF   1 MB        [placed] A translated program's block (private
+                                    TASK_S3A_FIRST_TRANSLATED_LEAF, owner 2026-11-30; placed: REGION).
+                                    Free under OVMF (900000-1E93F000 type 1) and in the HP's UEFI
+                                    map (100000-741DA000 type 1); QEMU's runs have 256 MB
 0x2500000 - 0x270BFFF   2 MB+48 KB  [placed] The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
-                                    test-x64t, -x64bt, -x64ct, -x64mt only. TW-P0 0x2500000 and TW-P1
-                                    0x2600000 (1 MB each: the program block's chunks before and
-                                    after a run, or all of it, TW-P0, for a full compare); TW-B
-                                    0x2700000 (a byte per 256-byte chunk); TW-L 0x2701000 (the
-                                    touched list); TW-H0/TW-H1 0x2705000/0x2706000 (the header
-                                    page); TW-O0/TW-O1 0x2708000/0x270A000 (the outside areas).
+                                    a compare area of four test images only.
                                     0x270C000-0x27FFFFF free
 0x2800000 - 0x33FFFFF   12 MB       [placed] Application region, APP-BASE: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
@@ -228,7 +215,7 @@ Block ranges written at run time:
 
 | Range | Disk | Set by | Contents |
 |---|---|---|---|
-| blocks 0-38Eh (LBA E1h-7FEh) | QEMU only: test-x64's second SATA disk, build/ovl-spill.img (port 1) | OV-SPILL! (private xl-ovl64.fth, TASK_X64_FIRST_LEAF 68) | the overlay's spilled unit bodies; per-run scratch, never read across boots; on iron no range is set (private FUTURE-TODO 63) |
+| blocks 0-38Eh (LBA E1h-7FEh) | QEMU only: test-x64's second SATA disk, build/ovl-spill.img (port 1) | private (TASK_X64_FIRST_LEAF 68) | the overlay's per-run scratch, never read across boots; on iron no range is set (private FUTURE-TODO 63) |
 
 ## Interrupt Infrastructure
 
