@@ -36,7 +36,9 @@ FORMS = {
 def forms_in_use():
     """QEMU listen forms that appear in the Makefile and tests/*.py."""
     import glob, re
-    text = open('Makefile').read() + ''.join(open(f).read() for f in glob.glob('tests/*.py'))
+    priv = os.environ.get('PRIVATE_REPO', '../forthos-vocabularies')
+    text = ''.join(open(f).read() for f in ['Makefile'] + glob.glob(priv + '/mk/private-*.mk')
+                   + glob.glob('tests/*.py'))
     use = set()
     if re.search(r"tcp::[0-9$({]", text):
         use.add('tcp::P')

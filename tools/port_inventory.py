@@ -28,7 +28,8 @@ Fails closed: a listen address it cannot resolve is an error.
                                if a recipe in the table does not run
                                $(PORTS_FREE) --recipe <itself> (UNGUARDED)
 A script that is absent (a private-owned script in a public clone) is
-reported as SKIPPED and its committed entries are not compared.
+reported as SKIPPED and its committed entries are not compared; so is a
+test whose recipe is in the private repo's makefiles when they are absent.
 """
 import ast, json, os, re, sys
 
@@ -48,8 +49,15 @@ class Unresolved(Exception):
 
 # ---------------- Makefile ----------------
 
+# The private repo's makefiles, read by the Makefile where their recipes
+# stood when both are there (its PRIVATE_MK test).
+PRIVATE_MK = [os.path.join(PRIVATE, 'mk', n) for n in ('private-a.mk', 'private-b.mk')]
+
+
 def makefile():
     text = open(os.path.join(ROOT, 'Makefile')).read()
+    if all(os.path.exists(f) for f in PRIVATE_MK):
+        text += ''.join('\n' + open(f).read() for f in PRIVATE_MK)
     lines = text.split('\n')
     joined, vars_, recipes = [], {}, {}
     buf, start = '', 0
@@ -379,6 +387,13 @@ def main():
     for s in skipped:
         print(f'SKIPPED: {s} (its committed entries are not compared)')
     absent = {s.split(': ')[0] for s in skipped}
+    # Without the private makefiles the tests named on the stub rule's line
+    # have no recipe here: their committed entries are not compared either.
+    if not all(os.path.exists(f) for f in PRIVATE_MK):
+        for r in makefile()[0].get('PRIVATE_TESTS', '').split():
+            print(f'SKIPPED: {r}: mk/private-a.mk, mk/private-b.mk absent '
+                  '(its committed entries are not compared)')
+            absent |= {r} | {f'{r}/{fx}' for fx in committed.get(r, {})}
     for r in sorted(set(inv) | set(committed)):
         for fx in sorted(set(inv.get(r, {})) | set(committed.get(r, {}))):
             key = f'{r}{"/" + fx if fx != "-" else ""}'
