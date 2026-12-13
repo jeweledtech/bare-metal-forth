@@ -895,8 +895,6 @@ mb2_header_end:
 mb2_stack:      times 128 db 0
 mb2_stack_top:
 mb2_mmap_tag:   dd 0                    ; the memory map tag in the MBI, 0 = none
-mb2_dest:       dd 0, 0                 ; [lo, hi) of the move target
-mb2_quiet:      db 0                    ; 1 = mb2_window prints nothing
 mb2_flags:      db 0                    ; bit 0 multiboot2 boot, bit 1 GRUB passed an EFI tag
     align 4
 fb_addr:        dd 0                    ; UEFI-4 framebuffer (0 = none usable)
@@ -931,11 +929,22 @@ mb2_mmap:       times MB2_MMAP_MAX * 12 db 0
 mmap_from:      db 0                    ; MMAP-FROM: 0 none, 1 multiboot2, 2 E820
     align 4
 
+; What no module or region may take (rg_free, private TASK_X64_FIRST_LEAF
+; 70, owner ruling AG1b), [lo, hi) pairs walked as one table up to
+; mb2_mod_end: the kernel image, its two stacks and the multiboot2 info
+; block (all inside window 1 as measured under OVMF, named all the same),
+; then the windows, then the module's final range.  The info block's pair
+; is [0, 0) on a BIOS boot, as the module's is.
+    align 4
+fit_keep:
+    dd KERNEL_ORG, KERNEL_ORG + KERNEL_PADDED_SIZE
+    dd 0x00000500, DATA_STACK_TOP
+    dd KERNEL_ORG + KERNEL_PADDED_SIZE, RETURN_STACK_TOP
+mb2_mbi:        dd 0, 0                 ; the info block GRUB passed
 ; Windows the kernel owns (docs/ARCHITECTURE.md memory map): data stack,
 ; kernel, return stack, variables, buffers (the console's FB_SHADOW and
 ; FB_DRAWN among them), IDT, dictionary; and the physical allocation pool.
 ; [lo, hi) pairs.
-    align 4
 mb2_windows:
     dd 0x00000500, 0x00080000
     dd 0x00100000, 0x00400000
@@ -945,7 +954,8 @@ MB2_NWINDOWS equ 2
 mb2_mod_start:  dd 0
 mb2_mod_end:    dd 0
 MB2_NOWNED   equ MB2_NWINDOWS + 1
-MB2_MOVE_TO  equ 0x00400000            ; the end of the highest window
+MB2_FIT_FROM equ 0x00400000            ; the module's usual slot, the end of
+                                        ; the highest window (MB2-FIT)
 
 mb2_entry:
     cli
@@ -957,6 +967,10 @@ mb2_entry:
     mov esi, mb2_msg_magic
     cmp edi, MB2_BOOT_MAGIC
     jne mb2_refuse
+    mov [mb2_mbi], ebx                  ; the info block, kept out of MB2-FIT
+    mov eax, ebx
+    add eax, [ebx]
+    mov [mb2_mbi + 4], eax
     ; walk the tags: the first module (3) and the memory map (6)
     lea esi, [ebx + 8]                  ; first tag (after total_size, reserved)
     mov edx, ebx
@@ -1061,6 +1075,15 @@ mb2_entry:
     mov esi, mb2_msg_nomod
     cmp dword [mb2_mod_end], 0
     je mb2_refuse
+    mov esi, mb2_msg_mbi
+    call mb2_puts
+    mov eax, [mb2_mbi]
+    call mb2_hex
+    mov al, '-'
+    call serial_putchar
+    mov eax, [mb2_mbi + 4]
+    call mb2_hex
+    call mb2_crlf
     mov esi, mb2_msg_module
     call mb2_puts
     call mb2_range
@@ -1076,8 +1099,9 @@ mb2_entry:
     loop .report
     ; the module must not sit in a window: GRUB 2.12 puts it at the lowest
     ; free address from 1 MiB (measured: 0x100000, inside the pool), so it
-    ; moves to MB2_MOVE_TO, above every window, if the map gives that range
-    ; as available; otherwise REFUSED
+    ; moves where MB2-FIT finds room in the kept map (its usual slot
+    ; 0x400000, else the first fit on 64 KB from there, as REGION places;
+    ; private TASK_X64_FIRST_LEAF 70, rulings AG1, AG7); otherwise REFUSED
     mov ebx, mb2_windows
     mov ecx, MB2_NWINDOWS
 .modcheck:
@@ -1092,22 +1116,23 @@ mb2_entry:
     loop .modcheck
     jmp .base
 .move:
-    mov eax, MB2_MOVE_TO
-    mov [mb2_dest], eax
-    add eax, [mb2_mod_end]
-    sub eax, [mb2_mod_start]
-    mov [mb2_dest + 4], eax             ; target end
-    mov ebx, mb2_dest
-    mov byte [mb2_quiet], 1
-    call mb2_window                     ; EBP = available bytes in the target
-    mov ecx, [mb2_dest + 4]
-    sub ecx, [mb2_dest]                 ; size
-    mov esi, mb2_msg_noroom
-    cmp ebp, ecx
-    jne mb2_refuse
-    ; the map is not read again, so the copy may overwrite the MBI
-    mov esi, [mb2_mod_start]
-    mov edi, [mb2_dest]
+    mov esi, [mb2_mod_start]            ; the source
+    mov ecx, [mb2_mod_end]
+    sub ecx, esi                        ; the size
+    xor eax, eax
+    mov [mb2_mod_start], eax            ; unplaced while MB2-FIT searches:
+    mov [mb2_mod_end], eax              ; the source may be overlapped
+    mov eax, ecx
+    call mb2_fit                        ; keeps ECX and ESI
+    test eax, eax
+    jz mb2_nofit                        ; (reviewed, not run: U21b)
+    mov edi, eax
+    mov [mb2_mod_start], eax
+    add eax, ecx
+    mov [mb2_mod_end], eax
+    ; the map is not read again, so the copy may overwrite the info block;
+    ; the copy runs backward when the target lies above the source, so an
+    ; overlap (the usual slot over a module from 0x100000) copies whole
     cmp edi, esi
     jbe .forward
     lea esi, [esi + ecx - 1]            ; target above source: copy backward
@@ -1119,10 +1144,6 @@ mb2_entry:
 .forward:
     rep movsb
 .moved:
-    mov eax, [mb2_dest]
-    mov [mb2_mod_start], eax
-    mov eax, [mb2_dest + 4]
-    mov [mb2_mod_end], eax
     mov esi, mb2_msg_moved
     call mb2_puts
     call mb2_range
@@ -1382,11 +1403,22 @@ mb2_owned:
     pop esi
     ret
 
+mb2_nofit:                              ; ECX = the size; prints and halts
+    mov esi, mb2_msg_refused
+    call mb2_puts
+    mov esi, mb2_msg_nofit
+    call mb2_puts
+    mov eax, ecx
+    call mb2_hex
+    mov esi, mb2_msg_close1
+    jmp mb2_refuse.say
+
 mb2_refuse:                             ; ESI -> the reason; prints and halts
     push esi
     mov esi, mb2_msg_refused
     call mb2_puts
     pop esi
+.say:
     call mb2_puts
     call mb2_crlf
 .halt:
@@ -1405,7 +1437,7 @@ mb2_range:                              ; prints mb2_mod_start-mb2_mod_end, CRLF
 
 ; mb2_window: EBX -> [lo, hi).  EBP = the bytes of it the map gives as
 ; available; prints each non-available entry overlapping it, then the
-; window line (unless mb2_quiet).  Entries at or above 4 GiB are ignored;
+; window line.  Entries at or above 4 GiB are ignored;
 ; an end past 4 GiB is clipped to 0xFFFFFFFF.  No map: EBP = 0.
 mb2_window:
     xor ebp, ebp
@@ -1446,8 +1478,6 @@ mb2_window:
     add ebp, edx
     jmp .done_ent
 .collision:
-    cmp byte [mb2_quiet], 0
-    jne .done_ent
     push esi
     mov esi, mb2_msg_coll
     call mb2_puts
@@ -1469,8 +1499,6 @@ mb2_window:
     add esi, edi
     jmp .ent
 .print:
-    cmp byte [mb2_quiet], 0
-    jne .ret
     mov esi, mb2_msg_window
     call mb2_puts
     mov eax, [ebx]
@@ -1546,7 +1574,9 @@ mb2_msg_type:    db ' type ', 0
 mb2_msg_refused: db 'MB2: REFUSED: ', 0
 mb2_msg_magic:   db 'bad multiboot2 magic in EAX', 0
 mb2_msg_nomod:   db 'no module (the blocks image)', 0
-mb2_msg_noroom:  db 'the module lies inside a kernel window and the map has no room above it', 0
+mb2_msg_nofit:   db 'no type-1 run holds the module (size ', 0
+mb2_msg_close1:  db ')', 0
+mb2_msg_mbi:     db 'MB2: info block ', 0
 mb2_msg_moved:   db 'MB2: module moved to ', 0
 mb2_msg_fb:      db 'MB2: framebuffer ', 0
 mb2_msg_rsdp:    db 'MB2: ACPI RSDP bytes ', 0
@@ -3765,9 +3795,11 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
 ; <addr>") and an abort (private TASK_X64_FIRST_LEAF 67, rulings U1, D3,
 ; K1).
 ; The rows docs/ARCHITECTURE.md tags [fixed] from 1 MB to 0x3400000, [lo,
-; hi) each: FE-BUF, XQ-DIR, the overlay's store and area, the UEFI boot
-; module.  The rows above 8 MB (FILE-BROWSER's NTFS maps, S3a's block, the
-; twin, the application region) are [placed]: REGION gives their bases
+; hi) each: FE-BUF, XQ-DIR, the overlay's store and area.  The UEFI boot
+; module is [placed] by the kernel itself at boot (MB2-FIT: its usual slot
+; 0x400000, else the first fit; private TASK_X64_FIRST_LEAF 70).  The rows
+; above 8 MB (FILE-BROWSER's NTFS maps, S3a's block, the twin, the
+; application region) are [placed]: REGION gives their bases
 ; when their vocabularies load (private FUTURE-TODO 59, owner rulings P1,
 ; R4).  RAM-USABLE checks each fixed row lies in type-1 memory or in
 ; [mb2_mod_start, mb2_mod_end), the boot module, which mb2_entry moved
@@ -3781,7 +3813,6 @@ fixed_rows:
     dd 0x00220000, 0x0022C000
     dd 0x00240000, 0x00300000
     dd 0x00300000, 0x00400000
-    dd 0x00400000, 0x00800000
 fixed_rows_end:
 ram_row:        dd 0                    ; RAM-USABLE's refusal: the row,
 ram_ent:        dd 0                    ; the kept entry (0 = none), and
@@ -4001,8 +4032,10 @@ rg_find:
     ret
 
 ; rg_free: EAX = a, ECX = size -> CF clear when [a, a+size) is below 4 GiB,
-; overlaps no fixed row and no placed region, and (with a map) lies in
-; type-1 memory; CF set otherwise.  Keeps EAX and ECX.
+; overlaps no fixed row, nothing in fit_keep (the kernel, its stacks, the
+; info block, the windows, the boot module's final range) and no placed
+; region, and (with a map) lies in type-1 memory; CF set otherwise.  Keeps
+; EAX and ECX.
 rg_free:
     push ebx
     push ecx
@@ -4012,17 +4045,13 @@ rg_free:
     add edx, ecx                        ; the end
     jc .no
     mov ebx, fixed_rows
-.f:
-    cmp ebx, fixed_rows_end
-    jae .p
-    cmp eax, [ebx + 4]
-    jae .fn
-    cmp [ebx], edx
-    jb .no
-.fn:
-    add ebx, 8
-    jmp .f
-.p:
+    mov edi, fixed_rows_end
+    call rg_pairs
+    jc .no
+    mov ebx, fit_keep
+    mov edi, mb2_mod_end + 4
+    call rg_pairs
+    jc .no
     mov ebx, region_ents
     mov edi, [region_n]
 .pl:
@@ -4065,6 +4094,120 @@ rg_free:
     pop ecx
     pop ebx
     ret
+
+; rg_pairs: EBX -> [lo, hi) pairs up to EDI; CF set when one meets
+; [EAX, EDX).  Keeps every register but EBX.
+rg_pairs:
+    cmp ebx, edi
+    jae .none
+    cmp eax, [ebx + 4]
+    jae .n
+    cmp [ebx], edx
+    jb .hit
+.n:
+    add ebx, 8
+    jmp rg_pairs
+.none:
+    clc
+    ret
+.hit:
+    stc
+    ret
+
+; rg_fit: EAX = the first address, ECX = size -> CF clear and EAX = the
+; first base on a 64 KB boundary from there with [base, base+size) free by
+; rg_free, a granule at a time (REGION's first fit, and MB2-FIT's); CF set
+; past 4 GiB, rg_best = the longest run of free granules.  Keeps ECX.
+rg_fit:
+    push edx
+    xor edx, edx
+    mov [rg_run], edx
+    mov [rg_best], edx
+.g:
+    push ecx
+    mov ecx, 0x10000
+    call rg_free
+    pop ecx
+    jc .gap
+    cmp dword [rg_run], 0
+    jne .grow
+    mov [rg_start], eax
+.grow:
+    add dword [rg_run], 0x10000
+    cmp [rg_run], ecx
+    jae .first
+    jmp .step
+.gap:
+    mov edx, [rg_run]
+    cmp edx, [rg_best]
+    jbe .zero
+    mov [rg_best], edx
+.zero:
+    mov dword [rg_run], 0
+.step:
+    add eax, 0x10000
+    jnz .g
+    mov edx, [rg_run]                   ; past 4 GiB: none
+    cmp edx, [rg_best]
+    jbe .none
+    mov [rg_best], edx
+.none:
+    pop edx
+    stc
+    ret
+.first:
+    mov eax, [rg_start]
+    pop edx
+    clc
+    ret
+
+; mb2_fit: EAX = size -> EAX = where the boot module goes, 0 = nowhere: the
+; usual slot MB2_FIT_FROM when it is free by rg_free, else rg_fit from
+; there; 0 with no map.  The boot's move calls it with the module's range
+; unset (its source may be overlapped; the copy is overlap-safe); MB2-FIT
+; ( size -- addr | 0 ) runs it after boot, the module placed, and names a
+; refusal (private TASK_X64_FIRST_LEAF 70, rulings AG1, AG4b, AG7).  Keeps
+; ECX and ESI.
+mb2_fit:
+    push ecx
+    mov ecx, eax
+    xor eax, eax
+    cmp byte [mmap_from], 0
+    je .r
+    mov eax, MB2_FIT_FROM
+    call rg_free
+    jnc .r
+    call rg_fit
+    jnc .r
+    xor eax, eax
+.r:
+    pop ecx
+    ret
+
+DEFCODE "MB2-FIT", MB2_FIT, 0
+    pop eax
+    push esi
+    mov ecx, eax
+    call mb2_fit
+    test eax, eax
+    jnz .r
+    push eax
+    push ecx
+    mov esi, mb2_msg_refused
+    call print_string
+    mov esi, mb2_msg_nofit
+    call print_string
+    pop eax
+    call print_hex
+    mov esi, mb2_msg_close1
+    call print_string
+    mov esi, msg_crlf_ram
+    call print_string
+    pop eax
+.r:
+    pop esi
+    push eax
+    NEXT
 
 ; rg_pname: prints rg_name.
 rg_pname:
@@ -4130,40 +4273,10 @@ region_common:
     jnc .take
     cmp byte [rg_fixed], 0
     jne .taken
-    xor edx, edx                        ; c) first fit from 800000h
-    mov [rg_run], edx
-    mov [rg_best], edx
-    mov eax, 0x800000
-.g:
-    push ecx
-    mov ecx, 0x10000
-    call rg_free
-    pop ecx
-    jc .gap
-    cmp dword [rg_run], 0
-    jne .grow
-    mov [rg_start], eax
-.grow:
-    add dword [rg_run], 0x10000
-    cmp [rg_run], ecx
-    jae .first
-    jmp .step
-.gap:
-    mov edx, [rg_run]
-    cmp edx, [rg_best]
-    jbe .zero
-    mov [rg_best], edx
-.zero:
-    mov dword [rg_run], 0
-.step:
-    add eax, 0x10000
-    jnz .g
-    mov edx, [rg_run]                   ; d) past 4 GiB: refused
-    cmp edx, [rg_best]
-    jbe .refuse
-    mov [rg_best], edx
-.refuse:
-    mov eax, [rg_size]
+    mov eax, 0x800000                   ; c) first fit from 800000h
+    call rg_fit
+    jnc .take
+    mov eax, [rg_size]                  ; d) refused
     mov [region_rsz], eax
     mov eax, [rg_best]
     mov [region_rgap], eax
@@ -4187,8 +4300,6 @@ region_common:
     mov eax, [rg_best]
     call print_hex
     jmp .crlf
-.first:
-    mov eax, [rg_start]
 .take:
     mov edi, [region_n]
     imul edi, edi, 24

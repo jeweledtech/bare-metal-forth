@@ -272,7 +272,7 @@ VOCAB_SOURCES := $(wildcard forth/dict/*.fth) \
                  $(wildcard $(PRIVATE_REPO)/forth/dict/*.fth)
 
 # Create blank 3.875MB blocks disk (3968 x 1K blocks; code store past block 2048, MIRROR 216-535; fonts):
-# with the kernel the image stays under 4 MB, the UEFI module-move cap (forth.asm MB2_MOVE_TO; 3983 max)
+# on a UEFI boot the kernel places the image in the largest free type-1 run (forth.asm MB2-FIT; no 4 MB cap)
 BLOCKS_COUNT = 3968
 # The image depends on what it carries (private TASK_X64_FIRST_LEAF 16a, owner
 # 2026-12-03): every vocabulary source, the catalog writer and the raw

@@ -66,10 +66,13 @@ Address Range           Size        Purpose
                                     2026-12-09); x64 test images only
 0x300000 - 0x3FFFFF    1 MB max    [fixed] The overlay area (private TASK_X64_FIRST_LEAF 66); x64 test
                                     images only. Its size follows the RAM figure, at most 1 MB
-0x400000 - 0x7FFFFF    4 MB max    [fixed] UEFI boots: the boot module (block image) moved to MB2_MOVE_TO,
-                                    its size from 0x400000 (0x3FC200 at 3968 blocks). Cap: OVMF's
-                                    map has no room past 0x800000, so the whole image stays <= 4 MB
-                                    (3983 blocks fit, 3984 refused; measured 2026-11-10)
+0x400000 - 0x7FFFFF    4 MB        [placed] UEFI boots: the boot module (block image), placed by the
+                                    kernel at boot (MB2-FIT, private TASK_X64_FIRST_LEAF 70): this usual
+                                    slot when the map gives it whole as type 1, else the first fit on
+                                    64 KB from 0x400000, off the windows, the kernel, its stacks, the
+                                    multiboot2 info block and the fixed rows. Under OVMF (ACPI NVS at
+                                    0x800000) an image over 4 MB goes to 0x900000. No cap of its own:
+                                    the largest free type-1 run
 0x1000000 - 0x23FFFFF   20 MB       [placed] FILE-BROWSER's NTFS maps (MAP-BASE and its offsets); usual slot
 0x2400000 - 0x24FFFFF   1 MB        [placed] A translated program's block (private
                                     TASK_S3A_FIRST_TRANSLATED_LEAF, owner 2026-11-30; placed: REGION).
@@ -86,7 +89,12 @@ VBE LFB (PhysBasePtr)               BIOS VBE framebuffer when a `vbe` boot set a
 Rows from 1 MB up are tagged. **[fixed]** rows sit at their address on every
 machine; RAM-USABLE checks each lies in type-1 memory (or the UEFI boot
 module's own range) and refuses the boot's map otherwise, so the smallest
-machine is just over 8 MB. **[placed]** rows give their usual slot: the
+machine is just over 4 MB, and on a UEFI boot the module needs a free
+type-1 run of its own size besides. The UEFI boot module's row is placed by
+the kernel at boot, by the same first fit as below but from 0x400000
+(`MB2-FIT ( size -- addr | 0 )`, which also answers after boot and names a
+refusal "MB2: REFUSED: no type-1 run holds the module (size <s>)"); REGION
+keeps off where it went. **[placed]** rows give their usual slot: the
 kernel's `REGION ( usual size c-addr u -- base )` places each when its
 vocabulary loads (private FUTURE-TODO 59): the same name again gives the same
 base (RELOAD-VOCAB); else the usual slot when it lies wholly in type-1 memory
