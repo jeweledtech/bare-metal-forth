@@ -124,7 +124,11 @@ with open(MAKEFILE, 'rb') as f:
 print(f'input sha256 {hashlib.sha256(_raw).hexdigest()}  {MAKEFILE}')
 src = _raw.decode()
 
-targets = sorted(set(re.findall(r'^(test-[A-Za-z0-9_-]+):', src, re.M)))
+targets = set(re.findall(r'^(test-[A-Za-z0-9_-]+):', src, re.M))
+# The tests whose recipes are in the private repo's mk/private.mk are
+# named here on one line, PRIVATE_TESTS, the stub rule's targets.
+_pt = re.search(r'^PRIVATE_TESTS = (.*)$', src, re.M)
+targets = sorted(targets | set(_pt.group(1).split() if _pt else []))
 # The aggregate line, with backslash continuations folded so the
 # gate survives the line being wrapped.  Folded BEFORE the search:
 # a regex that tries to span the continuation inline can succeed
@@ -1306,6 +1310,50 @@ check('raw: no begin line is not a match, and says so',
 _r = _raw(b'FORTHOS\r\n', end=b'')
 check('raw: no end marker is not a match, and says so',
       isinstance(_r, str) and 'PROGRAM-OUT-END' in _r, str(_r))
+
+# The private recipes are not in this Makefile (owner rulings Z2, AE8, AE9,
+# 2026-12-12): the recipes that build and run the private test images are in
+# the private repo's mk/private-a.mk and mk/private-b.mk, each read through
+# an include where its text stood, both on one wildcard test. Without the
+# files each of those tests skips by its guard, and a private build file
+# asked for by name stops with one line.
+print('\nthe private recipes')
+_sl = src.split('\n')
+_inc = [i for i, ln in enumerate(_sl) if 'mk/private-' in ln
+        and not ln.startswith('#') and not ln.startswith('\t')]
+_guard = 'ifeq ($(words $(PRIVATE_MK)),2)'
+check('the Makefile reads $(PRIVATE_REPO)/mk/private-a.mk and mk/private-b.mk through '
+      'one include each, both inside one wildcard test, the stubs in the first\'s '
+      'else branch',
+      len(_inc) == 3
+      and _sl[_inc[0]] == 'PRIVATE_MK := $(wildcard $(PRIVATE_REPO)/mk/private-a.mk '
+      '$(PRIVATE_REPO)/mk/private-b.mk)'
+      and _sl[_inc[1]] == 'include $(PRIVATE_REPO)/mk/private-a.mk'
+      and _sl[_inc[1] - 1] == _guard and _sl[_inc[1] + 1] == 'else'
+      and _sl[_inc[2]] == 'include $(PRIVATE_REPO)/mk/private-b.mk'
+      and _sl[_inc[2] - 1] == _guard and _sl[_inc[2] + 1] == 'endif'
+      and _pt is not None and set(_pt.group(1).split()) <= wired,
+      f'{len(_inc)} lines name them: {[_sl[i] for i in _inc]}')
+_held = [w for w in ('x64_twin_shrink', 'X64H_STAGE', 'xl_calltable.py', '-t prog64',
+                     '-t units64', 'HOSTNAME.EXE', 'tools/x64ref')
+         if w in src]
+_tool = subprocess.run(['git', '-C', ROOT_DIR, 'ls-files', 'tools/x64_twin_shrink.py'],
+                       capture_output=True, text=True).stdout.strip()
+check('the Makefile holds no private recipe, and the tool the private recipes run '
+      'is not tracked here', not _held and not _tool,
+      f'in the Makefile: {_held}; tracked: {_tool!r}')
+with tempfile.TemporaryDirectory() as d:
+    _tb = os.path.join(d, 'build')
+    _r = subprocess.run(['make', '-s', '--no-print-directory', '-f', MAKEFILE,
+                         f'PRIVATE_REPO={os.path.join(d, "absent")}', f'BUILD={_tb}',
+                         f'{_tb}/x64-host-prog.fth'],
+                        cwd=ROOT_DIR, capture_output=True, text=True)
+_o = (_r.stdout + _r.stderr).strip().split('\n')
+check('without the two files a private build file asked for by name stops with one '
+      'line, "<target> needs the private vocabularies (PRIVATE_REPO not found)"',
+      _r.returncode != 0 and _o[0] ==
+      f'{_tb}/x64-host-prog.fth needs the private vocabularies (PRIVATE_REPO not found)'
+      and not any('No rule' in ln for ln in _o), ' | '.join(_o)[-300:])
 
 print(f'\nPassed: {passed}/{passed + failed}')
 if STAMP_EVIDENCE:

@@ -23,6 +23,11 @@ no QEMU is started.
           which make runs even under -n while skipping the dd before it, so
           each level found the image missing and recursed without end;
           test-public-clone took 6275 s in a snapshot).
+  P8 (2)  a private build file asked for by name stops with one line,
+          "<target> needs the private vocabularies (PRIVATE_REPO not found)",
+          and never at "No rule to make target" (the recipes are in the
+          private repo's mk/private-a.mk and mk/private-b.mk; owner ruling
+          Z2, 2026-12-12).
 Every make -n here has N_LIMIT seconds; a timeout fails its check, and each
 command runs in a process group of its own, killed whole on a timeout (a
 timeout used to kill only the top make and leave the chain running).
@@ -43,7 +48,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOTAL = 142
+TOTAL = 144
 N_LIMIT = 10
 
 # The 33 that run in a public clone: 32 on the free kernel, and the host-only
@@ -228,6 +233,15 @@ try:
         check(f'P2 {t}: "{want}", exit 0, no image',
               rc == 0 and got == want and not img,
               f'exit {rc}, last line {got!r}, combined.img {"built" if img else "absent"}')
+
+    print('\nP8: a private build file asked for by name stops with one line')
+    for t in ('build/test-x64h.img', 'build/x64-host-prog.fth'):
+        want = f'{t} needs the private vocabularies (PRIVATE_REPO not found)'
+        rc, out = make([t], PUB, 120)
+        lines = [ln.strip() for ln in out.split('\n') if ln.strip()]
+        check(f'P8 {t}: "{want}", exit not 0', rc != 0 and want in lines
+              and not any('No rule to make target' in ln for ln in lines),
+              f'exit {rc}, last line {last_line(out)!r}')
 
     print('\nP3: the free tier builds the usual names from the free set')
     rc, out = make(['build/kernel.bin', 'build/kernel-free.bin'], PUB, 300)
