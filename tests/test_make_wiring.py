@@ -943,13 +943,15 @@ check('make-test-image --card: the last block defines RUN-CARD, its body RC-QUIE
 # A key's release reaches the machine after the typed line has started to
 # run (found on hardware 2026-12-12: the runner fails a case that ends with
 # a byte in the keyboard's buffer). RC-QUIET empties the buffer and waits
-# until no byte has come for 19 timer ticks, about a second, before
+# until no byte has come for 100 timer ticks, a second at the rate the
+# kernel sets at boot (TICK-HZ-BOOT; 19 at a BIOS's 18.2 a second until
+# 2026-12-13), before
 # anything is read; a held key repeats, so it is waited out.
 check('make-test-image --card: RC-QUIET empties the keyboard\'s buffer and waits until '
-      'no byte has come for 19 timer ticks',
+      'no byte has come for 100 timer ticks',
       ': RC-EMPTY ( -- ) KB-RING-COUNT @ DUP KB-RING-TAIL @ + 15 AND KB-RING-TAIL ! '
       'NEGATE KB-RING-COUNT +! ;' in _body
-      and 'TICK-COUNT @ OVER - 19 < 0= UNTIL' in _body
+      and 'TICK-COUNT @ OVER - 100 < 0= UNTIL' in _body
       and ': RC-QUIET ( -- ) BEGIN RC-WAIT 0= UNTIL ;' in _body, _body[:300])
 check('make-test-image --card: the image is the one made without it plus that one '
       'block, the start line the same; without --card no OUT.card',
