@@ -385,7 +385,9 @@ passed = 0
 # U21a, U21, U21b (private TASK_X64_FIRST_LEAF 70, rulings AG4, AG7): 3,
 # U21a on the product's OVMF boot, U21 and U21b on the stand-in's: 1.
 # A check that did not run counts as not passed.
-EXPECTED = 1 + 4 + 10 + 24 + 1 + 18 + 3
+# T1-T3 (the timer's rate set by the kernel on every boot path): 3 per
+# leg, in common(): 21 per leg, U 27, L 21.
+EXPECTED = 1 + 4 + 10 + 27 + 1 + 21 + 3
 
 
 def check(label, cond, detail=''):
