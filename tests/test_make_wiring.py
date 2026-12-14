@@ -226,7 +226,6 @@ SCRIPT_GRANDFATHERED = {
     'tests/test_ne2000.py': _SCRIPT_UNREVIEWED,
     'tests/test_pci_enum.py': _SCRIPT_UNREVIEWED,
     'tests/test_persist_quick.py': _SCRIPT_UNREVIEWED,
-    'tests/test_pit_timer.py': _SCRIPT_UNREVIEWED,
     'tests/test_ps2_keyboard.py': _SCRIPT_UNREVIEWED,
     'tests/test_ps2_mouse.py': _SCRIPT_UNREVIEWED,
     'tests/test_shutdown.py': _SCRIPT_UNREVIEWED,
