@@ -1084,6 +1084,76 @@ check('without the two files a private build file asked for by name stops with o
       f'{_tb}/x64-host-prog.fth needs the private vocabularies (PRIVATE_REPO not found)'
       and not any('No rule' in ln for ln in _o), ' | '.join(_o)[-300:])
 
+# The kernel's hooks and MARKER-CHECK (owner ruling TM25). A marker's check
+# sweeps the kernel's variables, the dictionary and the stacks, but not the
+# kernel image's own data cells; the cells the kernel runs a word through
+# are asked by name instead. So the list must keep up with the kernel:
+# every DEFVAR whose name ends in -HOOK or -VEC, and every cell whose value
+# reaches execute_xt, is to be read by name ( NAME @ ) in MK-RUN
+# (forth/dict/marker-check.fth) or in RL-VECTORS, which MK-RUN runs
+# (forth/dict/catalog-resolver.fth).
+def _colon_body(rel, word):
+    code = []
+    for ln in open(os.path.join(ROOT_DIR, rel)).read().split('\n'):
+        t = ln.split()
+        if '\\' in t:
+            t = t[:t.index('\\')]
+        code += t
+    i = next((k for k in range(len(code) - 1)
+              if code[k] == ':' and code[k + 1] == word), None)
+    return [] if i is None else code[i:code.index(';', i)]
+
+
+def _kernel_hooks(asm):
+    """{forth name or '<label>': where}: the cells a marker's check must name."""
+    lines = asm.split('\n')
+    forth_name = {}                      # kernel label -> the word that gives it
+    hooks = {}
+    for n, ln in enumerate(lines, 1):
+        m = re.match(r'\s*DEF(?:VAR|CONST)\s+"([^"]+)"\s*,\s*\w+\s*,\s*(\w+)', ln)
+        if m:
+            forth_name[m.group(2)] = m.group(1)
+            if ln.lstrip().startswith('DEFVAR') and re.search(r'-(HOOK|VEC)$', m.group(1)):
+                hooks[m.group(1)] = f'DEFVAR, line {n}'
+    for n, ln in enumerate(lines, 1):
+        if not re.match(r'\s*call\s+execute_xt\b', ln):
+            continue
+        cell = None
+        for back in range(n - 2, max(n - 14, 0), -1):
+            m = re.match(r'\s*mov\s+eax\s*,\s*(.+?)\s*(;.*)?$', lines[back])
+            if m:
+                c = re.match(r'\[(\w+)\]$', m.group(1))
+                cell = c.group(1) if c else None
+                break
+        name = forth_name.get(cell, f'<{cell}>' if cell else f'<line {n}>')
+        hooks.setdefault(name, f'execute_xt, line {n}')
+    return hooks
+
+
+def _named(body, name):
+    return any(body[k] == name and body[k + 1] == '@' for k in range(len(body) - 1))
+
+
+_asm = open(os.path.join(ROOT_DIR, 'src/kernel/forth.asm')).read()
+_mk = (_colon_body('forth/dict/marker-check.fth', 'MK-RUN')
+       + _colon_body('forth/dict/catalog-resolver.fth', 'RL-VECTORS'))
+_hooks = _kernel_hooks(_asm)
+_gap = sorted(f'{k} ({v})' for k, v in _hooks.items() if not _named(_mk, k))
+print('\nthe kernel\'s hooks and a marker\'s check')
+check('MK-RUN runs RL-VECTORS, and the kernel has hooks to ask after',
+      'RL-VECTORS' in _mk and len(_hooks) >= 2, f'{sorted(_hooks)}')
+check('every kernel cell that is a hook (a DEFVAR named -HOOK or -VEC, or a cell run '
+      'through execute_xt) is read by name in MK-RUN or RL-VECTORS',
+      not _gap, 'not named: ' + ', '.join(_gap))
+_fx = _kernel_hooks('DEFVAR "NEW-HOOK", NEW_HOOK, new_hook\n'
+                    'DEFVAR "SEND-VEC", SEND_VEC, send_vec\n'
+                    'DEFVAR "PLAIN", PLAIN, plain\n'
+                    '    mov eax, [odd_cell]\n    test eax, eax\n    call execute_xt\n'
+                    '    mov eax, ebx\n    call execute_xt\n')
+check('the reading itself: a new -HOOK, a new -VEC, a cell with no word and a value '
+      'from no cell are all found; a plain variable is not',
+      sorted(_fx) == ['<line 8>', '<odd_cell>', 'NEW-HOOK', 'SEND-VEC'], f'{sorted(_fx)}')
+
 # The private half (owner rulings Z2c, AE4): the checks that pin the private
 # recipes' file names and order are in the private repo's
 # tests/test_make_wiring_private.py, run here in this script's names when
