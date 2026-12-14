@@ -149,6 +149,10 @@ HAL-BIND-TIMER
 \                     waits for one
 \ Bound here to the kernel's KEY? and
 \ KEY: serial first, then the PS/2 ring.
+\ KEY? reads the serial line status only
+\ where a port answered at boot: the
+\ kernel's own byte, SERIAL-PRESENT
+\ ( -- addr ), 0 where none did.
 \ IN-KEY? means "input is waiting", not
 \ "a character is waiting": it is true
 \ when the ring holds any byte, a key's
