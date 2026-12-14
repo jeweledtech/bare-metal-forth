@@ -142,5 +142,23 @@ HAL-BIND-TIMER
     BEGIN TICKS OVER - R@ < 0= UNTIL
     DROP R> DROP ;
 
+\ ---- Input contract ----
+\ IN-KEY? ( -- flag ) input is waiting;
+\                     takes nothing
+\ IN-KEY  ( -- char ) the next character;
+\                     waits for one
+\ Bound here to the kernel's KEY? and
+\ KEY: serial first, then the PS/2 ring.
+\ IN-KEY? means "input is waiting", not
+\ "a character is waiting": it is true
+\ when the ring holds any byte, a key's
+\ release or a modifier alone among
+\ them, and IN-KEY then waits for a
+\ character.
+HAL-VECTOR IN-KEY?
+HAL-VECTOR IN-KEY
+' KEY? ' IN-KEY? HAL-SET
+' KEY ' IN-KEY HAL-SET
+
 ONLY FORTH DEFINITIONS
 DECIMAL
