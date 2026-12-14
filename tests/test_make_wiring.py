@@ -1084,7 +1084,7 @@ check('without the two files a private build file asked for by name stops with o
 # tests/test_make_wiring_private.py, run here in this script's names when
 # the private repo is there (tests/run_mode.py). Without it the last line
 # says how many were not run.
-PRIVATE_CHECKS = 20
+PRIVATE_CHECKS = 22
 STAMP_EVIDENCE = []
 sys.path.insert(0, os.path.join(ROOT_DIR, 'tests'))
 import run_mode
