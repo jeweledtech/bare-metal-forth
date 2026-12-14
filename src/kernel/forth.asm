@@ -3742,6 +3742,117 @@ DEFCODE "HAL-HEAD", HAL_HEAD, 0
     push hal_head
     NEXT
 
+; MARKER - ( "name" -- ) a checkpoint: running NAME puts the dictionary
+; back as it was before NAME, NAME itself gone, or refuses.  The body:
+; lo (NAME's header: what is freed is [lo, HERE)), n, then n pairs of a
+; cell and the value to put back: LATEST, the vector chain's head,
+; FORTH's newest word, and the newest word of every vocabulary there is,
+; found by walking each chain for vocabularies, those defined inside
+; another among them.  The check before the roll back is Forth
+; (MARKER-CHECK), bound at 'MARKER; with none bound MARKER makes nothing.
+marker_hook:    dd 0
+msg_no_marker:  db 'MARKER: load MARKER-CHECK first', 13, 10, 0
+
+code_DOMARK:                        ; EAX = the marker's XT
+    lea ecx, [eax + 4]
+    mov edx, esp
+    push ecx                        ; its body
+    push edx                        ; the data stack as the caller left it
+    push ebp                        ; and the return stack
+    mov eax, [marker_hook]
+    test eax, eax
+    jz .none
+    jmp [eax]
+.none:                              ; the check was unbound: refuse
+    mov esi, msg_no_marker
+    call print_string
+    jmp abort_common
+
+DEFCODE "MARKER", MARKER, 0
+    call word_
+    cmp dword [marker_hook], 0
+    jne .make
+    push esi
+    mov esi, msg_no_marker
+    call print_string
+    pop esi
+    NEXT
+.make:
+    push dword [VAR_LATEST]
+    call create_
+    mov edi, [VAR_HERE]             ; the marker's XT
+    mov ebx, [VAR_LATEST]           ; its header: lo
+    mov dword [edi], code_DOMARK
+    mov [edi + 4], ebx
+    add edi, 12                     ; the pairs
+    mov dword [edi], VAR_LATEST
+    pop dword [edi + 4]
+    add edi, 8
+    mov eax, hal_head
+    call .pair
+    mov edx, edi                    ; the first chain to walk: FORTH's
+    mov eax, VAR_FORTH_LATEST
+    call .pair
+.chain:
+    cmp edx, edi
+    jae .done
+    mov ecx, [edx + 4]
+    add edx, 8
+.word:
+    jecxz .chain
+    movzx eax, byte [ecx + 4]
+    and eax, F_LENMASK
+    lea eax, [ecx + eax + 8]
+    and eax, ~3                     ; its code field
+    cmp dword [eax], DOVOC
+    jne .next
+    add eax, 4                      ; a vocabulary: its cell
+    call .pair
+.next:
+    mov ecx, [ecx]
+    jmp .word
+.done:
+    mov eax, [VAR_HERE]
+    mov [VAR_HERE], edi
+    sub edi, eax
+    sub edi, 12
+    shr edi, 3
+    mov [eax + 8], edi              ; n
+    NEXT
+.pair:                              ; EAX = a cell: it and its value
+    cmp edi, DICT_LIMIT - 8
+    ja dict_full_
+    mov [edi], eax
+    mov eax, [eax]
+    cmp eax, ebx                    ; the marker's own header:
+    jne .put
+    mov eax, [ebx]                  ; what it links to
+.put:
+    mov [edi + 4], eax
+    add edi, 8
+    ret
+
+; UNMARK - ( body -- ) put back every pair of a marker's body, and HERE
+DEFCODE "UNMARK", UNMARK, 0
+    pop ebx
+    mov ecx, [ebx + 4]
+    lea edx, [ebx + 8]
+.put:
+    jecxz .here
+    mov eax, [edx]
+    mov edi, [edx + 4]
+    mov [eax], edi
+    add edx, 8
+    dec ecx
+    jmp .put
+.here:
+    mov eax, [ebx]
+    mov [VAR_HERE], eax
+    NEXT
+
+DEFVAR "'MARKER", MARKER_HOOK, marker_hook
+DEFCONST "DOMARK", DOMARK_CONST, code_DOMARK
+
 ; HAL phase 0 (docs/TASK_HAL_DISCOVERY.md): read-only discovery.
 ; CPUID ( leaf subleaf -- eax ebx ecx edx )
 DEFCODE "CPUID", CPUID, 0
