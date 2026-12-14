@@ -15,10 +15,12 @@
 \ 100 MS is then 6 ticks. P3: MS-WAIT across the wrap
 \ ends. P4: 100 PIT-INIT, TICK-HZ 100. P5: the timer chip
 \ reads mode 3 (status bits 3-1), as the kernel sets it.
-\ C1: HAL-BIND-TIMER with IRQ0 masked at the interrupt
-\ controller (TIMER-CHECK prints its warning, after a
-\ second of the clock chip) binds TICK-HZ to 0; with IRQ0
-\ back, to 100.
+\ K1: TIMER-POLL, the kernel's tick check without its
+\ warning, gives -1; with IRQ0 masked at the interrupt
+\ controller, 0, after a second of the clock chip. C1:
+\ HAL-BIND-TIMER with IRQ0 masked binds TICK-HZ to 0, and
+\ prints nothing: the kernel's warning at boot is the one
+\ warning; with IRQ0 back, to 100.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO PIT-TIMER DECIMAL
 SUITE HAL-TIMER
 : T-Z ( -- 0 ) 0 ;
@@ -42,6 +44,7 @@ T{ P2 100 T-EL T-67 -> -1 }T
 T{ P3 -3 TICK-COUNT ! 100 MS-WAIT TICKS 100 < -> -1 }T
 T{ P4 100 PIT-INIT TICK-HZ -> 100 }T
 T{ P5 226 67 OUTB 64 INB 14 AND -> 6 }T
+T{ K1 TIMER-POLL T-M TIMER-POLL T-U -> -1 0 }T
 T{ C1 T-M HAL-BIND-TIMER T-U TICK-HZ HAL-BIND-TIMER TICK-HZ
   -> 0 100 }T
 END-SUITE
