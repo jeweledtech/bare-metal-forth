@@ -599,6 +599,28 @@ try:
         check(f'{tag}3 AUTO-DETECT-REPORT says {want!r}', want in b, f'({b.strip()[:160]!r})')
         b = send(s, 'ONLY FORTH DEFINITIONS DECIMAL DEPTH .')
         check(f'{tag}4 DEPTH 0', last_num(b) == '0', f'({b.strip()!r})')
+        # T1-T3: the kernel sets the timer chip at boot on every path, so a
+        # tick is the same length whatever the firmware left (QEMU's
+        # firmwares both leave 18.2 a second).  T2 counts TICK-COUNT over
+        # 3 seconds of the clock chip, each read taken with no update in
+        # progress.  T3: TIMER-CHECK, the check the boot runs once, passes;
+        # with IRQ0 masked at the interrupt controller it prints its
+        # warning and gives 0; IRQ0 is unmasked again in the same line.
+        b = send(s, 'DECIMAL TICK-HZ-BOOT .')
+        check(f'{tag}T1 TICK-HZ-BOOT = 100', last_num(b) == '100', f'({b.strip()!r})')
+        send(s, ': T-U 138 112 OUTB 113 INB 128 AND ; : T-S BEGIN T-U 0= UNTIL 128 112 OUTB 113 INB ; '
+                ': T-E T-S BEGIN DUP T-S <> UNTIL DROP ;')
+        b = send(s, ': T-R T-E TICK-COUNT @ 3 0 DO T-E LOOP TICK-COUNT @ SWAP - 0 112 OUTB ; T-R .')
+        n = last_num(b)
+        check(f'{tag}T2 TICK-COUNT moves 298 to 302 in 3 seconds of the clock chip (100 a second)',
+              n is not None and n.isdigit() and 298 <= int(n) <= 302, f'({b.strip()!r})')
+        b = send(s, 'TIMER-CHECK .')
+        # (TIMER-CHECK first: a kernel without the word stops the line there,
+        # before IRQ0 is masked.)
+        b2 = send(s, 'TIMER-CHECK DROP 33 INB 1 OR 33 OUTB TIMER-CHECK 33 INB 254 AND 33 OUTB . DEPTH .')
+        check(f'{tag}T3 TIMER-CHECK -1; with IRQ0 masked, the warning and 0; DEPTH 0',
+              last_num(b) == '-1' and 'TIMER: no PIT ticks; bind another timer' in b2
+              and b2.split()[-3:-1] == ['0', '0'], f'({b.strip()!r}; {b2.strip()!r})')
         # PCI-TYPES and the xHCI BAR: OVMF puts it above 4 GiB (64-bit BAR,
         # 0xC0_0000_0000, measured 2026-10-12); SeaBIOS below
         b = send(s, 'USING PCI-ENUM PCI-TYPES ONLY FORTH DEFINITIONS')
