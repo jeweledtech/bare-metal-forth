@@ -413,6 +413,10 @@ warns below 4,096 B: `KERNEL_PAD_WARN` beside `KERNEL_PAD_FLOOR` in
 `src/kernel/forth.asm`, printed by `tools/pad_report.py` to stderr. FAT32 is
 not to be put back in the embed list to make a caller work.
 
+**Changed (Brenden, 2026-12-14):** the warning line is 3,584 B, not 4,096.
+The kernel's MARKER left 3,762 B free; the warning is to fire only when room
+actually gets tight. The floor stays 2,048 B.
+
 **Why:** the kernel image is padded to a fixed size and its return stack has
 no slack (`RETURN_STACK_MIN` equals the room left above the pad), so the pad
 cannot grow. On 2026-11-11 it had 4,307 B free and had lost 1,288 B in five

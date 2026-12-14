@@ -13,6 +13,13 @@
 \ makes the checkpoint and UNMARK puts it
 \ back; this decides whether it may.
 \
+\ This vocabulary must be loaded before
+\ the first MARKER (owner ruling TM23).
+\ It is read from blocks, not embedded in
+\ the kernel; until it is loaded MARKER
+\ prints "MARKER: load MARKER-CHECK
+\ first" and makes nothing.
+\
 \ Usage:
 \   S" MARKER-CHECK" LOAD-VOCAB
 \   MARKER TRY   ... definitions ...   TRY
@@ -35,7 +42,8 @@
 \ well (RL-VECTORS: the binding layer's
 \ vectors, ABORT-HOOK, the IRQ table, the
 \ IDT, a load in progress; FOCUS-HOOK;
-\ this check's own cell).
+\ this check's own cell; the block
+\ reader's and writer's cells).
 \
 \ On any hit the marker refuses and
 \ changes nothing. Each hit is a line:
@@ -173,6 +181,8 @@ VARIABLE MK-O
     RL-VECTORS
     FOCUS-HOOK @ S" FOCUS-HOOK" RL-CHK
     'MARKER @ S" MARKER-CHECK" RL-CHK
+    BLK-READ-CELL @ S" block reader" RL-CHK
+    BLK-WRITE-CELL @ S" block writer" RL-CHK
     ." MARKER " RL-LO @ RL-NAMEOF TYPE
     MK-N @ RL-WA @ OR 0=
     MK-F @ IF
