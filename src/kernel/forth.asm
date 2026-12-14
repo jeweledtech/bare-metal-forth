@@ -212,6 +212,19 @@ PIC2_CMD            equ 0xA0        ; Slave PIC command port
 PIC2_DATA           equ 0xA1        ; Slave PIC data port
 PIC_EOI             equ 0x20        ; End-of-interrupt command
 
+; The timer chip (8254), channel 0, which raises IRQ0.  The kernel sets its
+; rate at boot on every path (init_pit), so a tick is the same length
+; whatever the firmware left: a BIOS leaves divisor 65536 (18.2 a second),
+; a UEFI firmware may leave another (one machine: 11932).
+; 1193182 / 11932 = 99.998 ticks a second, 10.00015 ms a tick.
+PIT_CH0             equ 0x40        ; Channel 0 data port
+PIT_CMD             equ 0x43        ; Command port
+PIT_CH0_MODE3       equ 0x36        ; Channel 0, low byte then high, mode 3
+PIT_DIVISOR         equ 11932       ; 2E9Ch
+TICK_HZ_BOOT        equ 100         ; The rate in whole ticks a second
+TIMER_CHECK_TICKS   equ 2           ; timer_check: this many ticks must arrive
+TIMER_CHECK_CAP     equ 4000000     ; ...its polls when the clock chip stands still too
+
 ; IDT (Interrupt Descriptor Table)
 IDT_BASE            equ 0x29400     ; 256 entries x 8 bytes = 2048 bytes (0x29400-0x29BFF)
 IDT_ENTRIES         equ 256
@@ -748,6 +761,7 @@ kernel_start:
 
     ; Initialize interrupt infrastructure (BEFORE sti)
     call init_pic                   ; Remap PIC, mask all IRQs
+    call init_pit                   ; Timer chip: TICK_HZ_BOOT ticks a second
     call init_idt                   ; Build IDT, load IDTR
     sti                             ; Enable interrupts (all IRQs still masked)
 
@@ -814,6 +828,10 @@ kernel_start:
     ; Print welcome message
     mov esi, msg_welcome
     call print_string
+
+    ; Do the timer's ticks arrive?  A named warning if not (no fallback
+    ; here: another timer is the hardware layer's to bind).
+    call timer_check
 
     ; Check for embedded vocabularies to evaluate at boot
     cmp dword [embed_size], 0
@@ -5441,6 +5459,18 @@ DEFCODE "USING", USING, 0
 ; TICK-COUNT - ( -- addr ) Address of ISR tick counter variable
 DEFVAR "TICK-COUNT", TICK_COUNT, isr_tick_count
 
+; TICK-HZ-BOOT - ( -- n ) Ticks a second as the kernel sets the timer at boot
+; (true rate 99.998: PIT_DIVISOR above)
+DEFCONST "TICK-HZ-BOOT", TICK_HZ_BOOT_CONST, TICK_HZ_BOOT
+
+; TIMER-CHECK - ( -- flag ) -1 when the timer's ticks arrive; 0, after the
+; warning "TIMER: no PIT ticks; bind another timer", when none does within
+; a second of the clock chip.  Run once at boot.
+DEFCODE "TIMER-CHECK", TIMER_CHECK, 0
+    call timer_check
+    push eax
+    NEXT
+
 ; IDT-BASE - ( -- addr ) Base address of the IDT
 DEFCONST "IDT-BASE", IDT_BASE_CONST, IDT_BASE
 
@@ -5850,6 +5880,68 @@ print_hex_word:
 ; init_pic - Remap PIC and mask all IRQs
 ; IRQ 0-7 -> INT 0x20-0x27, IRQ 8-15 -> INT 0x28-0x2F
 ; ----------------------------------------------------------------------------
+;; init_pit - Set the timer chip's channel 0 to TICK_HZ_BOOT ticks a second:
+;; mode 3, divisor PIT_DIVISOR, low byte then high.  Called before sti, with
+;; IRQ0 still masked.
+init_pit:
+    push eax
+    mov al, PIT_CH0_MODE3
+    out PIT_CMD, al
+    mov al, PIT_DIVISOR & 0xFF
+    out PIT_CH0, al
+    mov al, PIT_DIVISOR >> 8
+    out PIT_CH0, al
+    pop eax
+    ret
+
+;; timer_check - EAX = -1 once TIMER_CHECK_TICKS more ticks have arrived.
+;; If they have not by the time the clock chip's seconds have changed twice
+;; (a whole second; each read taken with no update in progress), or after
+;; TIMER_CHECK_CAP polls when that chip stands still too: prints
+;; msg_no_ticks and gives EAX = 0.  Interrupts must be on.  Polls, no hlt.
+timer_check:
+    pushad
+    mov ebx, [isr_tick_count]
+    add ebx, TIMER_CHECK_TICKS      ; the count to reach
+    mov ecx, TIMER_CHECK_CAP
+    mov edx, 0x02FF                 ; DH: changes left; DL: last seconds (FF: none read)
+.poll:
+    mov eax, [isr_tick_count]
+    sub eax, ebx
+    jns .ok
+    mov al, 0x8A                    ; status A (bit 7 of the index: NMI off)
+    out 0x70, al
+    in al, 0x71
+    test al, 0x80                   ; update in progress: read nothing
+    jnz .next
+    mov al, 0x80                    ; seconds
+    out 0x70, al
+    in al, 0x71
+    cmp al, dl
+    je .next
+    cmp dl, 0xFF                    ; the first reading only sets DL
+    mov dl, al
+    je .next
+    dec dh
+    jz .none
+.next:
+    dec ecx
+    jnz .poll
+.none:
+    xor al, al
+    out 0x70, al                    ; NMI back on
+    mov esi, msg_no_ticks
+    call print_string
+    mov dword [esp + 28], 0         ; pushad's EAX
+    popad
+    ret
+.ok:
+    xor al, al
+    out 0x70, al
+    mov dword [esp + 28], -1
+    popad
+    ret
+
 init_pic:
     push eax
     push edx
@@ -8394,6 +8486,7 @@ save_state:     dd 0                ; Snapshot: compiler STATE
 save_here:      dd 0                ; Snapshot: dictionary HERE pointer
 save_latest:    dd 0                ; Snapshot: LATEST word pointer
 
+msg_no_ticks:   db 'TIMER: no PIT ticks; bind another timer', 13, 10, 0
 msg_welcome:    db 'Bare-Metal Forth v0.1 - Ship Builders System', 13, 10
 %if DICT_BACKSTOP == 0
                 ; Defeated-backstop images must announce themselves: an
