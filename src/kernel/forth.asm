@@ -8828,7 +8828,9 @@ times ((KERNEL_PADDED_SIZE - ($ - $$)) < KERNEL_PAD_FLOOR) * -1 db 0
 ; Free-pad warning (owner, 2026-11-11): below KERNEL_PAD_WARN bytes free,
 ; tools/pad_report.py prints a WARNING line; the build still succeeds.
 ; An equ emits no bytes.
-KERNEL_PAD_WARN     equ 4096
+; Lowered from 4096 (owner ruling TM24, 2026-12-14): MARKER left 3762 B
+; free; the warning is to fire only when room actually gets tight.
+KERNEL_PAD_WARN     equ 3584
 
 ; Pad kernel to match bootloader's KERNEL_SECTORS (KERNEL_PADDED_SIZE bytes)
 times KERNEL_PADDED_SIZE - ($ - $$) db 0
