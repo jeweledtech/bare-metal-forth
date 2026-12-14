@@ -98,5 +98,46 @@ HAL-VECTOR NET-SEND
 : NET-LEN-OK? ( len -- flag )
     DUP 0E < 0= SWAP 5EA > 0= AND ;
 
+\ ---- Timer contract ----
+\ TICKS   ( -- n )  ticks since boot;
+\                   wraps at 2^32
+\ TICK-HZ ( -- hz ) the tick rate, whole
+\                   ticks a second;
+\                   0 = unknown
+\ MS      ( ms -- ) wait at least ms
+\                   milliseconds
+\ Bound at load: TICKS to the kernel's
+\ count of IRQ0, TICK-HZ to the rate the
+\ kernel set at boot (TICK-HZ-BOOT) when
+\ TIMER-CHECK finds ticks arriving, else
+\ to 0. A timer driver rebinds both
+\ (PIT-TIMER's PIT-INIT rebinds TICK-HZ).
+\ MS waits on TICKS less its start, so a
+\ wrap does not matter: the ticks in ms,
+\ rounded up, and one more, since the
+\ first may come at once. At rate 0 it
+\ prints "MS: tick rate unknown" and
+\ returns at once: it does not wait.
+HAL-VECTOR TICKS
+HAL-VECTOR TICK-HZ
+: TICKS-IRQ0 ( -- n ) TICK-COUNT @ ;
+: TICK-HZ-NONE ( -- hz ) 0 ;
+: HAL-BIND-TIMER ( -- )
+    ['] TICKS-IRQ0 ['] TICKS HAL-SET
+    TIMER-CHECK IF ['] TICK-HZ-BOOT
+    ELSE ['] TICK-HZ-NONE THEN
+    ['] TICK-HZ HAL-SET ;
+HAL-BIND-TIMER
+: MS ( ms -- )
+    TICK-HZ ?DUP 0= IF
+        DROP ." MS: tick rate unknown" CR
+        EXIT
+    THEN
+    OVER 0= IF DROP DROP EXIT THEN
+    UM* 3E8 UM/MOD SWAP 0= 0= - 1+ >R
+    TICKS
+    BEGIN TICKS OVER - R@ < 0= UNTIL
+    DROP R> DROP ;
+
 ONLY FORTH DEFINITIONS
 DECIMAL
