@@ -2322,6 +2322,31 @@ DEFCODE "KEY", KEY, 0       ; ( -- char )
     push eax
     NEXT
 
+; KEY? - ( -- flag ) input is waiting: the keyboard's ring holds a byte
+; (any byte: a key's release or a modifier alone among them), or COM1 is
+; there (serial_present) and its line status says data is ready.  Reads
+; no data port and takes nothing.
+DEFCODE "KEY?", KEYQ, 0
+    xor eax, eax
+    cmp dword [kb_ring_count], 0
+    jne .yes
+    cmp byte [serial_present], 0
+    je .no
+    push edx
+    mov dx, COM1_PORT + 5
+    in al, dx
+    pop edx
+    and eax, 1
+    jz .no
+.yes:
+    or eax, -1
+.no:
+    push eax
+    NEXT
+
+; SERIAL-PRESENT - ( -- addr ) a byte: 0 = no COM1 answered at boot
+DEFVAR "SERIAL-PRESENT", SERIAL_PRESENT, serial_present
+
 DEFCODE "EMIT", EMIT, 0     ; ( char -- )
     pop eax
     call print_char
