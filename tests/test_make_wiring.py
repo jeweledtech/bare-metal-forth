@@ -765,15 +765,16 @@ except Exception as e:
     ok, detail = False, repr(e)
 check('test_snapshot.py fails by name when no free port block is left',
       ok, detail)
-# The snapshot's default lanes (owner 2026-12-06, after the ten-lane trial:
-# 482 s against 548 s at eight): CLONES ?= 10, and ten port blocks exist.
+# The snapshot's default lanes (owner 2026-12-13, after two twelve-lane
+# runs of 490 s each against 546 s at ten; ten was the owner's of
+# 2026-12-06): CLONES ?= 12, and twelve port blocks exist.
 m = re.search(r'^CLONES \?= (\d+)$', open(MAKEFILE).read(), re.M)
 try:
-    tb = snap.pick_bases(10, None, is_free=lambda port, form: True)[0]
+    tb = snap.pick_bases(12, None, is_free=lambda port, form: True)[0]
 except (SystemExit, Exception) as e:
     tb = repr(e)
-check("the snapshot's default is ten lanes (CLONES ?= 10), each with its port block",
-      bool(m) and m.group(1) == '10' and isinstance(tb, list) and len(tb) == 10,
+check("the snapshot's default is twelve lanes (CLONES ?= 12), each with its port block",
+      bool(m) and m.group(1) == '12' and isinstance(tb, list) and len(tb) == 12,
       f'CLONES ?= {m.group(1) if m else "absent"}; port blocks {tb}')
 
 # A block holds its lines with nothing between them, so a line of exactly 64
