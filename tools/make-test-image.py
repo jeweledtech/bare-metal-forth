@@ -71,7 +71,8 @@ starts to run while Enter is still down; its release byte then lands in the
 kernel's keyboard buffer, which nothing in a run reads, and the runner
 fails every case that ends with a byte there (found on hardware
 2026-12-12). RC-QUIET empties the buffer and waits until no byte has come
-for 19 timer ticks (about a second at the timer's 18.2 a second); a held
+for 100 timer ticks (a second at the rate the kernel sets at boot,
+TICK-HZ-BOOT; 19 ticks at a BIOS's 18.2 a second until 2026-12-13); a held
 key repeats, so it is waited out, and its release with it. On the serial
 line no byte comes and the wait is the one second.
 
@@ -340,7 +341,7 @@ def build(product_path, out_path, sources, card=False):
                   '  KB-RING-TAIL ! NEGATE KB-RING-COUNT +! ;',
                   ': RC-WAIT ( -- f ) RC-EMPTY TICK-COUNT @ BEGIN',
                   '  KB-RING-COUNT @ IF DROP -1 EXIT THEN',
-                  '  TICK-COUNT @ OVER - 19 < 0= UNTIL DROP 0 ;',
+                  '  TICK-COUNT @ OVER - 100 < 0= UNTIL DROP 0 ;',
                   ': RC-QUIET ( -- ) BEGIN RC-WAIT 0= UNTIL ;',
                   ': RUN-CARD RC-QUIET'] + body
         if len(clines) > 16 or any(len(ln) > WB.SCREEN_COLS for ln in clines):
