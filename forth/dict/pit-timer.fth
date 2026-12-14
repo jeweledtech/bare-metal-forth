@@ -41,7 +41,10 @@ DECIMAL
 HEX
 
 \ ---- Tick rate storage ----
+\ The rate the kernel set at boot, until
+\ PIT-INIT sets another.
 VARIABLE TICKS/SEC
+TICK-HZ-BOOT TICKS/SEC !
 
 \ ---- PIT Initialization ----
 \ Program Ch0 to desired frequency.
