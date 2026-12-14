@@ -109,22 +109,25 @@ HAL-VECTOR NET-SEND
 \ Bound at load: TICKS to the kernel's
 \ count of IRQ0, TICK-HZ to the rate the
 \ kernel set at boot (TICK-HZ-BOOT) when
-\ TIMER-CHECK finds ticks arriving, else
-\ to 0. A timer driver rebinds both
+\ TIMER-POLL finds ticks arriving, else
+\ to 0, with no warning: the kernel's at
+\ boot is the one. A timer driver rebinds
+\ both
 \ (PIT-TIMER's PIT-INIT rebinds TICK-HZ).
 \ MS waits on TICKS less its start, so a
 \ wrap does not matter: the ticks in ms,
 \ rounded up, and one more, since the
 \ first may come at once. At rate 0 it
+\ waits for nothing and says so: it
 \ prints "MS: tick rate unknown" and
-\ returns at once: it does not wait.
+\ returns at once.
 HAL-VECTOR TICKS
 HAL-VECTOR TICK-HZ
 : TICKS-IRQ0 ( -- n ) TICK-COUNT @ ;
 : TICK-HZ-NONE ( -- hz ) 0 ;
 : HAL-BIND-TIMER ( -- )
     ['] TICKS-IRQ0 ['] TICKS HAL-SET
-    TIMER-CHECK IF ['] TICK-HZ-BOOT
+    TIMER-POLL IF ['] TICK-HZ-BOOT
     ELSE ['] TICK-HZ-NONE THEN
     ['] TICK-HZ HAL-SET ;
 HAL-BIND-TIMER
