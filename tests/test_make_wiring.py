@@ -963,6 +963,10 @@ check('make-test-image --card refuses, by name, a start line that holds a SETUP 
 # test-x64h (what its image reads is pinned in the private half).
 print('\ntest-x64h')
 check('test-x64h is in test:', 'test-x64h' in wired)
+# test-x64s (the same; a private image and target of its own beside
+# test-x64h's, so that one's time and ROOM stay as they are).
+print('\ntest-x64s')
+check('test-x64s is in test:', 'test-x64s' in wired)
 # R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
 # PRELOAD line is the whole image's, so their suites are test-x64h's, and
 # test-forth's image, whose suites' ROOM lines would move, holds none.
