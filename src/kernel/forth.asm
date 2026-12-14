@@ -5471,6 +5471,12 @@ DEFCODE "TIMER-CHECK", TIMER_CHECK, 0
     push eax
     NEXT
 
+; TIMER-POLL - ( -- flag ) TIMER-CHECK without its warning
+DEFCODE "TIMER-POLL", TIMER_POLL, 0
+    call timer_poll
+    push eax
+    NEXT
+
 ; IDT-BASE - ( -- addr ) Base address of the IDT
 DEFCONST "IDT-BASE", IDT_BASE_CONST, IDT_BASE
 
@@ -5899,7 +5905,19 @@ init_pit:
 ;; (a whole second; each read taken with no update in progress), or after
 ;; TIMER_CHECK_CAP polls when that chip stands still too: prints
 ;; msg_no_ticks and gives EAX = 0.  Interrupts must be on.  Polls, no hlt.
+;; timer_poll is the same check and prints nothing.
 timer_check:
+    call timer_poll
+    test eax, eax
+    jnz .said
+    push esi
+    mov esi, msg_no_ticks
+    call print_string
+    pop esi
+.said:
+    ret
+
+timer_poll:
     pushad
     mov ebx, [isr_tick_count]
     add ebx, TIMER_CHECK_TICKS      ; the count to reach
@@ -5930,8 +5948,6 @@ timer_check:
 .none:
     xor al, al
     out 0x70, al                    ; NMI back on
-    mov esi, msg_no_ticks
-    call print_string
     mov dword [esp + 28], 0         ; pushad's EAX
     popad
     ret
