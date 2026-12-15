@@ -9,8 +9,10 @@
 \ reading). H6: 1 MS takes 2. W1: the same wait with
 \ TICK-COUNT set 3 short of its wrap: it ends, the count
 \ small again. U1: TICK-HZ bound to a word giving 0: MS
-\ prints "MS: tick rate unknown" and returns at once,
-\ within a tick, a 5 s wait not made; the rate bound back.
+\ prints "MS: tick rate unknown" and returns at once, a
+\ 5 s wait not made: under 50 ticks, a tenth of it (the
+\ line's print and scroll take 2 ticks or more on a UEFI
+\ framebuffer); the rate bound back.
 \ P1: 50 PIT-INIT binds TICK-HZ to the rate it set. P2:
 \ 100 MS is then 6 ticks. P3: MS-WAIT across the wrap
 \ ends. P4: 100 PIT-INIT, TICK-HZ 100. P5: the timer chip
@@ -37,7 +39,7 @@ T{ H4 0 MS -> }T
 T{ H5 50 T-EL T-67 -> -1 }T
 T{ H6 1 T-EL DUP 1 > SWAP 4 < AND -> -1 }T
 T{ W1 -3 TICK-COUNT ! 50 T-EL T-67 TICKS 100 < -> -1 -1 }T
-T{ U1 ' T-Z ' TICK-HZ HAL-SET TICK-HZ 5000 T-EL 2 <
+T{ U1 ' T-Z ' TICK-HZ HAL-SET TICK-HZ 5000 T-EL 50 <
   ' TICK-HZ-BOOT ' TICK-HZ HAL-SET -> 0 -1 }T
 T{ P1 50 PIT-INIT TICK-HZ TICKS/SEC @ -> 50 50 }T
 T{ P2 100 T-EL T-67 -> -1 }T
