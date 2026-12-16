@@ -123,6 +123,17 @@ else
         module2 /forth.img
         boot
     }
+    # The in-machine test image on a UEFI boot: the same path, the test
+    # image as the kernel's file and as its module. Never the default.
+    menuentry "ForthOS — test image (in-machine tests, UEFI)" {
+        insmod part_gpt
+        insmod fat
+        insmod efi_gop
+        search --no-floppy --set=root --file /forth-test.img
+        multiboot2 /forth-test.img
+        module2 /forth-test.img
+        boot
+    }
     menuentry "Reboot to BIOS Setup" {
         fwsetup
     }

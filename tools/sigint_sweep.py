@@ -337,7 +337,7 @@ CASES = [
     *[(f'fixture/{s}', ['python3', f'tests/{s}.py', str(BASE + 150 + i)], f'{SWEEP_DIR}/fixture-{s}.pid', f'{s}.py',
        {'_FIXTURE': True}, False) for i, s in enumerate((
         'test_catalog_registry', 'test_dump', 'test_ne2000', 'test_pci_enum',
-        'test_pit_timer', 'test_ps2_keyboard', 'test_ps2_mouse', 'test_vga_graphics'))],
+        'test_ps2_keyboard', 'test_ps2_mouse', 'test_vga_graphics'))],
 ]
 
 if __name__ == '__main__':

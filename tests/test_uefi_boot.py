@@ -71,6 +71,32 @@ in the register 2026-10-12.
       at 0x800000 (the type-1 entry at 1 MB ends there): MMAP-FROM 1, and
       RAM-USABLE answers figure (a), every type-1 byte below 4 GiB, with no
       "RAM too small"; DEPTH 0.
+  U21a (OVMF; private TASK_X64_FIRST_LEAF 70, owner rulings AG4a, AG7):
+      the product image still moves to its usual slot, 0x400000; GRUB
+      loads it at 0x100000, so the copy overlaps its source and runs
+      backward.  The module's 32-bit sum, taken in the machine over
+      BLK_IMAGE_BASE and the image's size, equals the image file's.
+  U21 (OVMF; rulings AG1, AG3, AG4, AG7): a stand-in of 5,050,880 bytes
+      (the card image's size: this image, then a fixed pseudo-random
+      fill) on a second replica.  Its usual slot meets OVMF's ACPI NVS at
+      0x800000, so the kernel takes the first fit on 64 KB from 0x400000:
+      `MB2: module moved to 00900000-00DD1200`, no REFUSED, banner and ok,
+      BLK_IMAGE_BASE 900000, the module's sum equal to the stand-in's,
+      RAM-USABLE without "RAM too small"; REGION keeps off the module (a
+      probe whose usual slot is 0x900000 is placed at 0xDE0000, the first
+      granule past it) and MAP-BASE gets its usual slot 0x1000000.
+  U21b (OVMF; ruling AG4b): MB2-FIT ( size -- addr | 0 ), the routine the
+      boot's move uses, on the stand-in's boot.  The host reads the kept
+      map (MB2-MMAP) and the info block's range (`MB2: info block`) and
+      finds the largest run of free 64 KB granules from 0x400000 (type 1,
+      off the windows, the kernel, its stacks, the fixed rows, the info
+      block and the module); MB2-FIT answers that run's start for its
+      size, and 0 with `MB2: REFUSED: no type-1 run holds the module (size
+      <s>)` for one granule more.  The boot's own two-instruction branch
+      from a 0 to mb2_refuse is reviewed, not run: no firmware here can
+      give a map GRUB boots in that holds no run for a module GRUB put in
+      a window (measured: GRUB needs about 20 MB under OVMF, the module
+      at most 7 MB; GRUB's cutmem faults under OVMF).
   U16 / L14: BIOS. reads the type 0 QEMU was told (-smbios type=0,
       vendor=ForthGateBIOS,version=P0.1).
   U9 / L9: PCI-TYPES on the xHCI: under OVMF its 64-bit BAR printed in full,
@@ -356,8 +382,12 @@ passed = 0
 # U19 (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS, the catalog step,
 # owner 2026-12-01): OVMF only, 1: U 23.
 # U20 (private TASK_X64_FIRST_LEAF 67, ruling U3): OVMF only, 1: U 24.
+# U21a, U21, U21b (private TASK_X64_FIRST_LEAF 70, rulings AG4, AG7): 3,
+# U21a on the product's OVMF boot, U21 and U21b on the stand-in's: 1.
 # A check that did not run counts as not passed.
-EXPECTED = 1 + 4 + 10 + 24 + 1 + 18
+# T1-T3 (the timer's rate set by the kernel on every boot path): 3 per
+# leg, in common(): 21 per leg, U 27, L 21.
+EXPECTED = 1 + 4 + 10 + 27 + 1 + 21 + 3
 
 
 def check(label, cond, detail=''):
@@ -481,8 +511,10 @@ try:
     print(f'stick replica {OUT}: GPT, ESP sectors {first}-{last}, BIOS core {nbios} sectors, '
           f'sha256 {hashlib.sha256(open(OUT, "rb").read()).hexdigest()[:16]}')
 
-    def boot(fw):
-        """Boot the replica; return (socket or None, serial text, ok seen)."""
+    def boot(fw, img=OUT, name=None):
+        """Boot a replica (the stick's by default); return (socket or None,
+        serial text, ok seen).  name tags the pidfile, stderr and log."""
+        name = name or fw
         # phase 0 discovery: values no firmware default can produce
         argv = ['qemu-system-x86_64', '-M', 'q35', '-m', '512',
                 '-smbios', 'type=1,manufacturer=ForthGate,product=Phase0',
@@ -493,11 +525,11 @@ try:
             shutil.copy(OVMF_VARS, vars_copy)
             argv += ['-drive', f'if=pflash,format=raw,readonly=on,file={OVMF_CODE}',
                      '-drive', f'if=pflash,format=raw,file={vars_copy}']
-        pf = qemu_pid.pidfile(f'uefi-boot-{fw}')
+        pf = qemu_pid.pidfile(f'uefi-boot-{name}')
         atexit.register(qemu_pid.kill_pidfile, pf)
-        errf = os.path.join(work, f'qemu-{fw}.stderr')
+        errf = os.path.join(work, f'qemu-{name}.stderr')
         q = subprocess.Popen(
-            argv + ['-drive', f'if=none,id=stick,format=raw,file={OUT}',
+            argv + ['-drive', f'if=none,id=stick,format=raw,file={img}',
                     '-device', 'qemu-xhci', '-device', 'usb-storage,drive=stick',
                     '-display', 'none', '-net', 'none', '-no-reboot', '-pidfile', pf,
                     '-monitor', f'tcp:127.0.0.1:{MON},server=on,wait=off',
@@ -507,7 +539,7 @@ try:
         # why (a QEMU that exited, e.g. on an image lock).  wait=on: the guest
         # does not start until this client attaches, so no firmware or GRUB
         # output is lost before the connect.
-        qemu_pid.wait_started(q, pf, [PORT, MON], f'uefi-boot ({fw})', errf)
+        qemu_pid.wait_started(q, pf, [PORT, MON], f'uefi-boot ({name})', errf)
         s, t0 = None, time.time()
         while s is None and time.time() - t0 < 10:
             try:
@@ -533,8 +565,10 @@ try:
             if plain.find(BANNER) >= 0 and plain.rstrip().endswith('ok'):
                 ok = True
                 break
-        open(f'{OUT}.{fw}.serial.log', 'w').write(plain)
-        print(f'[{fw}] serial: {len(plain)} bytes after {time.time() - t0:.0f} s; banner + ok: {ok}')
+            if re.search(r'MB2: REFUSED: [^\r\n]*\r?\n', plain):
+                break                   # the kernel halts after a refusal
+        open(f'{img}.{fw}.serial.log', 'w').write(plain)
+        print(f'[{name}] serial: {len(plain)} bytes after {time.time() - t0:.0f} s; banner + ok: {ok}')
         for l in [l for l in plain.splitlines() if l.startswith('MB2:')]:
             print(f'  | {l}')
         return s, plain, ok, (pf, q)
@@ -565,6 +599,28 @@ try:
         check(f'{tag}3 AUTO-DETECT-REPORT says {want!r}', want in b, f'({b.strip()[:160]!r})')
         b = send(s, 'ONLY FORTH DEFINITIONS DECIMAL DEPTH .')
         check(f'{tag}4 DEPTH 0', last_num(b) == '0', f'({b.strip()!r})')
+        # T1-T3: the kernel sets the timer chip at boot on every path, so a
+        # tick is the same length whatever the firmware left (QEMU's
+        # firmwares both leave 18.2 a second).  T2 counts TICK-COUNT over
+        # 3 seconds of the clock chip, each read taken with no update in
+        # progress.  T3: TIMER-CHECK, the check the boot runs once, passes;
+        # with IRQ0 masked at the interrupt controller it prints its
+        # warning and gives 0; IRQ0 is unmasked again in the same line.
+        b = send(s, 'DECIMAL TICK-HZ-BOOT .')
+        check(f'{tag}T1 TICK-HZ-BOOT = 100', last_num(b) == '100', f'({b.strip()!r})')
+        send(s, ': T-U 138 112 OUTB 113 INB 128 AND ; : T-S BEGIN T-U 0= UNTIL 128 112 OUTB 113 INB ; '
+                ': T-E T-S BEGIN DUP T-S <> UNTIL DROP ;')
+        b = send(s, ': T-R T-E TICK-COUNT @ 3 0 DO T-E LOOP TICK-COUNT @ SWAP - 0 112 OUTB ; T-R .')
+        n = last_num(b)
+        check(f'{tag}T2 TICK-COUNT moves 298 to 302 in 3 seconds of the clock chip (100 a second)',
+              n is not None and n.isdigit() and 298 <= int(n) <= 302, f'({b.strip()!r})')
+        b = send(s, 'TIMER-CHECK .')
+        # (TIMER-CHECK first: a kernel without the word stops the line there,
+        # before IRQ0 is masked.)
+        b2 = send(s, 'TIMER-CHECK DROP 33 INB 1 OR 33 OUTB TIMER-CHECK 33 INB 254 AND 33 OUTB . DEPTH .')
+        check(f'{tag}T3 TIMER-CHECK -1; with IRQ0 masked, the warning and 0; DEPTH 0',
+              last_num(b) == '-1' and 'TIMER: no PIT ticks; bind another timer' in b2
+              and b2.split()[-3:-1] == ['0', '0'], f'({b.strip()!r}; {b2.strip()!r})')
         # PCI-TYPES and the xHCI BAR: OVMF puts it above 4 GiB (64-bit BAR,
         # 0xC0_0000_0000, measured 2026-10-12); SeaBIOS below
         b = send(s, 'USING PCI-ENUM PCI-TYPES ONLY FORTH DEFINITIONS')
@@ -662,6 +718,63 @@ try:
               '(no "RAM too small"), DEPTH 0',
               '1 1F9C8000 ' in b and 'RAM too small' not in b and last_num(b2) == '0',
               f'({b.strip()[-160:]!r}; {b2.strip()!r})')
+
+    # ---- U21a, U21, U21b (private TASK_X64_FIRST_LEAF 70): the module's
+    # place.  The sum: 32-bit little-endian cells added modulo 2^32, the
+    # same on the host and in the machine.
+    def image_sum(b):
+        return sum(struct.unpack(f'<{len(b) // 4}I', b)) & 0xFFFFFFFF
+
+    def module_sum(s, size):
+        send(s, 'ONLY FORTH DEFINITIONS HEX')
+        send(s, ': MSUM ( a n -- s ) OVER + SWAP 0 ROT ROT DO I @ + 4 +LOOP ;')
+        b = send(s, f'28098 @ {size:X} MSUM U. DECIMAL', 90)
+        return last_num(b)
+
+    def fit_keepouts(plain, mod_lo, mod_hi):
+        """What MB2-FIT keeps off, read from forth.asm and the boot's
+        report: the two windows, the kernel, its two stacks, the fixed
+        rows, the info block, the module."""
+        rows = re.search(r'^fixed_rows:\n(.*?)^fixed_rows_end:', asm, re.M | re.S)
+        keep = [(int(a, 16), int(b, 16)) for a, b in
+                re.findall(r'dd 0x([0-9A-Fa-f]+), 0x([0-9A-Fa-f]+)', rows.group(1) if rows else '')]
+        keep += [(0x500, 0x80000), (0x100000, 0x400000), (ORG, ORG + KPS),
+                 (0x500, 0x7C00), (ORG + KPS, 0x28000), (mod_lo, mod_hi)]
+        mi = re.search(r'MB2: info block ([0-9A-F]{8})-([0-9A-F]{8})', plain)
+        if mi:
+            keep.append((int(mi.group(1), 16), int(mi.group(2), 16)))
+        return keep, bool(rows) and bool(mi)
+
+    def largest_run(entries, keep):
+        """The longest run of free 64 KB granules from 0x400000 below 4 GiB,
+        first of its length: (start, length).  A granule is free when it
+        lies wholly in type-1 entries and meets nothing in keep."""
+        ones = sorted((lo, hi) for lo, hi, t in entries if t == 1)
+        top = max((hi for lo, hi in ones), default=0)
+
+        def free(g):
+            e = g + 0x10000
+            if any(g < hi and lo < e for lo, hi in keep):
+                return False
+            at = g
+            for lo, hi in ones:
+                if lo <= at < hi:
+                    at = hi
+                if at >= e:
+                    return True
+            return at >= e
+        best, run, start, g = (0, 0), 0, 0, 0x400000
+        while g < top:
+            if free(g):
+                if run == 0:
+                    start = g
+                run += 0x10000
+                if run > best[1]:
+                    best = (start, run)
+            else:
+                run = 0
+            g += 0x10000
+        return best
 
     def xlwin(s):
         """U19 (OVMF; private TASK_S3B_FIRST_FUNCTION_WITH_CALLS ruling 9):
@@ -855,6 +968,16 @@ try:
         check('I1 BLK_IMAGE_BASE = the module start (after any move)',
               last_num(b) == (final.group(1).lstrip('0') or '0'),
               f'(cell {last_num(b)}, module {final.group(1)}{" moved" if moved else ""})')
+        # U21a: the product's overlapping move to its usual slot
+        size = len(data)
+        got = module_sum(s, size)
+        want = '%X' % image_sum(data)
+        check('U21a the product image moves to its usual slot 00400000 (overlapping its source, '
+              'copied backward); the module\'s sum in the machine equals the image file\'s',
+              bool(mod) and mod.group(1) == '00100000' and bool(moved)
+              and moved.groups() == ('00400000', '%08X' % (0x400000 + size)) and got == want,
+              f'(module {mod.groups() if mod else None}, moved {moved.groups() if moved else None}, '
+              f'sum {got} want {want})')
         common('ovmf', s, 'U')
         # F1: the framebuffer shows what print_char writes
         send(s, 'PAGE')
@@ -916,6 +1039,64 @@ try:
     check('L0 SeaBIOS: banner + ok from the same image', seen_ok)
     if seen_ok:
         common('seabios', s, 'L')
+    s.close()
+    qemu_pid.kill_pidfile(pf[0])
+    pf[1].wait(timeout=10)
+
+    # ---- U21, U21b: the stand-in, OVMF (private TASK_X64_FIRST_LEAF 70) ----
+    BIG = 5050880                       # the card image's size (69f)
+    fill = b''.join(hashlib.sha256(i.to_bytes(4, 'little')).digest()
+                    for i in range((BIG - len(data)) // 32 + 1))[:BIG - len(data)]
+    big = data + fill
+    bigf = os.path.join(work, 'forth-big.img')
+    open(bigf, 'wb').write(big)
+    OUT2 = OUT.replace('.img', '-big.img')
+    shutil.copy(OUT, OUT2)
+    run(['mcopy', '-o', '-i', f'{OUT2}@@{first * 512}', bigf, '::/forth.img'], env=env)
+    print(f'stand-in {BIG} bytes, sha256 {hashlib.sha256(big).hexdigest()[:16]}, sum {image_sum(big):08X}; '
+          f'replica {OUT2}')
+    s, plain, seen_ok, pf = boot('ovmf', OUT2, 'ovmf-big')
+    mod = re.search(r'MB2: module ([0-9A-F]{8})-([0-9A-F]{8})', plain)
+    moved = re.search(r'MB2: module moved to ([0-9A-F]{8})-([0-9A-F]{8})', plain)
+    u21 = {'module': mod.groups() if mod else None, 'moved': moved.groups() if moved else None,
+           'ok': seen_ok, 'refused': [l for l in plain.splitlines() if 'REFUSED' in l]}
+    ok21 = (bool(mod) and mod.groups() == ('00100000', '%08X' % (0x100000 + BIG)) and bool(moved)
+            and moved.groups() == ('00900000', '%08X' % (0x900000 + BIG)) and seen_ok and not u21['refused'])
+    ok21b, d21b = False, '(no boot)'
+    if seen_ok:
+        b = send(s, 'ONLY FORTH DEFINITIONS HEX 28098 @ U. DECIMAL')
+        u21['base'] = last_num(b)
+        u21['sum'], u21['want'] = module_sum(s, BIG), '%X' % image_sum(big)
+        b = send(s, 'ONLY FORTH DEFINITIONS HEX MMAP-FROM . RAM-USABLE . DECIMAL', 30)
+        u21['ram'] = b.strip()[-80:]
+        ok21 = (ok21 and u21['base'] == '900000' and u21['sum'] == u21['want']
+                and 'RAM too small' not in b and re.search(r'\b1 [0-9A-F]+ ok', b) is not None)
+        # U21b: MB2-FIT against the host's reading of the same map
+        send(s, 'HEX : MDUMP MB2-MMAP 0 DO DUP @ U. DUP 4 + @ U. DUP 8 + @ U. CR C + LOOP DROP ;')
+        b = send(s, 'MDUMP DECIMAL', 30)
+        ents = [(int(a, 16), int(c, 16), int(t, 16)) for a, c, t in
+                re.findall(r'^([0-9A-F]+) ([0-9A-F]+) ([0-9A-F]+) *\r?$', b, re.M)]
+        keep, read = fit_keepouts(plain, 0x900000, 0x900000 + BIG)
+        start, size = largest_run(ents, keep)
+        b1 = send(s, f'HEX {size:X} MB2-FIT U. DECIMAL', 30)
+        b2 = send(s, f'HEX {size + 0x10000:X} MB2-FIT U. DECIMAL', 30)
+        line = f'MB2: REFUSED: no type-1 run holds the module (size {size + 0x10000:08X})'
+        ok21b = (bool(ents) and read and size > 0 and last_num(b1) == '%X' % start
+                 and last_num(b2) == '0' and line in b2)
+        d21b = (f'(map {len(ents)} entries, keep-outs read {read}, largest run {start:08X}+{size:X}; '
+                f'{b1.strip()[-60:]!r}; {b2.strip()[-120:]!r})')
+        # AG3: REGION keeps off the module; MAP-BASE at its usual slot
+        b = send(s, 'ONLY FORTH DEFINITIONS HEX 900000 10000 S" PROBE" REGION U. '
+                    '1000000 1400000 S" MAP-BASE" REGION U. DECIMAL', 30)
+        u21['regions'] = re.findall(r'([0-9A-F]+) ([0-9A-F]+) +ok', b)
+        b2 = send(s, 'DEPTH .')
+        ok21 = ok21 and u21['regions'][-1:] == [('DE0000', '1000000')] and last_num(b2) == '0'
+    check('U21 the stand-in (5,050,880 bytes) moves to the first fit 00900000-00DD1200 under OVMF, '
+          'banner + ok, BLK_IMAGE_BASE 900000, its sum equal to the file\'s, RAM-USABLE without '
+          '"RAM too small"; REGION places a probe off the module (DE0000) and MAP-BASE at 1000000; DEPTH 0',
+          ok21, f'({u21})')
+    check('U21b MB2-FIT answers the largest free run\'s start for its size, and 0 with the named '
+          'refusal for one granule more', ok21b, d21b)
     s.close()
     qemu_pid.kill_pidfile(pf[0])
     pf[1].wait(timeout=10)

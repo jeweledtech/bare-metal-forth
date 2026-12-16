@@ -56,10 +56,35 @@ the next. The runner skips a case after a suite's first failure by reading
 up to its `}T`, which it cannot do across a block's end. A case of more
 than 16 lines, or one with no `}T`, is refused, naming the file and line.
 
+With --card the build also writes one more generated block, after every
+other, and OUT.card. The block defines RUN-CARD, a word whose body is the
+start line's pieces (each LOAD-VOCAB, then the THRU), compiled in decimal;
+OUT.card holds the one line a hardware card types in place of the start
+line: `DECIMAL blk LOAD RUN-CARD`. RUN-CARD runs from the prompt, so its
+loads are not nested. The product part, the test blocks and OUT.start are
+exactly as without --card; THRU never covers the new block. Refused, by
+name: a start line with a SETUP or PAYLOAD piece (its word is not found
+when RUN-CARD is compiled) and a block of more than 16 lines.
+
+RUN-CARD's first word is RC-QUIET. A line typed on the machine's keyboard
+starts to run while Enter is still down; its release byte then lands in the
+kernel's keyboard buffer, which nothing in a run reads, and the runner
+fails every case that ends with a byte there (found on hardware
+2026-12-12). RC-QUIET empties the buffer and waits until no byte has come
+for 100 timer ticks (a second at the rate the kernel sets at boot,
+TICK-HZ-BOOT; 19 ticks at a BIOS's 18.2 a second until 2026-12-13); a held
+key repeats, so it is waited out, and its release with it. On the serial
+line no byte comes and the wait is the one second.
+
 Usage:
-  make-test-image.py PRODUCT OUT [SOURCE.fth ...]   build, print first block
+  make-test-image.py [--card] PRODUCT OUT [SOURCE.fth ...]   build, print
+      first block
   make-test-image.py --verify PRODUCT OUT           re-read OUT from disk;
       exit 1 unless its first len(PRODUCT) bytes hash identical to PRODUCT
+  make-test-image.py --start-at MARKER PRODUCT OUT OUT2.start
+      OUT.start with its THRU stopped before the one block that starts with
+      MARKER, then a last typed line reading the banner and from that block
+      on: for an image whose first read is meant to end in an abort
 
 The first test block number is computed, never hard-coded:
   (len(PRODUCT) - HEADER) / 1024, HEADER = boot sector + padded kernel,
@@ -169,7 +194,7 @@ def case_layout(text, path):
     return out
 
 
-def build(product_path, out_path, sources):
+def build(product_path, out_path, sources, card=False):
     product = open(product_path, 'rb').read()
     first = first_block(len(product))
     tag = sha256(product)[:8]
@@ -295,6 +320,37 @@ def build(product_path, out_path, sources):
                      f'over the prompt\'s {limit} (TIB_SIZE - 1); nothing '
                      f'built: {ln[:60]}...')
 
+    card_block, card_line = b'', None
+    if card:
+        if setups or pay_pieces:
+            sys.exit('make-test-image: --card: the start line holds a SETUP or '
+                     'PAYLOAD piece, whose word is not found when RUN-CARD is '
+                     'compiled; nothing built')
+        body, cur = [], ' '
+        for piece in [f'S" {v}" LOAD-VOCAB' for v in preloads]:
+            if len(cur) + 1 + len(piece) > WB.SCREEN_COLS:
+                body.append(cur)
+                cur = ' '
+            cur += ' ' + piece
+        if cur.strip():
+            body.append(cur)
+        body.append(f'  DECIMAL {first} {first + len(src_blocks)} THRU ;')
+        clines = ['\\ RUN-CARD (tools/make-test-image.py --card, generated)',
+                  'DECIMAL',
+                  ': RC-EMPTY ( -- ) KB-RING-COUNT @ DUP KB-RING-TAIL @ + 15 AND',
+                  '  KB-RING-TAIL ! NEGATE KB-RING-COUNT +! ;',
+                  ': RC-WAIT ( -- f ) RC-EMPTY TICK-COUNT @ BEGIN',
+                  '  KB-RING-COUNT @ IF DROP -1 EXIT THEN',
+                  '  TICK-COUNT @ OVER - 100 < 0= UNTIL DROP 0 ;',
+                  ': RC-QUIET ( -- ) BEGIN RC-WAIT 0= UNTIL ;',
+                  ': RUN-CARD RC-QUIET'] + body
+        if len(clines) > 16 or any(len(ln) > WB.SCREEN_COLS for ln in clines):
+            sys.exit(f'make-test-image: --card: RUN-CARD does not fit one block '
+                     f'({len(clines)} lines); nothing built')
+        card_block = WB.source_to_block('\n'.join(clines))
+        card_line = (f'DECIMAL {first + 1 + len(src_blocks) + len(pay_blocks)} '
+                     f'LOAD RUN-CARD')
+
     tmp = out_path + '.tmp'
     with open(tmp, 'wb') as f:
         f.write(product)
@@ -303,7 +359,13 @@ def build(product_path, out_path, sources):
             f.write(b)
         for b in pay_blocks:
             f.write(b)
+        f.write(card_block)
     os.replace(tmp, out_path)
+    if card_line:
+        with open(out_path + '.card', 'w') as f:
+            f.write(card_line + '\n')
+    elif os.path.exists(out_path + '.card'):
+        os.remove(out_path + '.card')
     last = first + len(src_blocks)
     with open(out_path + '.start', 'w') as f:
         f.write('\n'.join(starts) + '\n')
@@ -322,6 +384,8 @@ def build(product_path, out_path, sources):
           if src_blocks else '  source blocks 0')
     for (v, w, fp), piece in zip(payloads, pay_pieces):
         print(f'  payload {os.path.basename(fp)}: {piece}')
+    if card_line:
+        print(f'  card line: {card_line}')
 
 
 def verify(product_path, out_path):
@@ -336,9 +400,50 @@ def verify(product_path, out_path):
     print(f'OK: test image product part = {product_path} ({want[:16]})')
 
 
+def start_at(marker, product_path, img_path, out_path):
+    """A start file for an image whose first read is meant to end in an abort
+    (private TASK_X64_FIRST_LEAF 69r, owner ruling O1): IMG.start's lines with
+    the THRU stopped before the one block that starts with MARKER, then a last
+    typed line that reads the banner again (the launcher checks it in the last
+    line's output) and from that block to the end."""
+    product = open(product_path, 'rb').read()
+    img = open(img_path, 'rb').read()
+    lines = [ln for ln in open(img_path + '.start').read().splitlines() if ln.strip()]
+    m = re.search(r'DECIMAL (\d+) (\d+) THRU$', lines[-1])
+    if not m:
+        sys.exit(f'make-test-image: --start-at: {img_path}.start does not end in a THRU')
+    first, last = int(m.group(1)), int(m.group(2))
+    hits = [first + i for i in range(1, last - first + 1)
+            if img[len(product) + i * BLOCK:].startswith(marker.encode('ascii'))]
+    if len(hits) != 1:
+        sys.exit(f'make-test-image: --start-at: {marker!r} starts '
+                 f'{"no block" if not hits else f"{len(hits)} blocks"} of {img_path}; '
+                 f'it must start exactly one; nothing written')
+    at = hits[0]
+    if at < first + 2:
+        sys.exit(f'make-test-image: --start-at: {marker!r} starts the first source '
+                 f'block; nothing would be read before it')
+    lines[-1] = lines[-1][:m.start()] + f'DECIMAL {first} {at - 1} THRU'
+    lines.append(f'DECIMAL {first} {first} THRU {at} {last} THRU')
+    limit = line_limit()
+    for ln in lines:
+        if len(ln) > limit:
+            sys.exit(f'make-test-image: --start-at: a typed line is {len(ln)} '
+                     f'characters, over the prompt\'s {limit}')
+    with open(out_path + '.tmp', 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.replace(out_path + '.tmp', out_path)
+    for ln in lines:
+        print(f'  start line: {ln}')
+
+
 def main(argv):
     if len(argv) == 3 and argv[0] == '--verify':
         verify(argv[1], argv[2])
+    elif len(argv) == 5 and argv[0] == '--start-at':
+        start_at(argv[1], argv[2], argv[3], argv[4])
+    elif len(argv) >= 3 and argv[0] == '--card' and not argv[1].startswith('-'):
+        build(argv[1], argv[2], argv[3:], card=True)
     elif len(argv) >= 2 and not argv[0].startswith('-'):
         build(argv[0], argv[1], argv[2:])
     else:

@@ -97,6 +97,83 @@ BLK-READ-CELL HAL-VECTOR-AT BLK-READ
 HAL-VECTOR NET-SEND
 : NET-LEN-OK? ( len -- flag )
     DUP 0E < 0= SWAP 5EA > 0= AND ;
+\ NET-RECV ( buf maxlen -- len ) the
+\ next waiting Ethernet frame, copied to
+\ buf: destination, source, type,
+\ payload, no FCS. len is the frame's
+\ length, at most maxlen: a longer frame
+\ is cut to maxlen and its rest is
+\ dropped. 0 = nothing is waiting; it
+\ does not wait. Unbound until a card's
+\ side of it is bound: the NE2000's is
+\ NE2K-RX (ne2k-recv.fth), NE2K-NET-BIND.
+HAL-VECTOR NET-RECV
+
+\ ---- Timer contract ----
+\ TICKS   ( -- n )  ticks since boot;
+\                   wraps at 2^32
+\ TICK-HZ ( -- hz ) the tick rate, whole
+\                   ticks a second;
+\                   0 = unknown
+\ MS      ( ms -- ) wait at least ms
+\                   milliseconds
+\ Bound at load: TICKS to the kernel's
+\ count of IRQ0, TICK-HZ to the rate the
+\ kernel set at boot (TICK-HZ-BOOT) when
+\ TIMER-POLL finds ticks arriving, else
+\ to 0, with no warning: the kernel's at
+\ boot is the one. A timer driver rebinds
+\ both
+\ (PIT-TIMER's PIT-INIT rebinds TICK-HZ).
+\ MS waits on TICKS less its start, so a
+\ wrap does not matter: the ticks in ms,
+\ rounded up, and one more, since the
+\ first may come at once. At rate 0 it
+\ waits for nothing and says so: it
+\ prints "MS: tick rate unknown" and
+\ returns at once.
+HAL-VECTOR TICKS
+HAL-VECTOR TICK-HZ
+: TICKS-IRQ0 ( -- n ) TICK-COUNT @ ;
+: TICK-HZ-NONE ( -- hz ) 0 ;
+: HAL-BIND-TIMER ( -- )
+    ['] TICKS-IRQ0 ['] TICKS HAL-SET
+    TIMER-POLL IF ['] TICK-HZ-BOOT
+    ELSE ['] TICK-HZ-NONE THEN
+    ['] TICK-HZ HAL-SET ;
+HAL-BIND-TIMER
+: MS ( ms -- )
+    TICK-HZ ?DUP 0= IF
+        DROP ." MS: tick rate unknown" CR
+        EXIT
+    THEN
+    OVER 0= IF DROP DROP EXIT THEN
+    UM* 3E8 UM/MOD SWAP 0= 0= - 1+ >R
+    TICKS
+    BEGIN TICKS OVER - R@ < 0= UNTIL
+    DROP R> DROP ;
+
+\ ---- Input contract ----
+\ IN-KEY? ( -- flag ) input is waiting;
+\                     takes nothing
+\ IN-KEY  ( -- char ) the next character;
+\                     waits for one
+\ Bound here to the kernel's KEY? and
+\ KEY: serial first, then the PS/2 ring.
+\ KEY? reads the serial line status only
+\ where a port answered at boot: the
+\ kernel's own byte, SERIAL-PRESENT
+\ ( -- addr ), 0 where none did.
+\ IN-KEY? means "input is waiting", not
+\ "a character is waiting": it is true
+\ when the ring holds any byte, a key's
+\ release or a modifier alone among
+\ them, and IN-KEY then waits for a
+\ character.
+HAL-VECTOR IN-KEY?
+HAL-VECTOR IN-KEY
+' KEY? ' IN-KEY? HAL-SET
+' KEY ' IN-KEY HAL-SET
 
 ONLY FORTH DEFINITIONS
 DECIMAL

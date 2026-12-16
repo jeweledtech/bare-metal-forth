@@ -215,9 +215,11 @@ DECIMAL 50000 CONSTANT TOUT-MAX HEX
     ." Sent" CR
 ;
 
-\ ---- NET-RECV ----
+\ ---- NET-RECV-BLOCKS ----
 \ High-level: receive all blocks, report.
-: NET-RECV  ( -- )
+\ (Not the HAL's NET-RECV, which takes
+\ one frame: ( buf maxlen -- len ).)
+: NET-RECV-BLOCKS  ( -- )
     ." Waiting..." CR
     BLOCKS-RECV
     SAVE-BUFFERS

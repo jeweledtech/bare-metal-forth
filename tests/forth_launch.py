@@ -25,24 +25,51 @@ that stops the image's reading, so the image's last suite) is listed as
 `RESULT <NAME> ABORT case LABEL`, LABEL the last case before the abort.
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
-                       [--mem MB] [--start FILE]
+                       [--mem MB] [--start FILE] [--raw BEGIN END FILE]
+                       [--keys MS] [--net]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
-controller (a private suite that reads a disk, e.g. NTFS). Each test
+controller (a private suite that reads a disk, e.g. NTFS). Given more
+than once, the nth disk goes on port n-1 of the one controller (the
+overlay's spill disk, private TASK_X64_FIRST_LEAF 68). Each test
 image gets its own work folder: forth.d for test.img, <name>.d otherwise.
 
 --mem MB boots with -m MB (default 256). --start FILE types FILE's start
 lines in place of TEST_IMG.start: one image booted at several memory
 sizes, each boot's start line saying what it expects (suite E820,
 private TASK_X64_FIRST_LEAF 67). Flags come after the positional ones.
+
+--raw BEGIN END FILE (private TASK_X64_FIRST_LEAF 69e: a translated
+program's own output, seen from outside the machine): the bytes the serial
+line carries after the one line BEGIN (its CR LF taken) and before the
+text END must be FILE's bytes exactly, CR and LF included; nothing is
+stripped or decoded. One BEGIN line, no more. The bytes are those read
+after the last start line is typed. A mismatch fails the run and shows
+both byte strings in hex.
+
+--net gives the machine one NE2000 card (ne2k_pci) on QEMU's own
+network, shut off from the host's (restrict=on): its gateway, 10.0.2.2,
+still answers ARP, so a suite receives a real frame with no tool on the
+host and no listening port (suite HAL-NET).
+
+--keys MS types the last start line on the machine's own keyboard, not the
+serial line, as a person at the machine does (a hardware card's line): each
+character a key pressed and released, then Enter pressed and released MS
+milliseconds later. Held longer than half a second, Enter repeats every
+100 ms until it is released, as a keyboard's own repeat does. The keys go
+through QEMU's control socket (a file in the image's work folder, no port).
+The serial line is only read. (A key's release reaches the machine after
+the line has started to run; found on hardware 2026-12-12.)
 """
 import hashlib
+import json
 import os
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,15 +81,67 @@ RESULT = re.compile(r'^RESULT (\S+) (PASS|FAIL|ABORT)\b(.*)$')
 FAIL_LINE = re.compile(r'^FAIL (\S+) case ')
 
 
+def raw_check(raw, begin, end, want):
+    """--raw: None when the bytes of raw after the one line BEGIN and
+    before the text END are exactly want; else what is wrong."""
+    b = b'\n' + begin.encode('ascii') + b'\r\n'
+    if raw.count(b) != 1:
+        return f'{raw.count(b)} {begin} line(s), want 1'
+    rest = raw.split(b, 1)[1]
+    k = rest.find(end.encode('ascii'))
+    if k < 0:
+        return f'no {end} after {begin}'
+    if rest[:k] != want:
+        return f'want {want.hex(" ")}, got {rest[:k].hex(" ")}'
+    return None
+
+
+def key_events(sock, events):
+    """One input-send-event over QEMU's control socket; the reply is read."""
+    sock.sendall(json.dumps({'execute': 'input-send-event',
+                             'arguments': {'events': events}}).encode() + b'\n')
+    sock.recv(4096)
+
+
+def key(q, down):
+    return {'type': 'key', 'data': {'down': down, 'key': {'type': 'qcode', 'data': q}}}
+
+
+def type_line(sock, line, hold_ms):
+    """Type line and press Enter; a thread releases Enter after hold_ms."""
+    for ch in line:
+        q = 'spc' if ch == ' ' else 'minus' if ch == '-' else ch.lower()
+        if not (ch == ' ' or ch == '-' or ch.isdigit() or (ch.isalpha() and ch.isupper())):
+            sys.exit(f'forth_launch: --keys cannot type {ch!r}')
+        ev = [key(q, True)]
+        key_events(sock, ([key('shift', True)] if ch.isalpha() else []) + ev)
+        time.sleep(0.03)
+        key_events(sock, [key(q, False)] + ([key('shift', False)] if ch.isalpha() else []))
+        time.sleep(0.03)
+    t0 = time.time()
+    key_events(sock, [key('ret', True)])
+
+    def hold():
+        while time.time() - t0 < hold_ms / 1000.0:
+            time.sleep(0.02 if hold_ms <= 500 or time.time() - t0 < 0.5 else 0.1)
+            if hold_ms > 500 and 0.5 <= time.time() - t0 < hold_ms / 1000.0:
+                key_events(sock, [key('ret', True)])
+        key_events(sock, [key('ret', False)])
+    th = threading.Thread(target=hold, daemon=True)
+    th.start()
+    return th
+
+
 def stamp(what):
     print(f'{what} {time.strftime("%Y-%m-%d %H:%M:%S")}', flush=True)
 
 
 def main(argv):
-    sata = None
-    if '--sata' in argv:
+    satas = []
+    while '--sata' in argv:
         k = argv.index('--sata')
-        sata, argv = argv[k + 1], argv[:k] + argv[k + 2:]
+        satas.append(argv[k + 1])
+        argv = argv[:k] + argv[k + 2:]
     mem, start_path = '256', None
     if '--mem' in argv:
         k = argv.index('--mem')
@@ -70,6 +149,17 @@ def main(argv):
     if '--start' in argv:
         k = argv.index('--start')
         start_path, argv = argv[k + 1], argv[:k] + argv[k + 2:]
+    raw = None
+    if '--raw' in argv:
+        k = argv.index('--raw')
+        raw, argv = (argv[k + 1], argv[k + 2], open(argv[k + 3], 'rb').read()), argv[:k] + argv[k + 4:]
+    keys = None
+    if '--keys' in argv:
+        k = argv.index('--keys')
+        keys, argv = int(argv[k + 1]), argv[:k] + argv[k + 2:]
+    net = '--net' in argv
+    if net:
+        argv = [x for x in argv if x != '--net']
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
@@ -95,12 +185,20 @@ def main(argv):
     qemu_pid.kill_pidfile(pf)
     shutil.copyfile(img, fl)          # run from copies (R6): the
     shutil.copyfile(img, ide)         # built image is never written
-    disk = []
-    if sata:
-        sd = os.path.join(work, 'sata.img')
+    disk = ['-device', 'ich9-ahci,id=ahci0'] if satas else []
+    for n, sata in enumerate(satas):
+        sd = os.path.join(work, 'sata.img' if n == 0 else f'sata{n}.img')
         shutil.copyfile(sata, sd)
-        disk = ['-drive', f'file={sd},format=raw,if=none,id=sata0',
-                '-device', 'ich9-ahci,id=ahci0', '-device', 'ide-hd,drive=sata0,bus=ahci0.0']
+        disk += ['-drive', f'file={sd},format=raw,if=none,id=sata{n}',
+                 '-device', f'ide-hd,drive=sata{n},bus=ahci0.{n}']
+    qmp = os.path.relpath(os.path.join(work, 'qmp.sock'))
+    if keys is not None:
+        if os.path.exists(qmp):
+            os.remove(qmp)
+        disk += ['-qmp', f'unix:{qmp},server=on,wait=off']
+    if net:
+        disk += ['-netdev', 'user,id=n0,ipv6=off,restrict=on',
+                 '-device', 'ne2k_pci,netdev=n0']
     print(f'image {img}  banner wanted TEST-IMAGE {tag}', flush=True)
     for ln in starts:
         print(f'start line: {ln}', flush=True)
@@ -113,6 +211,7 @@ def main(argv):
     qemu_pid.check_launch(q, pf, port, 'test-forth')
     seen, banner, why = {}, None, 'timeout'
     fails = {}                       # suite -> its FAIL ... case lines
+    rawbuf = b''                     # --raw: every byte the main read got
     try:
         s = ser.connect_and_sync(port, budget=60)
         deadline = t0 + timeout
@@ -130,7 +229,16 @@ def main(argv):
                 why = f'start line {k + 1} of {len(starts)}: no ok ({how})'
                 break
         else:
-            s.sendall(starts[-1].encode('ascii') + b'\r')
+            if keys is None:
+                s.sendall(starts[-1].encode('ascii') + b'\r')
+            else:
+                c = socket.socket(socket.AF_UNIX)
+                c.connect(qmp)
+                c.recv(4096)
+                c.sendall(b'{"execute": "qmp_capabilities"}\n')
+                c.recv(4096)
+                print(f'typed on the keyboard, Enter held {keys} ms', flush=True)
+                type_line(c, starts[-1], keys)
         buf = ''
         while why == 'timeout' and time.time() < deadline:
             try:
@@ -140,6 +248,7 @@ def main(argv):
             if not d:
                 why = 'serial closed'
                 break
+            rawbuf += d
             buf += d.decode('ascii', errors='replace')
             *lines, buf = buf.split('\n')
             done = False
@@ -193,6 +302,12 @@ def main(argv):
     for name in seen:
         if name not in want:
             bad.append(f'{name}: not listed in {expected_path}')
+    if raw is not None:
+        r = raw_check(rawbuf, *raw)
+        if r is None:
+            print(f'  match: raw bytes {raw[0]} to {raw[1]}: {raw[2].hex(" ")}', flush=True)
+        else:
+            bad.append(f'raw bytes {raw[0]} to {raw[1]}: {r}')
     for b in bad:
         print(f'  FAIL: {b}', flush=True)
     print(f'test-forth: {"PASS" if not bad else "FAIL"} '

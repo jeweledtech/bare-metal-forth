@@ -124,7 +124,11 @@ with open(MAKEFILE, 'rb') as f:
 print(f'input sha256 {hashlib.sha256(_raw).hexdigest()}  {MAKEFILE}')
 src = _raw.decode()
 
-targets = sorted(set(re.findall(r'^(test-[A-Za-z0-9_-]+):', src, re.M)))
+targets = set(re.findall(r'^(test-[A-Za-z0-9_-]+):', src, re.M))
+# The tests whose recipes are in the private repo's mk/private.mk are
+# named here on one line, PRIVATE_TESTS, the stub rule's targets.
+_pt = re.search(r'^PRIVATE_TESTS = (.*)$', src, re.M)
+targets = sorted(targets | set(_pt.group(1).split() if _pt else []))
 # The aggregate line, with backslash continuations folded so the
 # gate survives the line being wrapped.  Folded BEFORE the search:
 # a regex that tries to span the continuation inline can succeed
@@ -222,7 +226,6 @@ SCRIPT_GRANDFATHERED = {
     'tests/test_ne2000.py': _SCRIPT_UNREVIEWED,
     'tests/test_pci_enum.py': _SCRIPT_UNREVIEWED,
     'tests/test_persist_quick.py': _SCRIPT_UNREVIEWED,
-    'tests/test_pit_timer.py': _SCRIPT_UNREVIEWED,
     'tests/test_ps2_keyboard.py': _SCRIPT_UNREVIEWED,
     'tests/test_ps2_mouse.py': _SCRIPT_UNREVIEWED,
     'tests/test_shutdown.py': _SCRIPT_UNREVIEWED,
@@ -562,18 +565,10 @@ except Exception as e:
 check('test_snapshot.py stops a target past its limit by its recorded PID, '
       'fails it, leaves no process', ok, detail)
 
-# A generated test input depends on what it carries (owner 2026-12-03,
-# private TASK_X64_FIRST_LEAF 16f): build/x64-22220-prog.fth's list of
-# programs is in its recipe, so the Makefile is a prerequisite, and so is the
-# corpus file it translates. 16e's first run used a stale copy.
+# make's own database of rules, read once for the checks below and for
+# the private half.
 db = subprocess.run(['make', '-pRrq', '-f', MAKEFILE, '.WIRING-NONE'],
                     cwd=ROOT_DIR, capture_output=True, text=True).stdout
-m = re.search(r'^build/x64-22220-prog\.fth:(.*)$', db, re.M)
-pre = m.group(1).split() if m else []
-# (17a, the owner's revision: its stamp, not the whole Makefile)
-check('build/x64-22220-prog.fth lists its stamp and the corpus file',
-      'build/stamps/x64-22220-prog.fth.stamp' in pre and any(p.endswith('hp_19045_notepad/notepad.exe')
-                                for p in pre), f'prerequisites {pre}')
 
 # Every generated test input depends on what it carries (owner 2026-12-03,
 # private TASK_X64_FIRST_LEAF 17a): the build/ files in the in-machine test
@@ -647,135 +642,6 @@ for t in inputs:
             named |= {corpus + '/' + p for p in
                       re.findall(r'\$CORPUS/([\w./-]+)', open(sc).read())}
     no_corpus += [f'{t} <- {c}' for c in sorted(named) if c not in pre]
-check(f'no generated test input lists the whole Makefile ({len(inputs)} inputs)',
-      len(inputs) >= 30 and not no_mk, f'{len(no_mk)} do: {" ".join(no_mk)}')
-# 17a, revised by the owner (2026-12-03): each input depends on exactly what
-# carries its inputs. A recipe's list, address or mode in this Makefile is
-# written to a stamp, build/stamps/<name>.stamp, rewritten only when its
-# content changes, and the input depends on it; an unrelated edit rebuilds
-# nothing. The pattern-rule inputs (xl-flagforms-N, xl-flagstores-x,
-# x64-ref-*) carry theirs in their own name.
-CARRIED = ['build/' + n for n in (
-    'leaf-407c67.fth', 'prog-401d33.fth', 'prog-401d14.fth', 'prog-401648.fth',
-    'prog-40429c.fth', 'x64-6f0-prog.fth', 'x64-a10-prog.fth', 'x64-leaf-prog.fth',
-    'x64-22220-prog.fth', 'x64-22a8-prog.fth', 'x64-store-prog.fth', 'x64-store0-prog.fth',
-    'x64-store2-prog.fth', 'x64-heap-prog.fth', 'x64-heap2-prog.fth', 'x64-hfree-prog.fth',
-    'x64-mcpys-prog.fth', 'x64-25090-prog.fth', 'x64-27314-prog.fth', 'x64-shp-prog.fth',
-    'x64-sdell-prog.fth', 'x64-atom-prog.fth', 'x64-stklim-prog.fth', 'x64-sse-prog.fth',
-    'x64-divsh-prog.fth', 'x64-fence-prog.fth', 'x64-ssemv-prog.fth', 'x64-retps-prog.fth', 'x64-reps-prog.fth', 'x64-repsf-prog.fth', 'x64-cpuid-prog.fth', 'x64-xmmsave-prog.fth', 'x64-jcca-prog.fth', 'x64-xmmimp-prog.fth', 'x64-xjunk-prog.fth', 'x64-vroom-prog.fth', 'x64-units-prog.fth', 'x64-units-units.fth', 'x64-ovl-units-u.fth', 'x64-ovl-vroom-u.fth', 'x64-ovl-ovl-u.fth',
-    'xl-flagforms64.fth', 'test.img', 'test-ntfs.img', 'test-x64.img', 'test-x64b.img', 'test-x64c.img',
-    'test-urw-fonts.img', 'test-e820.img')]
-# 18c: a cut that splits one generated whole into two suites is stamped once,
-# and every file it splits depends on that one stamp.
-CUTS = {'x64-ref-store-cut': ['build/x64-ref-store-hi.fth', 'build/x64-ref-store-lo.fth'],
-        'flag-kind-cut': [f'build/xl-flag{k}-{w}.fth' for k in ('forms', 'shifts')
-                          for w in '421']}
-no_stamp, unlisted = [], []
-for t in inputs:
-    pre, rec = _prereqs(rules, t)
-    explicit = bool(rules.get(t, [[], []])[1])
-    text = ' '.join(rec)
-    carries = explicit and bool(re.search(r'-t \w+|\bfor \w+ in\b|make-test-image', text))
-    if carries and t not in CARRIED:
-        unlisted.append(t)
-    if t in CARRIED and f'build/stamps/{os.path.basename(t)}.stamp' not in pre:
-        no_stamp.append(t)
-for cut, files in CUTS.items():
-    for t in files:
-        if f'build/stamps/{cut}.stamp' not in _prereqs(rules, t)[0]:
-            no_stamp.append(f'{t} ({cut})')
-check(f'each input whose recipe carries a list, address or mode depends on its '
-      f'stamp ({len(CARRIED)})', not no_stamp and not unlisted,
-      f'no stamp: {" ".join(no_stamp)}; carries but not named here: {" ".join(unlisted)}')
-# The stamp check's evidence (private TASK_X64_FIRST_LEAF 20f; owner
-# 2026-12-03): each parse's stamp folder is kept in build/wiring-stamps/pNN
-# (cleared here first), and "moved" means the stamp's file time or its
-# content changed. When the check fails, every stamp that moved in each step
-# is printed after the Passed: line (inside the snapshot's last 30 lines),
-# with both times, whether the content is the same, and both contents; the
-# same text goes to build/wiring-stamps/evidence.txt.
-STAMP_KEEP = os.path.join(ROOT_DIR, 'build', 'wiring-stamps')
-STAMP_STEPS, STAMP_EVIDENCE = [], []
-try:
-    shutil.rmtree(STAMP_KEEP, ignore_errors=True)
-    os.makedirs(STAMP_KEEP, exist_ok=True)
-    with tempfile.TemporaryDirectory() as d:
-        tb = os.path.join(d, 'build')
-        nparse = [0]
-
-        def _parse(extra=(), mk=MAKEFILE):
-            subprocess.run(['make', '-s', '--no-print-directory', '-f', mk, f'BUILD={tb}']
-                           + list(extra) + ['--eval', 'pv-stamps: ; @:', 'pv-stamps'],
-                           cwd=ROOT_DIR, capture_output=True, text=True)
-            sd = os.path.join(tb, 'stamps')
-            got = {n: (os.stat(os.path.join(sd, n)).st_mtime_ns,
-                       open(os.path.join(sd, n)).read())
-                   for n in (os.listdir(sd) if os.path.isdir(sd) else [])}
-            nparse[0] += 1
-            keep = os.path.join(STAMP_KEEP, f'p{nparse[0]:02d}')
-            if os.path.isdir(sd):
-                shutil.copytree(sd, keep, copy_function=shutil.copy2)
-            with open(keep + '.args', 'w') as f:
-                f.write(' '.join(list(extra) + ([f'-f {mk}'] if mk != MAKEFILE else [])) + '\n')
-            return got
-
-        def _moved(a, b, step=None):
-            mv = sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))
-            if step:
-                STAMP_STEPS.append((step, a, b, mv))
-            return mv
-        s0 = _parse()
-        same = _moved(s0, _parse(), 'an unchanged parse')
-        progs = _parse(['X64_22220_PROGS=140022220 140023A10'])
-        one = _moved(s0, progs, 'a changed program list (X64_22220_PROGS)')
-        s1 = _parse()
-        lst = _moved(s1, _parse(['URW_FONTS_FTH=tests/forth/runner.fth']),
-                     'a changed image list (URW_FONTS_FTH)')
-        s3 = _parse()
-        cutmv = _moved(s3, _parse(['X64_STORE_CUT=30']), 'a changed store cut (X64_STORE_CUT)')
-        s2 = _parse()
-        mk2 = os.path.join(d, 'Makefile')
-        txt = open(MAKEFILE).read().replace('Running Makefile wiring gate...',
-                                            'Running the Makefile wiring gate...')
-        open(mk2, 'w').write(txt + '\n# an unrelated edit\n')
-        other = _moved(s2, _parse(mk=mk2), 'an unrelated Makefile edit')
-        # A stamp read back with its trailing newline kept (private
-        # TASK_X64_FIRST_LEAF 20i: make 4.3's $(file <) keeps it in some
-        # parses, depending on string lengths) must not be rewritten. Each
-        # stamp gets one more newline; one parse; none may move.
-        s4 = _parse()
-        sd = os.path.join(tb, 'stamps')
-        for n in s4:
-            with open(os.path.join(sd, n), 'a') as f:
-                f.write('\n')
-        s4 = {n: (os.stat(os.path.join(sd, n)).st_mtime_ns,
-                  open(os.path.join(sd, n)).read()) for n in s4}
-        kept = _moved(s4, _parse(), 'a stamp read back with its newline kept')
-    ok = (len(s0) == len(CARRIED) + len(CUTS) and not same
-          and one == ['x64-22220-prog.fth.stamp'] and lst == ['test-urw-fonts.img.stamp']
-          and cutmv == ['x64-ref-store-cut.stamp', 'x64-store-prog.fth.stamp',
-                        'x64-store0-prog.fth.stamp']
-          and not other and not kept)
-    detail = (f'{len(s0)} stamps; unchanged parse moved {same}; a changed program list '
-              f'moved {one}; a changed image list moved {lst}; a changed store cut moved '
-              f'{cutmv}; an unrelated edit moved {other}; with a newline kept moved '
-              f'{len(kept)} of {len(s4)}')
-except Exception as e:
-    ok, detail = False, repr(e)
-check('a changed list moves its one stamp, a changed cut both its parts; an unrelated '
-      'Makefile edit moves none, nor a stamp read back with its newline kept',
-      ok, detail)
-if not ok:
-    for step, a, b, mv in STAMP_STEPS:
-        for n in mv:
-            ta, ca = a.get(n, (None, None))
-            tb_, cb = b.get(n, (None, None))
-            STAMP_EVIDENCE += [
-                f'{step}: {n} time {ta} -> {tb_}, content '
-                + ('the same' if ca == cb else 'differs'),
-                f'  before: {ca!r}', f'  after:  {cb!r}']
-    with open(os.path.join(STAMP_KEEP, 'evidence.txt'), 'w') as f:
-        f.write('\n'.join(STAMP_EVIDENCE) + '\n')
 check('every generated test input lists the corpus files it reads',
       not no_corpus, f'{len(no_corpus)} missing: {"; ".join(no_corpus)}')
 no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
@@ -898,15 +764,16 @@ except Exception as e:
     ok, detail = False, repr(e)
 check('test_snapshot.py fails by name when no free port block is left',
       ok, detail)
-# The snapshot's default lanes (owner 2026-12-06, after the ten-lane trial:
-# 482 s against 548 s at eight): CLONES ?= 10, and ten port blocks exist.
+# The snapshot's default lanes (owner 2026-12-13, after two twelve-lane
+# runs of 490 s each against 546 s at ten; ten was the owner's of
+# 2026-12-06): CLONES ?= 12, and twelve port blocks exist.
 m = re.search(r'^CLONES \?= (\d+)$', open(MAKEFILE).read(), re.M)
 try:
-    tb = snap.pick_bases(10, None, is_free=lambda port, form: True)[0]
+    tb = snap.pick_bases(12, None, is_free=lambda port, form: True)[0]
 except (SystemExit, Exception) as e:
     tb = repr(e)
-check("the snapshot's default is ten lanes (CLONES ?= 10), each with its port block",
-      bool(m) and m.group(1) == '10' and isinstance(tb, list) and len(tb) == 10,
+check("the snapshot's default is twelve lanes (CLONES ?= 12), each with its port block",
+      bool(m) and m.group(1) == '12' and isinstance(tb, list) and len(tb) == 12,
       f'CLONES ?= {m.group(1) if m else "absent"}; port blocks {tb}')
 
 # A block holds its lines with nothing between them, so a line of exactly 64
@@ -1003,7 +870,318 @@ rc, out = catalog_on(['\\ CATALOG: JOINTEST', '\\ the same, broken',
 check('write-catalog builds the same vocabulary with the line broken',
       rc == 0, out.strip()[-240:])
 
-print(f'\nPassed: {passed}/{passed + failed}')
+# test-x64mt (what its image reads is pinned in the private half).
+print("\ntest-x64mt")
+check('test-x64mt is in test:', 'test-x64mt' in wired)
+
+# A start file of two typed lines (private TASK_X64_FIRST_LEAF 69r, owner
+# rulings N1d, O1) is make-test-image.py --start-at's: the second line
+# begins at the one block that starts with the marker line.
+print('\nmake-test-image --start-at')
+_mk = os.path.join(ROOT, 'tools', 'make-test-image.py')
+with tempfile.TemporaryDirectory() as d:
+    prod, img = os.path.join(d, 'p.bin'), os.path.join(d, 't.img')
+    open(prod, 'wb').write(b'P' * 512)
+    blk = lambda t: t.encode().ljust(64) + b' ' * 960
+    open(img, 'wb').write(b'P' * 512 + blk('banner') + blk('\\ one') + blk('\\ two')
+                          + blk('\\ check.fth - last'))
+    open(img + '.start', 'w').write('S" V" LOAD-VOCAB\nDECIMAL 70 73 THRU\n')
+    def _at(marker):
+        r = subprocess.run([sys.executable, _mk, '--start-at', marker, prod, img,
+                            os.path.join(d, 'o.start')], capture_output=True, text=True)
+        got = open(os.path.join(d, 'o.start')).read() if r.returncode == 0 else ''
+        return r.returncode, got, r.stdout + r.stderr
+    rc, got, out = _at('\\ check.fth ')
+    check('make-test-image --start-at: the first read stops before the marked block, '
+          'the last typed line reads the banner and from that block on',
+          rc == 0 and got == 'S" V" LOAD-VOCAB\nDECIMAL 70 72 THRU\n'
+          'DECIMAL 70 70 THRU 73 73 THRU\n', (got or out)[-200:])
+    rc, got, out = _at('\\ absent ')
+    check('make-test-image --start-at refuses a marker no block starts with, by name',
+          rc != 0 and 'absent' in out and 'no block' in out, out[-200:])
+    rc, got, out = _at('\\ ')
+    check('make-test-image --start-at refuses a marker more than one block starts with',
+          rc != 0 and '3 blocks' in out, out[-200:])
+
+# --card (private TASK_X64_FIRST_LEAF, slice (f); owner rulings Y7, Y7a): a
+# card types no long start line. The build writes one more generated block,
+# after every other, holding `: RUN-CARD ... ;`, its body the start line's
+# pieces, and OUT.card, the one short line the card carries: DECIMAL, that
+# block's number, LOAD RUN-CARD. The product part and the start line are as
+# without it.
+def _card(lines, card=True):
+    with tempfile.TemporaryDirectory() as td:
+        prod, src = os.path.join(td, 'prod.img'), os.path.join(td, 'x.fth')
+        out = os.path.join(td, 'out.img')
+        open(prod, 'wb').write(bytes(115200 + 4096))
+        open(src, 'w').write('\n'.join(lines) + '\n')
+        r = subprocess.run([sys.executable, _mk] + (['--card'] if card else [])
+                           + [prod, out, src], capture_output=True, text=True)
+        rd = lambda q, m='r': open(q, m).read() if os.path.exists(q) else None
+        return (r.returncode, r.stdout + r.stderr, rd(out, 'rb'), rd(out + '.start'),
+                rd(out + '.card'))
+
+
+_src = ['\\ PRELOAD: SHA256', '\\ PRELOAD: RTC', ': X 1 ;']
+rc0, out0, img0, st0, cd0 = _card(_src, card=False)
+rc1, out1, img1, st1, cd1 = _card(_src)
+_m = re.match(r'^DECIMAL (\d+) (\d+) THRU$', (st0 or '').split('LOAD-VOCAB ')[-1].strip())
+_blk = int(_m.group(2)) + 1 if _m else -1
+check('make-test-image --card: OUT.card is the one line DECIMAL <block> LOAD RUN-CARD, '
+      'the block the one after the last the start line reads',
+      rc1 == 0 and cd1 == f'DECIMAL {_blk} LOAD RUN-CARD\n'
+      and f'card line: DECIMAL {_blk} LOAD RUN-CARD' in out1, (cd1 or out1)[-200:])
+_cb = (img1 or b'')[-1024:].decode('ascii', 'replace')
+_rows = [_cb[i:i + 64].rstrip() for i in range(0, 1024, 64)]
+_body = ' '.join(r.strip() for r in _rows if r and not r.startswith('\\'))
+check('make-test-image --card: the last block defines RUN-CARD, its body RC-QUIET, '
+      'then the start line\'s pieces in order, compiled in decimal',
+      rc1 == 0 and st0 is not None
+      and _body.startswith('DECIMAL : RC-EMPTY ')
+      and _body.endswith(': RUN-CARD RC-QUIET ' + st0.strip() + ' ;'), _body[-200:])
+# A key's release reaches the machine after the typed line has started to
+# run (found on hardware 2026-12-12: the runner fails a case that ends with
+# a byte in the keyboard's buffer). RC-QUIET empties the buffer and waits
+# until no byte has come for 100 timer ticks, a second at the rate the
+# kernel sets at boot (TICK-HZ-BOOT; 19 at a BIOS's 18.2 a second until
+# 2026-12-13), before
+# anything is read; a held key repeats, so it is waited out.
+check('make-test-image --card: RC-QUIET empties the keyboard\'s buffer and waits until '
+      'no byte has come for 100 timer ticks',
+      ': RC-EMPTY ( -- ) KB-RING-COUNT @ DUP KB-RING-TAIL @ + 15 AND KB-RING-TAIL ! '
+      'NEGATE KB-RING-COUNT +! ;' in _body
+      and 'TICK-COUNT @ OVER - 100 < 0= UNTIL' in _body
+      and ': RC-QUIET ( -- ) BEGIN RC-WAIT 0= UNTIL ;' in _body, _body[:300])
+check('make-test-image --card: the image is the one made without it plus that one '
+      'block, the start line the same; without --card no OUT.card',
+      rc0 == 0 and rc1 == 0 and img1 is not None and img0 is not None
+      and img1[:-1024] == img0 and st1 == st0 and cd0 is None, out1[-200:])
+rc2, out2, _i, _s, cd2 = _card(['\\ PRELOAD: SHA256', '\\ SETUP: SHA256 GO', ': X 1 ;'])
+check('make-test-image --card refuses, by name, a start line that holds a SETUP or '
+      'PAYLOAD piece (its word is not found when RUN-CARD is compiled)',
+      rc2 != 0 and '--card' in out2 and 'SETUP' in out2 and cd2 is None, out2[-200:])
+
+# test-x64h (what its image reads is pinned in the private half).
+print('\ntest-x64h')
+check('test-x64h is in test:', 'test-x64h' in wired)
+# test-x64s (the same; a private image and target of its own beside
+# test-x64h's, so that one's time and ROOM stay as they are).
+print('\ntest-x64s')
+check('test-x64s is in test:', 'test-x64s' in wired)
+# test-x64n (the same; a private image and target of its own beside
+# test-x64h's and test-x64s's, so that their time and ROOM stay as they are).
+print('\ntest-x64n')
+check('test-x64n is in test:', 'test-x64n' in wired)
+# R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
+# PRELOAD line is the whole image's, so their suites are test-x64h's, and
+# test-forth's image, whose suites' ROOM lines would move, holds none.
+check('test-forth\'s image holds none of the three vocabularies\' suites',
+      not {'sha256.fth', 'rtc.fth', 'machine.fth'}
+      & {os.path.basename(f) for f in _var('TEST_FTH')},
+      ' '.join(os.path.basename(f) for f in _var('TEST_FTH')))
+
+# test-pubvocab (private TASK_X64_FIRST_LEAF 69d, owner ruling S1): the
+# suites of the public vocabularies SHA256, RTC and MACHINE in an image of
+# their own that a public clone builds and runs: no private file, no
+# private repo. (test-x64h reads the same three files; they cost its
+# suites no room.)
+print('\ntest-pubvocab')
+check('test-pubvocab is in test:', 'test-pubvocab' in wired)
+check('test-pubvocab\'s image holds the runner and the three vocabularies\' suites',
+      _var('TEST_PUBVOCAB_FTH') ==
+      ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
+       'tests/forth/machine.fth'], ' '.join(_var('TEST_PUBVOCAB_FTH')))
+_prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
+check('test-pubvocab starts the launcher three times, on its own image, expected file '
+      'and port: by its start line, then twice by the card\'s line typed on the keyboard, '
+      'Enter released after 100 ms and after 2 s',
+      _prec.count('tests/forth_launch.py') == 3
+      and _prec.count(' tests/forth/pubvocab-expected.txt') == 3
+      and _prec.count('$(TEST_PORT_BASE)+147') == 3
+      and '--start $(TEST_PUBVOCAB_IMG).card --keys 100 ' in _prec
+      and '--start $(TEST_PUBVOCAB_IMG).card --keys 2000 ' in _prec
+      and 'tools/make-test-image.py --card $(COMBINED) $@'
+      in ' '.join(_prereqs(rules, 'build/test-pubvocab.img')[1]), _prec[-400:])
+check('test-pubvocab needs nothing private',
+      bool(_prec) and 'PRIVATE_REPO' not in _prec and 'RUN_MODE' not in _prec
+      and 'FULL_ONLY' not in ' '.join(_prereqs(rules, 'test-pubvocab')[0]), _prec[-300:])
+
+# The launcher's --raw (private TASK_X64_FIRST_LEAF 69e, F; owner ruling
+# V7: the launcher sees a translated program's own bytes on the serial
+# line, with host cases of its own). forth_launch.raw_check is given the
+# bytes read, the two marker texts and the bytes wanted; it answers None
+# for a match, else what is wrong. No machine is booted here.
+print('\nthe launcher\'s raw-bytes check')
+sys.path.insert(0, os.path.join(ROOT_DIR, 'tests'))
+try:
+    import forth_launch
+    _rc = getattr(forth_launch, 'raw_check', None)
+except Exception as e:          # the launcher must import without a machine
+    _rc = None
+    print(f'  (forth_launch not imported: {type(e).__name__}: {e})')
+
+
+def _raw(body, begin=b'\r\nPROGRAM-OUT-BEGIN\r\n', end=b'PROGRAM-OUT-END\r\n'):
+    if _rc is None:
+        return 'no raw_check'
+    return _rc(b'ok \r\nW4 E1 C7 ' + begin + body + end + b'\r\nXL fault:  at 00000000\r\n',
+               'PROGRAM-OUT-BEGIN', 'PROGRAM-OUT-END', b'FORTHOS\r\n')
+
+
+_r = _raw(b'FORTHOS\r\n')
+check('raw: the bytes between the two markers are the file\'s: a match', _r is None, str(_r))
+_r = _raw(b'FORTHOS\n')
+check('raw: a missing CR is not a match, and both byte strings are shown in hex',
+      isinstance(_r, str) and '46 4f 52 54 48 4f 53 0d 0a' in _r
+      and '46 4f 52 54 48 4f 53 0a' in _r, str(_r))
+_r = _raw(b'FORTHOS\r\n\x00')
+check('raw: an extra byte is not a match',
+      isinstance(_r, str) and '46 4f 52 54 48 4f 53 0d 0a 00' in _r, str(_r))
+_r = _raw(b'FORTHOS\r\n', begin=b'\r\n')
+check('raw: no begin line is not a match, and says so',
+      isinstance(_r, str) and 'PROGRAM-OUT-BEGIN' in _r, str(_r))
+_r = _raw(b'FORTHOS\r\n', end=b'')
+check('raw: no end marker is not a match, and says so',
+      isinstance(_r, str) and 'PROGRAM-OUT-END' in _r, str(_r))
+
+# The private recipes are not in this Makefile (owner rulings Z2, AE8, AE9,
+# 2026-12-12): the recipes that build and run the private test images are in
+# the private repo's mk/private-a.mk and mk/private-b.mk, each read through
+# an include where its text stood, both on one wildcard test. Without the
+# files each of those tests skips by its guard, and a private build file
+# asked for by name stops with one line.
+print('\nthe private recipes')
+_sl = src.split('\n')
+_inc = [i for i, ln in enumerate(_sl) if 'mk/private-' in ln
+        and not ln.startswith('#') and not ln.startswith('\t')]
+_guard = 'ifeq ($(words $(PRIVATE_MK)),2)'
+check('the Makefile reads $(PRIVATE_REPO)/mk/private-a.mk and mk/private-b.mk through '
+      'one include each, both inside one wildcard test, the stubs in the first\'s '
+      'else branch',
+      len(_inc) == 3
+      and _sl[_inc[0]] == 'PRIVATE_MK := $(wildcard $(PRIVATE_REPO)/mk/private-a.mk '
+      '$(PRIVATE_REPO)/mk/private-b.mk)'
+      and _sl[_inc[1]] == 'include $(PRIVATE_REPO)/mk/private-a.mk'
+      and _sl[_inc[1] - 1] == _guard and _sl[_inc[1] + 1] == 'else'
+      and _sl[_inc[2]] == 'include $(PRIVATE_REPO)/mk/private-b.mk'
+      and _sl[_inc[2] - 1] == _guard and _sl[_inc[2] + 1] == 'endif'
+      and _pt is not None and set(_pt.group(1).split()) <= wired,
+      f'{len(_inc)} lines name them: {[_sl[i] for i in _inc]}')
+_held = [w for w in ('x64_twin_shrink', 'X64H_STAGE', 'xl_calltable.py', '-t prog64',
+                     '-t units64', 'HOSTNAME.EXE', 'tools/x64ref')
+         if w in src]
+_tool = subprocess.run(['git', '-C', ROOT_DIR, 'ls-files', 'tools/x64_twin_shrink.py'],
+                       capture_output=True, text=True).stdout.strip()
+check('the Makefile holds no private recipe, and the tool the private recipes run '
+      'is not tracked here', not _held and not _tool,
+      f'in the Makefile: {_held}; tracked: {_tool!r}')
+with tempfile.TemporaryDirectory() as d:
+    _tb = os.path.join(d, 'build')
+    _r = subprocess.run(['make', '-s', '--no-print-directory', '-f', MAKEFILE,
+                         f'PRIVATE_REPO={os.path.join(d, "absent")}', f'BUILD={_tb}',
+                         f'{_tb}/x64-host-prog.fth'],
+                        cwd=ROOT_DIR, capture_output=True, text=True)
+_o = (_r.stdout + _r.stderr).strip().split('\n')
+check('without the two files a private build file asked for by name stops with one '
+      'line, "<target> needs the private vocabularies (PRIVATE_REPO not found)"',
+      _r.returncode != 0 and _o[0] ==
+      f'{_tb}/x64-host-prog.fth needs the private vocabularies (PRIVATE_REPO not found)'
+      and not any('No rule' in ln for ln in _o), ' | '.join(_o)[-300:])
+
+# The kernel's hooks and MARKER-CHECK (owner ruling TM25). A marker's check
+# sweeps the kernel's variables, the dictionary and the stacks, but not the
+# kernel image's own data cells; the cells the kernel runs a word through
+# are asked by name instead. So the list must keep up with the kernel:
+# every DEFVAR whose name ends in -HOOK or -VEC, and every cell whose value
+# reaches execute_xt, is to be read by name ( NAME @ ) in MK-RUN
+# (forth/dict/marker-check.fth) or in RL-VECTORS, which MK-RUN runs
+# (forth/dict/catalog-resolver.fth).
+def _colon_body(rel, word):
+    code = []
+    for ln in open(os.path.join(ROOT_DIR, rel)).read().split('\n'):
+        t = ln.split()
+        if '\\' in t:
+            t = t[:t.index('\\')]
+        code += t
+    i = next((k for k in range(len(code) - 1)
+              if code[k] == ':' and code[k + 1] == word), None)
+    return [] if i is None else code[i:code.index(';', i)]
+
+
+def _kernel_hooks(asm):
+    """{forth name or '<label>': where}: the cells a marker's check must name."""
+    lines = asm.split('\n')
+    forth_name = {}                      # kernel label -> the word that gives it
+    hooks = {}
+    for n, ln in enumerate(lines, 1):
+        m = re.match(r'\s*DEF(?:VAR|CONST)\s+"([^"]+)"\s*,\s*\w+\s*,\s*(\w+)', ln)
+        if m:
+            forth_name[m.group(2)] = m.group(1)
+            if ln.lstrip().startswith('DEFVAR') and re.search(r'-(HOOK|VEC)$', m.group(1)):
+                hooks[m.group(1)] = f'DEFVAR, line {n}'
+    for n, ln in enumerate(lines, 1):
+        if not re.match(r'\s*call\s+execute_xt\b', ln):
+            continue
+        cell = None
+        for back in range(n - 2, max(n - 14, 0), -1):
+            m = re.match(r'\s*mov\s+eax\s*,\s*(.+?)\s*(;.*)?$', lines[back])
+            if m:
+                c = re.match(r'\[(\w+)\]$', m.group(1))
+                cell = c.group(1) if c else None
+                break
+        name = forth_name.get(cell, f'<{cell}>' if cell else f'<line {n}>')
+        hooks.setdefault(name, f'execute_xt, line {n}')
+    return hooks
+
+
+def _named(body, name):
+    return any(body[k] == name and body[k + 1] == '@' for k in range(len(body) - 1))
+
+
+_asm = open(os.path.join(ROOT_DIR, 'src/kernel/forth.asm')).read()
+_mk = (_colon_body('forth/dict/marker-check.fth', 'MK-RUN')
+       + _colon_body('forth/dict/catalog-resolver.fth', 'RL-VECTORS'))
+_hooks = _kernel_hooks(_asm)
+_gap = sorted(f'{k} ({v})' for k, v in _hooks.items() if not _named(_mk, k))
+print('\nthe kernel\'s hooks and a marker\'s check')
+check('MK-RUN runs RL-VECTORS, and the kernel has hooks to ask after',
+      'RL-VECTORS' in _mk and len(_hooks) >= 2, f'{sorted(_hooks)}')
+check('every kernel cell that is a hook (a DEFVAR named -HOOK or -VEC, or a cell run '
+      'through execute_xt) is read by name in MK-RUN or RL-VECTORS',
+      not _gap, 'not named: ' + ', '.join(_gap))
+_fx = _kernel_hooks('DEFVAR "NEW-HOOK", NEW_HOOK, new_hook\n'
+                    'DEFVAR "SEND-VEC", SEND_VEC, send_vec\n'
+                    'DEFVAR "PLAIN", PLAIN, plain\n'
+                    '    mov eax, [odd_cell]\n    test eax, eax\n    call execute_xt\n'
+                    '    mov eax, ebx\n    call execute_xt\n')
+check('the reading itself: a new -HOOK, a new -VEC, a cell with no word and a value '
+      'from no cell are all found; a plain variable is not',
+      sorted(_fx) == ['<line 8>', '<odd_cell>', 'NEW-HOOK', 'SEND-VEC'], f'{sorted(_fx)}')
+
+# The private half (owner rulings Z2c, AE4): the checks that pin the private
+# recipes' file names and order are in the private repo's
+# tests/test_make_wiring_private.py, run here in this script's names when
+# the private repo is there (tests/run_mode.py). Without it the last line
+# says how many were not run.
+PRIVATE_CHECKS = 27
+STAMP_EVIDENCE = []
+sys.path.insert(0, os.path.join(ROOT_DIR, 'tests'))
+import run_mode
+_mode = run_mode.resolve(ROOT_DIR, private=['mk/private-a.mk', 'mk/private-b.mk',
+                                            'tests/test_make_wiring_private.py'])
+if _mode.private:
+    print('\nthe private recipes (mk/private-a.mk, mk/private-b.mk)')
+    _ph = os.path.join(_mode.repo, 'tests', 'test_make_wiring_private.py')
+    _before = passed + failed
+    exec(compile(open(_ph).read(), _ph, 'exec'))
+    if passed + failed - _before != PRIVATE_CHECKS:
+        failed += 1
+        print(f'  FAIL: the private half ran {passed + failed - 1 - _before} checks, '
+              f'not the {PRIVATE_CHECKS} pinned here')
+    print(f'\nPassed: {passed}/{passed + failed} (private mode: PRIVATE_REPO {_mode.repo})')
+else:
+    print(f'\nPassed: {passed}/{passed + failed + PRIVATE_CHECKS} '
+          f'(public mode: {_mode.not_run(PRIVATE_CHECKS)}, PRIVATE_REPO absent)')
 if STAMP_EVIDENCE:
     print('Stamp evidence (the stamp check failed; build/wiring-stamps):')
     print('\n'.join(STAMP_EVIDENCE))

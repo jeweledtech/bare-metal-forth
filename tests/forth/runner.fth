@@ -114,10 +114,14 @@ VARIABLE T-ENDXT  0 T-ENDXT !
   CMOVE 0 T-FLBL 7 + C! THEN EXIT THEN
   T-MH @ HERE !  T-ML @ LATEST !  T-MF @ T-SFL ! ;
 \ T-ROOM: the free dictionary (DICT_LIMIT, 80000h, less HERE)
-\ at the suite's end, before anything is reclaimed.
+\ at the suite's end, before anything is reclaimed and before
+\ T-ENDXT's word runs. Printed for every suite, in decimal
+\ (owner 2026-12-11: "ROOM <suite> <bytes>", one line).
 8192 CONSTANT T-MARGIN  524288 CONSTANT T-DLIM
 : T-DEC. ( n -- ) BASE @ >R DECIMAL . R> BASE ! ;
-: T-ROOM ( -- ) T-DLIM HERE @ - DUP T-MARGIN < IF
+: T-ROOM ( -- ) T-DLIM HERE @ -
+  CR ." ROOM " T-SNM T-TYPEZ SPACE DUP T-DEC. CR
+  DUP T-MARGIN < IF
   CR ." FAIL " T-SNM T-TYPEZ ."  case DICT: " T-DEC.
   ." bytes free, under " T-MARGIN T-DEC. CR
   T-FAIL @ 0= IF T# @ 1+ T-FAIL !
