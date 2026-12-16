@@ -1198,5 +1198,15 @@
     "source": "Makefile:1025"
    }
   ]
+ },
+ "test-x64n": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 149,
+    "source": "tests/forth_launch.py:198"
+   }
+  ]
  }
 }
