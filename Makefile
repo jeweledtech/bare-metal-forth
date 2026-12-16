@@ -1621,7 +1621,7 @@ PRIVATE_MK := $(wildcard $(PRIVATE_REPO)/mk/private-a.mk $(PRIVATE_REPO)/mk/priv
 ifeq ($(words $(PRIVATE_MK)),2)
 include $(PRIVATE_REPO)/mk/private-a.mk
 else
-PRIVATE_TESTS = test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n
+PRIVATE_TESTS = test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm
 $(PRIVATE_TESTS):
 	@$(RUN_MODE) $@ --private mk/private-a.mk mk/private-b.mk; $(RUN_MODE_END); exit 1
 PRIVATE_NEEDS = @echo "$@ needs the private vocabularies (PRIVATE_REPO not found)"; exit 1
