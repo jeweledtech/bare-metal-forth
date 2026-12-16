@@ -1521,6 +1521,22 @@ test-pubvocab: $(TEST_PUBVOCAB_IMG)
 	python3 tests/forth_launch.py $(TEST_PUBVOCAB_IMG) $(COMBINED) tests/forth/pubvocab-expected.txt $$(($(TEST_PORT_BASE)+147)) 40 --start $(TEST_PUBVOCAB_IMG).card --keys 2000 || bad=1; \
 	if [ $$bad = 0 ]; then echo "test-pubvocab: PASS (3 boots)"; else echo "test-pubvocab: FAIL"; fi; exit $$bad'
 
+# test-forth-net: suite HAL-NET, the binding layer's receive contract
+# (NET-RECV, bound by NE2K-NET-BIND), an image of its own, so no suite of
+# test-forth's image moves its ROOM line. The launcher's --net gives the
+# machine one NE2000 on QEMU's own network, whose gateway answers ARP.
+TEST_FORTH_NET_IMG = $(BUILD)/test-forth-net.img
+TEST_FORTH_NET_FTH = tests/forth/runner.fth tests/forth/hal-net.fth
+$(TEST_FORTH_NET_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_NET_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_NET_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_FORTH_NET ?= 120
+test-forth-net: $(TEST_FORTH_NET_IMG)
+	@PIDF=$(BUILD)/test-forth-net.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-net --base $(TEST_PORT_BASE); \
+	echo "Running in-machine suite HAL-NET..."; \
+	timeout --foreground $(T_FORTH_NET) python3 tests/forth_launch.py $(TEST_FORTH_NET_IMG) $(COMBINED) tests/forth/hal-net-expected.txt $$(($(TEST_PORT_BASE)+150)) 60 --net
+
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
 # memory map vbe_stub reads, kept at kernel_start; one image booted at -m 256,
 # 64, 48 and 8. Each boot's start line first defines E820-WANT, figure (b),
@@ -1828,6 +1844,7 @@ endif
 $(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
 $(TEST_E820_IMG): $(call stamp,test-e820.img,$(TEST_E820_FTH))
 $(TEST_PUBVOCAB_IMG): $(call stamp,test-pubvocab.img,$(TEST_PUBVOCAB_FTH))
+$(TEST_FORTH_NET_IMG): $(call stamp,test-forth-net.img,$(TEST_FORTH_NET_FTH))
 $(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
 $(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))

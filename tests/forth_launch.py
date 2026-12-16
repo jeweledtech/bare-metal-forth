@@ -26,7 +26,7 @@ that stops the image's reading, so the image's last suite) is listed as
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
-                       [--keys MS]
+                       [--keys MS] [--net]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -46,6 +46,11 @@ text END must be FILE's bytes exactly, CR and LF included; nothing is
 stripped or decoded. One BEGIN line, no more. The bytes are those read
 after the last start line is typed. A mismatch fails the run and shows
 both byte strings in hex.
+
+--net gives the machine one NE2000 card (ne2k_pci) on QEMU's own
+network, shut off from the host's (restrict=on): its gateway, 10.0.2.2,
+still answers ARP, so a suite receives a real frame with no tool on the
+host and no listening port (suite HAL-NET).
 
 --keys MS types the last start line on the machine's own keyboard, not the
 serial line, as a person at the machine does (a hardware card's line): each
@@ -152,6 +157,9 @@ def main(argv):
     if '--keys' in argv:
         k = argv.index('--keys')
         keys, argv = int(argv[k + 1]), argv[:k] + argv[k + 2:]
+    net = '--net' in argv
+    if net:
+        argv = [x for x in argv if x != '--net']
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
@@ -188,6 +196,9 @@ def main(argv):
         if os.path.exists(qmp):
             os.remove(qmp)
         disk += ['-qmp', f'unix:{qmp},server=on,wait=off']
+    if net:
+        disk += ['-netdev', 'user,id=n0,ipv6=off,restrict=on',
+                 '-device', 'ne2k_pci,netdev=n0']
     print(f'image {img}  banner wanted TEST-IMAGE {tag}', flush=True)
     for ln in starts:
         print(f'start line: {ln}', flush=True)
