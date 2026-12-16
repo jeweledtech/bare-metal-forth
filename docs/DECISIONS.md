@@ -441,3 +441,34 @@ free) with no boot-time cost. The free build embeds neither and is unchanged
   (`FAT32-LS` after `ALSO FAT32`).
 - Detail, measurements and test changes: private
   `docs/TASK_KERNEL_PAD_HEADROOM.md`.
+
+## Receive contract: NET-RECV, a card's side loaded apart from its driver (December 2026)
+
+**Decision (Brenden, 2026-12-15):** the binding layer's network contract
+gains its receive half: `NET-RECV ( buf maxlen -- len )` in `hal.fth`, beside
+`NET-SEND`. The NE2000's side of it is a block-loaded vocabulary of its own,
+NE2K-RX (`forth/dict/ne2k-recv.fth`), not part of `ne2000.fth`.
+
+**The contract:**
+- One call takes the next waiting Ethernet frame into `buf`: destination,
+  source, type, payload. `len` is the frame's length without the FCS.
+- 0 means nothing is waiting. It does not wait.
+- A frame longer than `maxlen` is cut to `maxlen` and its rest is dropped.
+  A card's side counts the frames it cut (the NE2000's: `NE2K-RX-CUT`).
+- Unbound until a card's side binds it. For the NE2000: `NE2K-INIT`, then
+  `S" NE2K-RX" LOAD-VOCAB`, which binds it when the card is up; loaded
+  before the card is up it binds nothing, and `NE2K-NET-BIND` binds it
+  after.
+- The NET-RECV the entry "RTL8168 RX deferred" names is now `NET-RECV-BLOCKS`.
+
+**Why apart from the driver:** the vector costs every image 36 B of
+dictionary and 20 B of kernel pad (3,742 B free after it). A card's side
+costs more, and `ne2000.fth` is loaded by images that never receive through
+the contract; kept in the driver it would have taken their room. So
+`ne2000.fth` is unchanged, and only what asks for NE2K-RX pays for it.
+
+**Not decided here:** the RTL8168's receive side. "RTL8168 RX deferred"
+stands as written.
+
+**Checked by:** suite HAL-NET (`make test-forth-net`): an NE2000 on the
+emulator's own network receives the gateway's reply to an ARP request.
