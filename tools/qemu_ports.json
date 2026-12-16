@@ -139,13 +139,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 104,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:996"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1038"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 105,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:997"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1039"
    }
   ]
  },
@@ -165,7 +165,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 144,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -185,7 +185,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 55,
-    "source": "Makefile:3126"
+    "source": "Makefile:1868"
    }
   ]
  },
@@ -233,7 +233,17 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 135,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
+   }
+  ]
+ },
+ "test-forth-net": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 150,
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -601,7 +611,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 80,
-    "source": "Makefile:3180"
+    "source": "Makefile:1922"
    }
   ]
  },
@@ -653,7 +663,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 136,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -733,7 +743,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 147,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -873,13 +883,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 74,
-    "source": "tests/test_uefi_boot.py:504"
+    "source": "tests/test_uefi_boot.py:536"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 76,
-    "source": "tests/test_uefi_boot.py:503"
+    "source": "tests/test_uefi_boot.py:535"
    }
   ]
  },
@@ -915,13 +925,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 129,
-    "source": "$(PRIVATE_REPO)/tests/test_urw_canvas.py:289"
+    "source": "$(PRIVATE_REPO)/tests/test_urw_canvas.py:290"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 130,
-    "source": "$(PRIVATE_REPO)/tests/test_urw_canvas.py:290"
+    "source": "$(PRIVATE_REPO)/tests/test_urw_canvas.py:291"
    }
   ]
  },
@@ -931,7 +941,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 137,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1099,7 +1109,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 138,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1109,7 +1119,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 139,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1119,7 +1129,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 142,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1129,7 +1139,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 141,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1139,7 +1149,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 143,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1149,7 +1159,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 146,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1159,7 +1169,17 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 145,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
+   }
+  ]
+ },
+ "test-x64n": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 149,
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1169,7 +1189,17 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 148,
-    "source": "tests/forth_launch.py:198"
+    "source": "tests/forth_launch.py:209"
+   }
+  ]
+ },
+ "test-x64sm": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 151,
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1179,7 +1209,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 140,
-    "source": "tests/forth_launch.py:114"
+    "source": "tests/forth_launch.py:209"
    }
   ]
  },
@@ -1196,26 +1226,6 @@
     "kind": "serial",
     "offset": 94,
     "source": "Makefile:1025"
-   }
-  ]
- },
- "test-x64n": {
-  "-": [
-   {
-    "form": "tcp:127.0.0.1:P",
-    "kind": "serial",
-    "offset": 149,
-    "source": "tests/forth_launch.py:198"
-   }
-  ]
- },
- "test-forth-net": {
-  "-": [
-   {
-    "form": "tcp:127.0.0.1:P",
-    "kind": "serial",
-    "offset": 150,
-    "source": "tests/forth_launch.py:209"
    }
   ]
  }
