@@ -48,7 +48,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOTAL = 147
+TOTAL = 148
 N_LIMIT = 10
 
 # The 34 that run in a public clone: 33 on the free kernel, and the host-only
