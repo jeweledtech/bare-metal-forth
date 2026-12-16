@@ -1208,5 +1208,15 @@
     "source": "tests/forth_launch.py:198"
    }
   ]
+ },
+ "test-forth-net": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 150,
+    "source": "tests/forth_launch.py:209"
+   }
+  ]
  }
 }
