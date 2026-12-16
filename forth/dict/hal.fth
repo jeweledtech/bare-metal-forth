@@ -97,6 +97,17 @@ BLK-READ-CELL HAL-VECTOR-AT BLK-READ
 HAL-VECTOR NET-SEND
 : NET-LEN-OK? ( len -- flag )
     DUP 0E < 0= SWAP 5EA > 0= AND ;
+\ NET-RECV ( buf maxlen -- len ) the
+\ next waiting Ethernet frame, copied to
+\ buf: destination, source, type,
+\ payload, no FCS. len is the frame's
+\ length, at most maxlen: a longer frame
+\ is cut to maxlen and its rest is
+\ dropped. 0 = nothing is waiting; it
+\ does not wait. Unbound until a card's
+\ side of it is bound: the NE2000's is
+\ NE2K-RX (ne2k-recv.fth), NE2K-NET-BIND.
+HAL-VECTOR NET-RECV
 
 \ ---- Timer contract ----
 \ TICKS   ( -- n )  ticks since boot;
