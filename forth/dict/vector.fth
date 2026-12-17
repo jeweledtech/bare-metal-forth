@@ -47,8 +47,8 @@ VARIABLE DRAW-COLOR
 \ Bresenham, every octant, both endpoints
 \ drawn: max(|dx|,|dy|)+1 pixels, each
 \ step at most one pixel in x and in y.
-\ A line far off the surface still walks
-\ every pixel of its length.
+\ Only the steps on the surface are
+\ walked (the clip, below).
 VARIABLE LN-X0
 VARIABLE LN-Y0
 VARIABLE LN-X1
@@ -64,13 +64,14 @@ VARIABLE LN-E2
     LN-X0 @ LN-X1 @ =
     LN-Y0 @ LN-Y1 @ = AND ;
 
-: LINE ( x0 y0 x1 y1 -- )
-    LN-Y1 ! LN-X1 ! LN-Y0 ! LN-X0 !
+: LN-SET ( -- )
     LN-X1 @ LN-X0 @ -
     DUP ABS LN-DX ! SGN LN-SX !
     LN-Y1 @ LN-Y0 @ -
     DUP ABS LN-DY ! SGN LN-SY !
-    LN-DX @ LN-DY @ - LN-ERR !
+    LN-DX @ LN-DY @ - LN-ERR ! ;
+
+: LN-WALK ( -- )
     BEGIN
         LN-X0 @ LN-Y0 @ PLOT
         LN-DONE? 0=
@@ -85,6 +86,117 @@ VARIABLE LN-E2
             LN-SY @ LN-Y0 +!
         THEN
     REPEAT ;
+
+\ ---- The clip ----
+\ Outcodes, as Cohen and Sutherland: 1
+\ left of the surface, 2 right, 4 above,
+\ 8 below. Both ends 0: the whole line
+\ is walked. A bit in both: nothing is.
+\ Otherwise the line is not cut and
+\ drawn anew, which would move pixels:
+\ the first and the last step on the
+\ surface are found, and the same walk
+\ runs between them. Step i is i along
+\ the longer axis and J(i) = i * dmin /
+\ dmaj along the other, a half rounded
+\ down. Coordinates within 2^29 of 0.
+: LN-CODE ( x y -- code )
+    0 SWAP
+    DUP 0< IF SWAP 4 OR SWAP THEN
+    GFX-H < 0= IF 8 OR THEN
+    SWAP
+    DUP 0< IF SWAP 1 OR SWAP THEN
+    GFX-W < 0= IF 2 OR THEN ;
+
+VARIABLE LN-MAJ
+VARIABLE LN-MIN
+VARIABLE LN-LO
+VARIABLE LN-HI
+
+: LN-XMAJ? ( -- flag )
+    LN-DX @ LN-DY @ < 0= ;
+
+\ J(i). UM* and UM/MOD: i * dmin does
+\ not fit a cell.
+: LN-J ( i -- j )
+    LN-MIN @ UM* LN-MAJ @ UM/MOD
+    SWAP DUP + LN-MAJ @ > IF 1+ THEN ;
+
+\ The first step i with J(i) = k, for
+\ k from 1 to dmin.
+: LN-F ( k -- i )
+    DUP + 1- LN-MAJ @ UM*
+    LN-MIN @ DUP + UM/MOD NIP 1+ ;
+
+\ An axis that starts at c0 and goes s
+\ is on the surface from its step a to
+\ its step b.
+: LN-T ( c0 s size -- a b )
+    >R 0< IF R@ 1- - ELSE NEGATE THEN
+    DUP R> + 1- ;
+
+: LN-TMAJ ( -- a b )
+    LN-XMAJ? IF
+        LN-X0 @ LN-SX @ GFX-W
+    ELSE
+        LN-Y0 @ LN-SY @ GFX-H
+    THEN LN-T ;
+
+: LN-TMIN ( -- a b )
+    LN-XMAJ? IF
+        LN-Y0 @ LN-SY @ GFX-H
+    ELSE
+        LN-X0 @ LN-SX @ GFX-W
+    THEN LN-T ;
+
+\ LN-LO and LN-HI: the first and last
+\ step on the surface; false if none.
+: LN-RANGE ( -- flag )
+    LN-DX @ LN-DY @ 2DUP
+    MAX LN-MAJ ! MIN LN-MIN !
+    LN-TMAJ LN-MAJ @ MIN LN-HI !
+    0 MAX LN-LO !
+    LN-TMIN
+    DUP 0< IF 2DROP 0 EXIT THEN
+    DUP LN-MIN @ < IF
+        1+ LN-F 1- LN-HI @ MIN LN-HI !
+    ELSE DROP THEN
+    DUP LN-MIN @ > IF DROP 0 EXIT THEN
+    DUP 0> IF
+        LN-F LN-LO @ MAX LN-LO !
+    ELSE DROP THEN
+    LN-LO @ LN-HI @ > 0= ;
+
+\ Steps in x and in y at step i.
+: LN-IJ ( i -- ix iy )
+    DUP LN-J LN-XMAJ? 0= IF SWAP THEN ;
+
+\ The walk's ends moved to the steps
+\ LN-LO and LN-HI. The error at a step
+\ is dx - dy - ix * dy + iy * dx; the
+\ products wrap, their difference is
+\ right.
+: LN-CUT ( -- )
+    LN-HI @ LN-IJ
+    LN-SY @ * LN-Y0 @ + LN-Y1 !
+    LN-SX @ * LN-X0 @ + LN-X1 !
+    LN-LO @ LN-IJ 2DUP
+    LN-DX @ * SWAP LN-DY @ * -
+    LN-ERR +!
+    LN-SY @ * LN-Y0 +!
+    LN-SX @ * LN-X0 +! ;
+
+: LINE ( x0 y0 x1 y1 -- )
+    LN-Y1 ! LN-X1 ! LN-Y0 ! LN-X0 !
+    LN-X0 @ LN-Y0 @ LN-CODE
+    LN-X1 @ LN-Y1 @ LN-CODE
+    2DUP AND IF 2DROP EXIT THEN
+    LN-SET
+    OR IF
+        LN-RANGE 0= IF EXIT THEN
+        LN-CUT
+    THEN
+    LN-WALK ;
 
 \ ---- Straight runs ----
 \ n pixels from x y, to the right or
