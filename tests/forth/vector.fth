@@ -48,7 +48,11 @@
 \ and none off the surface (KL's, KT's, KB's second).
 \ KL, KT, KC, KF: in over the left edge, the top, the
 \ corner, from far. KO: out over them. KB: both ends off.
-\ KM: past the corner, nothing. KR, KD, KE: the same at
+\ KM: past the corner, nothing. KH: ends about 2^27 off,
+\ so that step times dmin does not fit a cell: through
+\ 30 20, 3 along and 2 up each way, and the same line
+\ with x and y changed over; the pixels 0 40 to 60 0.
+\ KR, KD, KE: the same as KL to KB at
 \ the right and bottom edges, the window moved there
 \ (T-BR; T-R adds its origin). T-REF is the walk without
 \ a clip, every pixel through PLOT. T-SAME draws it, then
@@ -275,6 +279,12 @@ T{ KO 50 47 -30 20 50 47 0 2F T-CLN
 T{ KB -20 30 30 -20 0 10 10 0 T-CLN
   -33 41 52 -17 0 1F 2F 0 T-CLN -> 11 -1 30 -1 }T
 T{ KM T-WIPE -100 10 10 -100 LINE T-N -> 0 }T
+T{ KH T-WIPE -BFFFFD0 8000020 C000030 -7FFFFE0 LINE
+  0 40 T-ON? 60 0 T-ON? AND 31 1F T-ON? AND 31 20 T-ON?
+  T-N -BFFFFD0 8000020 C000030 -7FFFFE0 T-CNT T-WIPE
+  8000020 -BFFFFD0 -7FFFFE0 C000030 LINE
+  40 0 T-ON? 0 60 T-ON? AND 1F 31 T-ON? AND 20 31 T-ON?
+  T-N -> -1 0 61 61 0 -1 0 61 }T
 T{ KR T-BR B0 20 T-R 30 47 T-R 7F 2F T-R 30 47 T-R T-CLN
   30 47 T-R B0 20 T-R 30 47 T-R 7F 2F T-R T-CLN
   -> 50 -1 50 -1 }T
