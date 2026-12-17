@@ -10,7 +10,7 @@
 \ Drawing words on the pixel contract
 \ (GFX): points, lines, rectangles,
 \ circles, point lists, a pen,
-\ and stored shapes.
+\ stored shapes and a display list.
 \
 \ Usage:
 \   S" GFX" LOAD-VOCAB
@@ -331,16 +331,74 @@ VARIABLE PATH-Y
     DUP @ 1 < IF DROP EXIT THEN
     DRAW-SHAPE CLOSE-PATH ;
 
-\ ---- Names only: nothing is drawn ----
+\ ---- The display list ----
+\ SHAPE: name ... ;SHAPE defines a word
+\ as : and ; do and lists it; REDRAW
+\ runs the listed words, first listed
+\ first. A name that is defined again
+\ takes its old place in the list: the
+\ old word is no longer run, the order
+\ and the count stay. The list holds
+\ SH-MAX words; on a full list the word
+\ is still defined, a line says it is
+\ not listed. CLEAR-SHAPES empties the
+\ list (do so before forgetting a
+\ listed word). SH-ADD lists any word.
+DECIMAL
 32 CONSTANT SH-MAX
 VARIABLE SH-N
 0 SH-N !
 CREATE SH-LIST SH-MAX CELLS ALLOT
-: SH-ADD ( xt -- ) DROP ;
-: SHAPE: ( "name" -- ) : ;
-: ;SHAPE ( -- ) POSTPONE ; ; IMMEDIATE
-: REDRAW ( -- ) ;
-: CLEAR-SHAPES ( -- ) ;
+VARIABLE SH-OLD
+VARIABLE SH-NEW
+0 SH-NEW !
+
+: CLEAR-SHAPES ( -- ) 0 SH-N ! ;
+
+: SH-ADD ( xt -- )
+    SH-N @ SH-MAX < IF
+        SH-LIST SH-N @ CELLS + !
+        1 SH-N +!
+    ELSE
+        DROP ." display list full" CR
+    THEN ;
+
+\ The list cell that holds xt, or 0.
+: SH-FIND ( xt -- addr | 0 )
+    SH-N @ 1 < IF DROP 0 EXIT THEN
+    SH-N @ 0 DO
+        DUP SH-LIST I CELLS + @ = IF
+            DROP SH-LIST I CELLS +
+            UNLOOP EXIT
+        THEN
+    LOOP DROP 0 ;
+
+\ After : the new word is hidden, so
+\ FIND gives the word that had the name
+\ before, or 0. The new word's xt is
+\ the cell : has just laid down.
+: SHAPE: ( "name" -- )
+    : FIND SH-OLD !
+    HERE @ 4 - SH-NEW ! ;
+
+: ;SHAPE ( -- )
+    POSTPONE ;
+    SH-NEW @ 0= IF EXIT THEN
+    SH-OLD @ DUP IF SH-FIND THEN
+    ?DUP IF
+        SH-NEW @ SWAP !
+    ELSE
+        SH-NEW @ SH-ADD
+    THEN
+    0 SH-NEW ! ; IMMEDIATE
+
+: REDRAW ( -- )
+    SH-N @ 1 < IF EXIT THEN
+    SH-N @ 0 DO
+        SH-LIST I CELLS + @ EXECUTE
+    LOOP ;
+
+\ ---- Names only: nothing is drawn ----
 : FRAME ( xt -- ) DROP ;
 : FRAMES-N ( xt n -- ) 2DROP ;
 : FRAMES ( xt -- ) DROP ;
