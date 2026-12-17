@@ -100,6 +100,12 @@
 \ the whole surface copied than with the dirty box, no
 \ count is negative, n under 1 gives 0 0, the box is left
 \ empty and the colour as it was.
+\ TP: TEST-PATTERN draws in the pixels from 14 14 to 244
+\ B4 (the dirty box says so): the middle of the rays and
+\ two of their ends, the rectangle's corners, the circle
+\ at the right and the top, the triangle's corners and
+\ the middle of its closing side are set, the circle's
+\ centre is not.
 \ All values hex.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX ALSO VECTOR HEX
 SUITE VECTOR
@@ -400,6 +406,12 @@ T{ G2 10 20 50 37 LINE GFB-DIRTY GFX-PRESENT
 T{ P2 8 PRESENT-TIMES 2DUP > -ROT 0< SWAP 0< OR
   0 PRESENT-TIMES -1 PRESENT-TIMES GFB-DIRTY DRAW-COLOR @
   -> -1 0 0 0 0 0 0 0 0 0 FF8040 }T
+T{ TP 0 GFX-CLEAR GFX-PRESENT TEST-PATTERN GFB-DIRTY
+  64 64 T-ON? B4 82 T-ON? AND 14 46 T-ON? AND
+  DC 14 T-ON? AND 17B B3 T-ON? AND 168 64 T-ON? AND
+  12C 28 T-ON? AND 1A4 B4 T-ON? AND 1F4 14 T-ON? AND
+  1F4 B4 T-ON? AND 12C 64 T-ON? 0 GFX-CLEAR GFX-PRESENT
+  -> 14 14 231 A1 -1 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
 DECIMAL
