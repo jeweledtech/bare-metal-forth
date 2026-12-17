@@ -1167,7 +1167,7 @@ check('the reading itself: a new -HOOK, a new -VEC, a cell with no word and a va
 # tests/test_make_wiring_private.py, run here in this script's names when
 # the private repo is there (tests/run_mode.py). Without it the last line
 # says how many were not run.
-PRIVATE_CHECKS = 27
+PRIVATE_CHECKS = 28
 STAMP_EVIDENCE = []
 sys.path.insert(0, os.path.join(ROOT_DIR, 'tests'))
 import run_mode
