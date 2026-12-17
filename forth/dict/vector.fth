@@ -5,6 +5,7 @@
 \ SOURCE: hand-written
 \ CONFIDENCE: medium
 \ REQUIRES: GFX ( GFX-PIXEL )
+\ REQUIRES: HAL ( TICKS )
 \ ============================================
 \
 \ Drawing words on the pixel contract
@@ -31,6 +32,7 @@
 VOCABULARY VECTOR
 VECTOR DEFINITIONS
 ALSO GFX
+ALSO HAL
 DECIMAL
 
 \ ---- Colour and one pixel ----
@@ -440,9 +442,38 @@ VARIABLE SH-NEW
         DUP FRAME
     REPEAT DROP ;
 
-\ The name only: nothing is timed.
+\ ---- PRESENT-TIMES ----
+\ What a present costs, in ticks: n
+\ frames of one short line that moves,
+\ first with the whole surface copied
+\ each frame, then with GFX-PRESENT,
+\ which copies what was drawn. A frame
+\ draws the line, shows it, and draws
+\ it again in black. The surface is
+\ not cleared; the colour is put back.
+\ n under 1 gives 0 0.
+VARIABLE PT-FULL
+: PT-SEG ( i -- x0 y0 x1 y1 )
+    200 MOD DUP 2DUP
+    SWAP 40 + SWAP 10 + ;
+: PT-SHOW ( -- )
+    PT-FULL @ IF
+        0 0 GFX-W GFX-H GFX-PRESENT-RECT
+    ELSE GFX-PRESENT THEN ;
+: PT-RUN ( n -- ticks )
+    DUP 1 < IF DROP 0 EXIT THEN
+    DRAW-COLOR @ SWAP
+    TICKS SWAP 0 DO
+        OVER COLOR! I PT-SEG LINE PT-SHOW
+        0 COLOR! I PT-SEG LINE
+    LOOP
+    TICKS SWAP - SWAP COLOR! ;
 : PRESENT-TIMES ( n -- full dirty )
-    DROP 0 0 ;
+    GFX-PRESENT
+    -1 PT-FULL ! DUP PT-RUN
+    GFX-PRESENT
+    SWAP 0 PT-FULL ! PT-RUN
+    GFX-PRESENT ;
 
-PREVIOUS FORTH DEFINITIONS
+PREVIOUS PREVIOUS FORTH DEFINITIONS
 DECIMAL
