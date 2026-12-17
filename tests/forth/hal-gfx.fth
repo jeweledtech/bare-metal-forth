@@ -1,0 +1,74 @@
+\ hal-gfx.fth - the binding layer's pixel contract (HAL):
+\ PRELOAD: GFX
+\ GFX-W GFX-H GFX-PIXEL GFX-CLEAR GFX-PRESENT
+\ GFX-PRESENT-RECT, bound by GFX-FB-BIND to GFX-FB, a
+\ 32-bpp back-buffer in RAM. The machine is booted as a
+\ BIOS `vbe` boot (the launcher's --vbe): FB-ADDR names a
+\ 32-bpp framebuffer, the console is the bottom-right
+\ panel. U1: loading bound nothing. B1: GFX-FB-BIND binds,
+\ the buffer is the region GFX-FB at 3400000. D1: GFX-W
+\ and GFX-H are FB-W and FB-H. P1: one pixel is one cell,
+\ at y * w + x. F1: it is on the framebuffer after
+\ GFX-PRESENT, not before. K0: the console's panel is 640
+\ by 400, at the right edge. K1: a present leaves the
+\ panel alone and draws beside it. R1: GFX-PRESENT-RECT
+\ copies its rectangle only. R2: a rectangle larger than
+\ the surface is cut to it. O1, O2: a pixel off the
+\ surface writes nothing: the cell a write that was not
+\ clipped would reach (T-OFF marks it and puts it back)
+\ keeps its mark: x -1, x = w, y = h, y -1, 5000 5000,
+\ -1 -1, w h. O3: the buffer holds the 5 pixels set so
+\ far and no other. C1: GFX-CLEAR fills every cell, and
+\ the cell after the last keeps its mark. Q1: 1920 by
+\ 1080 and 2048 by 1024 (8 MB) fit, 2049 by 1024 does
+\ not. V1: a rebinding is seen on the next call. Z1: the
+\ screen is left black. All values hex.
+ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX HEX
+SUITE HAL-GFX
+: T-7 ( -- 7 ) 7 ;
+: T-A ( x y -- addr ) FB-W * + 4 * GFB-BUF @ + ;
+: T-FB@ ( x y -- color ) FB-PITCH * SWAP 4 * + FB-ADDR + @ ;
+: T-N<> ( color -- n ) 0 FB-W FB-H * 0 DO
+  OVER GFB-BUF @ I 4 * + @ <> IF 1+ THEN LOOP SWAP DROP ;
+: T-OFF ( x y -- f ) 2DUP T-A DUP @ >R A5A5A5A5 OVER ! >R
+  FF00FF -ROT GFX-PIXEL R@ @ A5A5A5A5 = R> R> SWAP ! ;
+: T-CLR ( color -- f ) 0 FB-H T-A DUP @ >R A5A5A5A5 OVER !
+  >R GFX-CLEAR R@ @ A5A5A5A5 = R> R> SWAP ! ;
+: T-CX ( -- x ) FB-CON DROP DROP DROP ;
+: T-CY ( -- y ) FB-CON DROP DROP SWAP DROP ;
+T{ U1 ' GFX-W HAL-GET ' GFX-PIXEL HAL-GET
+  ' GFX-PRESENT HAL-GET GFB-BUF @ -> 0 0 0 0 }T
+T{ B1 GFX-FB-BIND ' GFX-PIXEL HAL-GET ' GFB-PIXEL =
+  GFB-BUF @ S" GFX-FB" REGION? -> -1 3400000 3400000 -1 }T
+T{ D1 GFX-W FB-W = GFX-H FB-H = FB-W 0> FB-BPP
+  -> -1 -1 -1 20 }T
+T{ P1 0 GFX-CLEAR 123456 5 3 GFX-PIXEL
+  GFB-BUF @ FB-W 3 * 5 + 4 * + @ 0 T-N<> -> 123456 1 }T
+T{ F1 5 3 T-FB@ 123456 = GFX-PRESENT 5 3 T-FB@
+  -> 0 123456 }T
+T{ K0 FB-CON ROT DROP ROT DROP T-CX FB-W 280 - =
+  -> 280 190 -1 }T
+T{ K1 ABCDEF T-CX 1+ T-CY 1+ GFX-PIXEL
+  ABCDEF T-CX 1- T-CY 1+ GFX-PIXEL GFX-PRESENT
+  T-CX 1+ T-CY 1+ T-FB@ ABCDEF =
+  T-CX 1- T-CY 1+ T-FB@ -> 0 ABCDEF }T
+T{ R1 111111 10 10 GFX-PIXEL 222222 30 10 GFX-PIXEL
+  10 10 1 1 GFX-PRESENT-RECT 10 10 T-FB@ 30 10 T-FB@
+  -> 111111 0 }T
+T{ R2 -5 -5 FB-W A + FB-H A + GFX-PRESENT-RECT
+  30 10 T-FB@ -> 222222 }T
+T{ O1 -1 0 T-OFF FB-W 0 T-OFF 0 FB-H T-OFF 0 -1 T-OFF
+  -> -1 -1 -1 -1 }T
+T{ O2 1388 1388 T-OFF -1 -1 T-OFF FB-W FB-H T-OFF
+  -> -1 -1 -1 }T
+T{ O3 0 T-N<> -> 5 }T
+T{ C1 55AA33 T-CLR 55AA33 T-N<> GFB-BUF @ @
+  FB-W 1- FB-H 1- T-A @ -> -1 0 55AA33 55AA33 }T
+T{ Q1 780 438 GFB-FITS? 800 400 GFB-FITS?
+  801 400 GFB-FITS? -> -1 -1 0 }T
+T{ V1 ' T-7 ' GFX-W HAL-SET GFX-W
+  ' GFB-W@ ' GFX-W HAL-SET GFX-W FB-W = -> 7 -1 }T
+T{ Z1 0 GFX-CLEAR GFX-PRESENT 5 3 T-FB@ -> 0 }T
+END-SUITE
+ONLY FORTH DEFINITIONS
+DECIMAL

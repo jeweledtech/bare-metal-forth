@@ -1546,12 +1546,24 @@ TEST_FORTH_VGA_FTH = tests/forth/runner.fth tests/forth/vga-graphics.fth
 $(TEST_FORTH_VGA_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_VGA_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_VGA_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-T_FORTH_GFX ?= 120
-test-forth-gfx: $(TEST_FORTH_VGA_IMG)
-	@PIDF=$(BUILD)/test-forth-vga.d/qemu.pid; $(QEMU_KILL); \
+# Suite HAL-GFX: the binding layer's pixel contract (GFX-PIXEL and the
+# rest, bound by GFX-FB-BIND to a back-buffer in RAM), an image of its
+# own, booted as a BIOS vbe boot (the launcher's --vbe: pxelinux and
+# memdisk, as test-vbe-boot's V leg), where FB-ADDR names a framebuffer.
+TEST_FORTH_GFX_IMG = $(BUILD)/test-forth-gfx.img
+TEST_FORTH_GFX_FTH = tests/forth/runner.fth tests/forth/hal-gfx.fth
+$(TEST_FORTH_GFX_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_FORTH_GFX ?= 240
+test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG)
+	@PIDF=$(BUILD)/test-forth-gfx.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-gfx --base $(TEST_PORT_BASE); \
-	echo "Running in-machine suite VGA-GFX..."; \
-	timeout --foreground $(T_FORTH_GFX) python3 tests/forth_launch.py $(TEST_FORTH_VGA_IMG) $(COMBINED) tests/forth/vga-graphics-expected.txt $$(($(TEST_PORT_BASE)+152)) 60
+	echo "Running in-machine suites VGA-GFX, and HAL-GFX on a BIOS vbe boot..."; \
+	timeout --foreground $(T_FORTH_GFX) sh -c 'bad=0; \
+	python3 tests/forth_launch.py $(TEST_FORTH_VGA_IMG) $(COMBINED) tests/forth/vga-graphics-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_GFX_IMG) $(COMBINED) tests/forth/hal-gfx-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (2 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
 .PHONY: test-forth-gfx
 
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
@@ -1863,6 +1875,7 @@ $(TEST_E820_IMG): $(call stamp,test-e820.img,$(TEST_E820_FTH))
 $(TEST_PUBVOCAB_IMG): $(call stamp,test-pubvocab.img,$(TEST_PUBVOCAB_FTH))
 $(TEST_FORTH_NET_IMG): $(call stamp,test-forth-net.img,$(TEST_FORTH_NET_FTH))
 $(TEST_FORTH_VGA_IMG): $(call stamp,test-forth-vga.img,$(TEST_FORTH_VGA_FTH))
+$(TEST_FORTH_GFX_IMG): $(call stamp,test-forth-gfx.img,$(TEST_FORTH_GFX_FTH))
 $(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
 $(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
