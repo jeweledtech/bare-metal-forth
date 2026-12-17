@@ -26,7 +26,7 @@ that stops the image's reading, so the image's last suite) is listed as
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
-                       [--keys MS] [--net]
+                       [--keys MS] [--net] [--vbe]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -51,6 +51,16 @@ both byte strings in hex.
 network, shut off from the host's (restrict=on): its gateway, 10.0.2.2,
 still answers ARP, so a suite receives a real frame with no tool on the
 host and no listening port (suite HAL-NET).
+
+--vbe boots the image the way a BIOS `vbe` boot does (suite HAL-GFX,
+private TASK_VECTOR_GRAPHICS): pxelinux and memdisk from QEMU's own TFTP
+server, the test image as memdisk's hard disk, `vbe` on its command
+line, so the kernel's vbe_stub sets a 32-bpp framebuffer mode and
+FB-ADDR names it. No floppy and no IDE disk: blocks are read from the
+image in RAM. memdisk, pxelinux.0 and ldlinux.c32 default to the Ubuntu
+package paths (syslinux-common, pxelinux), as in tests/test_vbe_boot.py;
+FORTHOS_MEMDISK, FORTHOS_PXELINUX and FORTHOS_LDLINUX override them.
+Absent, the run fails, naming the package.
 
 --keys MS types the last start line on the machine's own keyboard, not the
 serial line, as a person at the machine does (a hardware card's line): each
@@ -160,6 +170,9 @@ def main(argv):
     net = '--net' in argv
     if net:
         argv = [x for x in argv if x != '--net']
+    vbe = '--vbe' in argv
+    if vbe:
+        argv = [x for x in argv if x != '--vbe']
     if len(argv) not in (4, 5):
         sys.exit(__doc__)
     img, product, expected_path = argv[0], argv[1], argv[2]
@@ -199,13 +212,31 @@ def main(argv):
     if net:
         disk += ['-netdev', 'user,id=n0,ipv6=off,restrict=on',
                  '-device', 'ne2k_pci,netdev=n0']
+    boot = ['-drive', f'file={fl},format=raw,if=floppy',
+            '-drive', f'file={ide},format=raw,if=ide,index=1']
+    if vbe:
+        tftp = os.path.join(work, 'tftp')
+        os.makedirs(os.path.join(tftp, 'pxelinux.cfg'), exist_ok=True)
+        for var, path, pkg in (
+                ('FORTHOS_PXELINUX', '/usr/lib/PXELINUX/pxelinux.0', 'pxelinux'),
+                ('FORTHOS_LDLINUX', '/usr/lib/syslinux/modules/bios/ldlinux.c32', 'syslinux-common'),
+                ('FORTHOS_MEMDISK', '/usr/lib/syslinux/memdisk', 'syslinux-common')):
+            src = os.environ.get(var, path)
+            if not os.path.exists(src):
+                sys.exit(f'forth_launch: --vbe: {src} absent (apt install {pkg}, or set {var})')
+            shutil.copy(src, tftp)
+        shutil.copyfile(img, os.path.join(tftp, 'forth.img'))
+        with open(os.path.join(tftp, 'pxelinux.cfg', 'default'), 'w') as f:
+            f.write('DEFAULT f\nPROMPT 0\nTIMEOUT 1\nLABEL f\n  KERNEL memdisk\n'
+                    '  APPEND initrd=forth.img harddisk vbe\n')
+        boot = ['-netdev', f'user,id=b0,tftp={tftp},bootfile=pxelinux.0',
+                '-device', 'e1000,netdev=b0', '-boot', 'n']
     print(f'image {img}  banner wanted TEST-IMAGE {tag}', flush=True)
     for ln in starts:
         print(f'start line: {ln}', flush=True)
     stamp('start')
     t0 = time.time()
-    q = subprocess.run(['qemu-system-i386', '-drive', f'file={fl},format=raw,if=floppy', '-m', mem,
-                        '-drive', f'file={ide},format=raw,if=ide,index=1', '-display', 'none',
+    q = subprocess.run(['qemu-system-i386'] + boot + ['-m', mem, '-display', 'none',
                         '-serial', f'tcp:127.0.0.1:{port},server=on,wait=off',
                         '-daemonize', '-pidfile', pf] + disk, capture_output=True)
     qemu_pid.check_launch(q, pf, port, 'test-forth')
