@@ -45,8 +45,8 @@ Address Range           Size        Purpose
 0x280D4 - 0x280EF       28 B        The dictionary's bounds and a region lent for compiling (DICT-HOME
                                     leaves the address): floor, limit, then HERE, LATEST and the
                                     current vocabulary's cell and value as they were when a region
-                                    was lent (HERE 0: none lent), and HERE when one was last given
-                                    back. Every bound check on HERE reads the first two; ABORT
+                                    was lent (HERE 0: none lent), and, after a bound refusal's
+                                    abort gave one back, that refusal's message. Every bound check on HERE reads the first two; ABORT
                                     gives a lent region back
 0x28200 - 0x291FF       4 KB        Block buffers (4 x 1 KB); 0x28200-0x284FF is vbe_stub's
                                     real-mode scratch before kernel_start (VbeInfo + ModeInfo);

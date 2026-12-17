@@ -137,7 +137,11 @@ VAR_BLOCK_LOADING   equ 0x2804C     ; Flag: 1 = LOAD just set up a block (skip f
 ;   +0 floor  +4 limit
 ;   +8 HERE as it was when the region was lent; 0 = none lent
 ;   +12 LATEST then, +16 the current vocabulary's cell, +20 its value
-;   +24 HERE when a region was last given back: how far it was filled
+;   +24 ESI when a lent region was last given back.  When a bound
+;       refusal's abort gave it back, that is the refusal's message in
+;       this image (dict_full_msg, dict_under_msg, string_unterm_msg):
+;       dict_refuse_ and abort_common keep ESI up to dict_home_.  After
+;       any other abort, or DICT-HOME, it is no such address
 ; To lend [lo, hi): DICT-HOME, store +12, +16 and +20, then +8, then the
 ; bounds, then lo to HERE.  To give it back: DICT-HOME.  ABORT gives it
 ; back too.  While one is lent MARKER refuses, and so does a marker
@@ -7814,7 +7818,8 @@ string_unterm_:
 dict_full_:                     ; MUST remain immediately above
     mov esi, dict_full_msg      ; dict_refuse_ -- fallthrough is
 dict_refuse_:                   ; load-bearing
-    call print_string
+    call print_string           ; keeps ESI: abort_common's dict_home_
+                                ; leaves it as a lent region's reason
     jmp code_ABORT
 
 dict_full_msg  db 13, 10, "DICT FULL", 13, 10, 0
@@ -7855,8 +7860,8 @@ dict_home_:
     mov eax, [ebx + 8]
     test eax, eax
     jz .bounds
-    xchg eax, [VAR_HERE]
-    mov [ebx + 24], eax
+    mov [VAR_HERE], eax
+    mov [ebx + 24], esi             ; after a bound refusal: its message
     mov eax, [ebx + 12]
     mov [VAR_LATEST], eax
     mov edx, [ebx + 16]
