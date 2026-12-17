@@ -51,14 +51,126 @@ HAL-VECTOR GFX-CLEAR
 HAL-VECTOR GFX-PRESENT
 HAL-VECTOR GFX-PRESENT-RECT
 
-\ ---- GFX-FB: the names only ----
-\ Nothing is placed, drawn or bound yet.
+\ ---- GFX-FB: the back-buffer ----
+\ 8 MB of its own, placed by REGION when
+\ GFX-FB-BIND runs: 3400000 where the
+\ memory map gives that, else the first
+\ fit. GFB-W and GFB-H are 0 until then,
+\ so nothing here writes before a bind.
+3400000 CONSTANT GFB-USUAL
+800000 CONSTANT GFB-MAX
 VARIABLE GFB-BUF
-0 GFB-BUF !
-: GFB-W@ ( -- n ) 0 ;
-: GFB-FITS? ( w h -- flag ) DROP DROP 0 ;
-: GFB-PIXEL ( color x y -- ) DROP DROP DROP ;
-: GFX-FB-BIND ( -- ) ;
+VARIABLE GFB-W
+VARIABLE GFB-H
+0 GFB-BUF !  0 GFB-W !  0 GFB-H !
+
+: GFB-W@ ( -- n ) GFB-W @ ;
+: GFB-H@ ( -- n ) GFB-H @ ;
+
+\ A mode fits when its pixels, 4 bytes
+\ each, are at most GFB-MAX.
+: GFB-FITS? ( w h -- flag )
+    * GFB-MAX 4 / > 0= ;
+
+\ The buffer cell of a pixel (not clipped).
+: GFB-A ( x y -- addr )
+    GFB-W @ * + 4 * GFB-BUF @ + ;
+
+\ 0 <= n < limit (the kernel has no U<).
+: GFB-IN? ( n limit -- flag )
+    OVER > SWAP 0< 0= AND ;
+
+: GFB-PIXEL ( color x y -- )
+    OVER GFB-W @ GFB-IN?
+    OVER GFB-H @ GFB-IN? AND IF
+        GFB-A !
+    ELSE DROP DROP DROP THEN ;
+
+\ The first cell, then CMOVE carries it up
+\ the buffer: it copies from the low
+\ address, so each cell reads the one just
+\ written.
+: GFB-CLEAR ( color -- )
+    GFB-W @ GFB-H @ * DUP 0= IF
+        DROP DROP EXIT
+    THEN
+    SWAP GFB-BUF @ !
+    1- 4 * GFB-BUF @ DUP 4 + ROT CMOVE ;
+
+\ ---- GFX-FB: present ----
+\ Rows are copied to FB-ADDR at FB-PITCH.
+\ The framebuffer is written, never read.
+\ The console's rectangle (FB-CON) is the
+\ kernel's: a row that crosses it is
+\ copied in two parts, left and right of
+\ it. Left, top, right and bottom edge,
+\ the last two one past it:
+VARIABLE GP-CX
+VARIABLE GP-CY
+VARIABLE GP-CR
+VARIABLE GP-CB
+: GFB-CON! ( -- )
+    FB-CON >R >R
+    2DUP GP-CY ! GP-CX !
+    R> ROT + GP-CR !
+    R> + GP-CB ! ;
+
+\ Pixels x0 to x1 - 1 of row y; none when
+\ x1 is not above x0.
+: GFB-SPAN ( x0 x1 y -- )
+    >R OVER - DUP 0> IF
+        4 * SWAP DUP R@ GFB-A
+        SWAP 4 * R@ FB-PITCH * + FB-ADDR +
+        ROT CMOVE
+    ELSE DROP DROP THEN
+    R> DROP ;
+
+: GFB-ROW ( x0 x1 y -- )
+    DUP GP-CY @ < OVER GP-CB @ < 0= OR IF
+        GFB-SPAN EXIT
+    THEN
+    >R
+    2DUP GP-CX @ MIN R@ GFB-SPAN
+    SWAP GP-CR @ MAX SWAP R> GFB-SPAN ;
+
+: GFB-PRESENT-RECT ( x y w h -- )
+    GFB-CON! >R >R
+    SWAP DUP R> + GFB-W @ MIN
+    SWAP 0 MAX SWAP
+    ROT DUP R> + GFB-H @ MIN
+    SWAP 0 MAX
+    2DUP > IF
+        DO 2DUP I GFB-ROW LOOP
+    ELSE DROP DROP THEN
+    DROP DROP ;
+
+: GFB-PRESENT ( -- )
+    0 0 GFB-W @ GFB-H @ GFB-PRESENT-RECT ;
+
+\ ---- GFX-FB: bind ----
+\ REGION answers from the memory map; with
+\ too little RAM it says so and aborts,
+\ and nothing is bound.
+: GFX-FB-BIND ( -- )
+    FB-ADDR 0= FB-BPP 20 <> OR IF
+        ." GFX-FB-BIND: no 32-bpp framebuffer"
+        CR EXIT
+    THEN
+    FB-W FB-H GFB-FITS? 0= IF
+        ." GFX-FB-BIND: mode over 8 MB"
+        CR EXIT
+    THEN
+    GFB-USUAL GFB-MAX S" GFX-FB" REGION
+    GFB-BUF !
+    FB-W GFB-W !  FB-H GFB-H !
+    ['] GFB-W@ ['] GFX-W HAL-SET
+    ['] GFB-H@ ['] GFX-H HAL-SET
+    ['] GFB-PIXEL ['] GFX-PIXEL HAL-SET
+    ['] GFB-CLEAR ['] GFX-CLEAR HAL-SET
+    ['] GFB-PRESENT ['] GFX-PRESENT HAL-SET
+    ['] GFB-PRESENT-RECT
+    ['] GFX-PRESENT-RECT HAL-SET
+    ." GFX -> GFX-FB" CR ;
 
 PREVIOUS FORTH DEFINITIONS
 DECIMAL

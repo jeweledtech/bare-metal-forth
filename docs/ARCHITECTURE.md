@@ -95,6 +95,9 @@ Address Range           Size        Purpose
                                     0x270C000-0x27FFFFF free
 0x2800000 - 0x33FFFFF   12 MB       [placed] Application region, APP-BASE: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
+0x3400000 - 0x3BFFFFF   8 MB        [placed] GFX-FB's back-buffer (gfx.fth; private TASK_VECTOR_GRAPHICS,
+                                    owner 2026-12-16, V3): 32 bpp, so a mode of up to 8 MB (1920 by
+                                    1080 fits). Placed when GFX-FB-BIND runs, not when gfx.fth loads
 VBE LFB (PhysBasePtr)               BIOS VBE framebuffer when a `vbe` boot set a mode (MMIO)
 ```
 
@@ -112,7 +115,7 @@ vocabulary loads (private FUTURE-TODO 59): the same name again gives the same
 base (RELOAD-VOCAB); else the usual slot when it lies wholly in type-1 memory
 and overlaps no fixed row and no placed region; else first fit from 0x800000 on
 64 KB boundaries; else "RAM too small for <name> size <s> largest gap <g>".
-So on any machine of 52 MB or more every placed row is at its usual slot,
+So on any machine of 60 MB or more every placed row is at its usual slot,
 whatever the load order. `REGION-FIXED` takes the usual slot or faults
 "<name> region taken" (the twin, "TW"). Up to 8 regions, names of 1-15
 characters; `REGION?` and `REGIONS` read the table. With no memory map

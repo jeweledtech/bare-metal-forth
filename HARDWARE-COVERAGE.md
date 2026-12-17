@@ -84,7 +84,7 @@ Status legend:
 | PS/2 keyboard (i8042) | COVERED | HP bare-metal validated (`ps2-keyboard.fth`) |
 | PS/2 mouse (i8042 aux) | PARTIAL | `ps2-mouse.fth`; present, iron-validation scope open |
 | VGA text and graphics | COVERED | Editor, file browser, forms render on real hardware (`vga-graphics.fth`; richer `graphics.fth`/`video.fth` are paid tier-3 vocabs) |
-| Pixel graphics on the framebuffer | PLANNED | `gfx.fth` holds the binding layer's pixel contract (`GFX-W`, `GFX-H`, `GFX-PIXEL`, `GFX-CLEAR`, `GFX-PRESENT`, `GFX-PRESENT-RECT`) and the names of its backend `GFX-FB`; nothing draws yet |
+| Pixel graphics on the framebuffer | PARTIAL | `gfx.fth`: the binding layer's pixel contract (`GFX-W`, `GFX-H`, `GFX-PIXEL`, `GFX-CLEAR`, `GFX-PRESENT`, `GFX-PRESENT-RECT`) and its backend `GFX-FB`, a clipped 32-bpp back-buffer in RAM copied out to `FB-ADDR`, clear of the console's panel (`GFX-FB-BIND`). QEMU-proven on a BIOS `vbe` boot (suite HAL-GFX). A UEFI boot has no framebuffer in `FB-ADDR` yet, so `GFX-FB-BIND` refuses there; not yet run on the HP |
 | Serial console (16550 UART) | COVERED | Kernel COM1 console + `serial-16550.fth`; every QEMU test drives it |
 | USB core + USB HID | PARTIAL | xHCI vocabulary + HID keyboard (`HID-POLL`, `xhci.fth`); QEMU-proven and exercised on the HP through the xHCI iron cards. HID-on-iron validation scope not yet closed |
 | Audio | PARTIAL | `audio.fth` (PC-speaker words + AC97/HDA constants); no HDA controller driven yet. Low priority |
