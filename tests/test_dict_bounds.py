@@ -440,7 +440,8 @@ print("\nTest 6: a region lent for compiling -- every bound site "
 # The bounds are two kernel cells (DICT-HOME leaves their address:
 # +0 floor, +4 limit, +8 HERE as it was when a region was lent, 0 =
 # none, +12 LATEST, +16 the current vocabulary's cell, +20 its value,
-# +24 HERE when a region was last given back).  RG is a region of
+# +24 after a bound refusal's abort gave a region back: that refusal's
+# message).  RG is a region of
 # 4096 bytes INSIDE the dictionary: a site still comparing with the
 # assembled DICT_START / DICT_LIMIT would not refuse at RG's floor or
 # limit, so each refusal below is red for such a site.  One case per
@@ -458,6 +459,9 @@ for line in (
         'CREATE RGB 10 ALLOT',
         ': RG-L ( -- ) RG RGE RG-LEND ;',
         ': RG? ( -- f ) 280DC @ 0<> ;',
+        ': RG-W ( -- n ) DICT-HOME 18 + @ DUP 2 + @ 54434944 <> IF',
+        'DROP 0 EXIT THEN 6 + @ DUP 4C554620 = IF DROP 1 EXIT THEN',
+        '444E5520 = IF 2 ELSE 0 THEN ;',
         'DECIMAL'):
     r = send(line, 1.0)
     if '?' in body_of(r):
@@ -508,10 +512,9 @@ check('lent: , and C, land in the region (5 bytes, lent flag set)',
       re.search(r'-1 5\b', body_of(r)) is not None,
       repr(body_of(r).strip()[-60:]))
 v, _ = val('RG @')
-f24, _ = val('DICT-HOME 24 + @')
-check('DICT-HOME gave back: the cell is in the region, +24 says how '
-      'far it was filled', v == 17 and f24 == rg + 5,
-      f'RG @={v!r} +24={hx(f24)}')
+w, _ = val('RG-W')
+check('DICT-HOME gave back: the cell is in the region, +24 names no '
+      'refusal', v == 17 and w == 0, f'RG @={v!r} why={w!r}')
 home_ok('DICT-HOME')
 
 LEGS6 = [
@@ -535,6 +538,9 @@ for name, cmd, want in LEGS6:
     b = body_of(r)
     check(f'{name}: {want}', want in b, repr(b.strip()[-90:]))
     send('DECIMAL', 0.5)
+    w, _ = val('RG-W')
+    check(f'{name}: +24 holds that message and no other',
+          w == (1 if want == 'DICT FULL' else 2), f'why={w!r}')
     home_ok(name)
 for w in ('RG-X', 'RG-Y'):
     r = send(f"' {w}", 1.0)
@@ -550,12 +556,25 @@ check('ALLOT of the whole region fits (HERE = limit)',
 home_ok('whole-region ALLOT')
 
 # 6c: ABORT, and an abort inside a definition (an undefined word)
+# Each follows a DICT FULL in the region, so a +24 the abort left
+# alone would still name that refusal.
+send(f'DECIMAL RG-L {RGN + 1} ALLOT', 1.5)
+send('DECIMAL', 0.5)
+w0, _ = val('RG-W')
 r = send('DECIMAL RG-L 1 , ABORT', 1.5)
+w, _ = val('RG-W')
+check('ABORT while lent: +24 names no refusal (it named DICT FULL '
+      'before)', w0 == 1 and w == 0, f'before={w0!r} after={w!r}')
 home_ok('ABORT while lent')
+send(f'DECIMAL RG-L {RGN + 1} ALLOT', 1.5)
+send('DECIMAL', 0.5)
 r = send('DECIMAL RG-L : RG-Q 1 NO-SUCH-WORD-6C ;', 1.5)
 check('undefined word inside a definition in the region aborts',
       '?' in body_of(r), repr(body_of(r).strip()[-60:]))
 send('DECIMAL', 0.5)
+w, _ = val('RG-W')
+check('abort inside a definition while lent: +24 names no refusal',
+      w == 0, f'why={w!r}')
 home_ok('abort inside a definition while lent')
 r = send("' RG-Q", 1.0)
 check('RG-Q is not in the dictionary', '?' in body_of(r),
