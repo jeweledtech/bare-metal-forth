@@ -185,7 +185,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 55,
-    "source": "Makefile:1899"
+    "source": "Makefile:1909"
    }
   ]
  },
@@ -621,7 +621,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 80,
-    "source": "Makefile:1953"
+    "source": "Makefile:1963"
    }
   ]
  },
@@ -977,13 +977,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 131,
-    "source": "tests/test_vbe_nostub.py:235"
+    "source": "tests/test_vbe_nostub.py:237"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 132,
-    "source": "tests/test_vbe_nostub.py:236"
+    "source": "tests/test_vbe_nostub.py:238"
    }
   ]
  },
