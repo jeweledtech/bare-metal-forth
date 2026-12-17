@@ -34,7 +34,9 @@ Legs (serial on argv[1], monitor on argv[2]):
      multiboot2 /forth.img + module2 /forth.img (the config embedded in
      BOOTX64.EFI by grub-mkimage; no menu); BOOT-MODE 3.  GRUB sets
      a GOP framebuffer here; the VBE words must still read 0 (they report
-     only the BIOS VBE mode the stub set).
+     only the BIOS VBE mode the stub set).  So gfx.fth's GFX-FB-BIND,
+     loaded from the module's blocks, refuses with its line and binds
+     nothing (M6; private TASK_VECTOR_GRAPHICS slice 1).
 
 Tools: OVMF at /usr/share/OVMF (FORTHOS_OVMF_CODE / FORTHOS_OVMF_VARS),
 grub-mkimage on PATH (FORTHOS_GRUB_MKIMAGE), GRUB's x86_64-efi
@@ -69,7 +71,7 @@ CELLS = 0x280BC
 CONTROL = 0x280F0
 POISON = 0xA5C3E1F7            # every cell, every byte nonzero
 CONTROL_POISON = 0x5A5A1234
-TOTAL = 9
+TOTAL = 10
 PASS = FAIL = 0
 
 
@@ -247,12 +249,17 @@ def run_leg(leg, cmd, screendump, at=None):
         five = ser.send_until_prompt(s, '2 3 + .', budget=10)[0]
         size = screen_size(os.path.join(ROOT, 'build', f'vbe-nostub-{leg}.ppm')) \
             if screendump else None
+        if leg == 'mb2':
+            GFX['load'] = ser.send_until_prompt(s, 'S" GFX" LOAD-VOCAB', budget=60)[0]
+            GFX['bind'] = ser.send_until_prompt(s, 'USING GFX GFX-FB-BIND', budget=20)[0]
+            GFX['buf'] = nums(ser.send_until_prompt(s, 'GFB-BUF @ .', budget=10)[0])
         s.close()
         return raw, hexnums(raw), q, five, size, planted
     finally:
         qemu_pid.kill_pidfile(pidf)
 
 
+GFX = {}
 print('=== VBE cells with no vbe request (VBR, the stub; multiboot2, no stub) ===')
 print(f'  poison {POISON:#x} at {CELLS:#x}..{CELLS + 23:#x}, '
       f'control {CONTROL_POISON:#x} at {CONTROL:#x}')
@@ -332,6 +339,11 @@ try:
     check('M4 mb2: VBE-STATUS 0 and every VBE word 0 (GOP framebuffer is not VBE)',
           q[:8] == [0] * 8, q)
     check('M5 mb2: console answers 5', '5 ok' in five, five)
+    bind = GFX.get('bind', '')
+    check('M6 mb2: GFX-FB-BIND refuses, "GFX-FB-BIND: no 32-bpp framebuffer", and binds nothing (GFB-BUF 0)',
+          'GFX-FB-BIND: no 32-bpp framebuffer' in bind and 'GFX -> GFX-FB' not in bind
+          and '?' not in GFX.get('load', '?') and GFX.get('buf') == [0],
+          f"load {GFX.get('load', '')[-80:]!r} bind {bind[-120:]!r} GFB-BUF {GFX.get('buf')}")
 finally:
     shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(SOCKDIR, ignore_errors=True)
