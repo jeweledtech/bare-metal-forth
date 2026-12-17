@@ -440,5 +440,9 @@ VARIABLE SH-NEW
         DUP FRAME
     REPEAT DROP ;
 
+\ The name only: nothing is timed.
+: PRESENT-TIMES ( n -- full dirty )
+    DROP 0 0 ;
+
 PREVIOUS FORTH DEFINITIONS
 DECIMAL

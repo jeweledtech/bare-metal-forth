@@ -96,6 +96,10 @@
 \ G2: the backend's dirty box after a LINE is the line's
 \ bounding box, and of a clipped line that of its
 \ visible part; a present empties it.
+\ P2: PRESENT-TIMES runs: 8 frames take more ticks with
+\ the whole surface copied than with the dirty box, no
+\ count is negative, n under 1 gives 0 0, the box is left
+\ empty and the colour as it was.
 \ All values hex.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX ALSO VECTOR HEX
 SUITE VECTOR
@@ -393,6 +397,9 @@ T{ E5 9 9 PLOT ' T-DOT 1 FRAMES-N 9 9 T-ON? 5 3 T-ON?
 T{ G2 10 20 50 37 LINE GFB-DIRTY GFX-PRESENT
   -30 20 50 47 LINE GFB-DIRTY 0 GFX-CLEAR GFX-PRESENT
   GFB-DIRTY -> 10 20 41 18 0 2F 51 19 0 0 0 0 }T
+T{ P2 8 PRESENT-TIMES 2DUP > -ROT 0< SWAP 0< OR
+  0 PRESENT-TIMES -1 PRESENT-TIMES GFB-DIRTY DRAW-COLOR @
+  -> -1 0 0 0 0 0 0 0 0 0 FF8040 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
 DECIMAL
