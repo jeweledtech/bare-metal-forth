@@ -280,13 +280,19 @@ VARIABLE CI-D
 
 \ ---- The pen ----
 \ LINE-TO draws from the pen to x y and
-\ leaves the pen there.
+\ leaves the pen there. MOVE-TO puts
+\ the pen down and starts a path there.
 VARIABLE CUR-X
 VARIABLE CUR-Y
+VARIABLE PATH-X
+VARIABLE PATH-Y
 0 CUR-X !  0 CUR-Y !
-: MOVE-TO ( x y -- ) CUR-Y ! CUR-X ! ;
+0 PATH-X !  0 PATH-Y !
+: PEN! ( x y -- ) CUR-Y ! CUR-X ! ;
+: MOVE-TO ( x y -- )
+    2DUP PATH-Y ! PATH-X ! PEN! ;
 : LINE-TO ( x y -- )
-    CUR-X @ CUR-Y @ 2OVER LINE MOVE-TO ;
+    CUR-X @ CUR-Y @ 2OVER LINE PEN! ;
 
 \ ---- Point lists ----
 \ A point is two cells, x then y; a list
@@ -303,8 +309,14 @@ VARIABLE CUR-Y
         >R PT-NEXT DUP PT@ LINE-TO R> 1-
     REPEAT 2DROP ;
 
+\ ---- CLOSE-PATH ----
+\ A line from the pen back to the point
+\ of the last MOVE-TO (POLYLINE's first
+\ point is one); the pen ends there.
+: CLOSE-PATH ( -- )
+    PATH-X @ PATH-Y @ LINE-TO ;
+
 \ ---- Names only: nothing is drawn ----
-: CLOSE-PATH ( -- ) ;
 : DRAW-SHAPE ( addr -- ) DROP ;
 : DRAW-CLOSED ( addr -- ) DROP ;
 32 CONSTANT SH-MAX
