@@ -106,14 +106,17 @@ VARIABLE VGA-PITCH
 ;
 
 \ ---- Horizontal line ----
+\ A length under 1 draws nothing.
 VARIABLE HL-LEN
 : VGA-HLINE ( color x y len -- )
     HL-LEN !
     VGA-PADDR
-    HL-LEN @ 0 DO
-        2DUP !
-        4 +
-    LOOP
+    HL-LEN @ 0> IF
+        HL-LEN @ 0 DO
+            2DUP !
+            4 +
+        LOOP
+    THEN
     2DROP
 ;
 
