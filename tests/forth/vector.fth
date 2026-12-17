@@ -1,6 +1,7 @@
 \ vector.fth - the drawing words, vocabulary VECTOR, on
 \ PRELOAD: GFX
 \ PRELOAD: VECTOR
+\ PRELOAD: MARKER-CHECK
 \ the pixel contract: SGN COLOR! PLOT LINE HLINE VLINE
 \ RECT FILL-RECT CIRCLE MOVE-TO LINE-TO PT@ PT-NEXT
 \ POLYLINE. A BIOS `vbe` boot (the launcher's --vbe), the
@@ -77,7 +78,12 @@
 \ place. D3: REDRAW draws. D4: CLEAR-SHAPES. D5: the list
 \ holds SH-MAX; one more is refused. D6: SHAPE: on a full
 \ list defines its word and does not list it (DEFINES is
-\ on a line of its own: a case starts at T{). E1: FRAME
+\ on a line of its own: a case starts at T{). D7:
+\ CLEAR-SHAPES leaves no address in the list's cells. M2:
+\ so a marker (its check is read in first) set before a
+\ shape rolls back once the list is cleared; made and run
+\ between cases, a cell laid before it, as suite MARKER
+\ does. T-SG and the marker are gone. E1: FRAME
 \ and FRAMES-N run clear, the word, present, in that
 \ order (the vectors bound to words that keep a record).
 \ E2: 0 and -1 frames. E3: a key that comes in the second
@@ -197,6 +203,9 @@ VARIABLE T-LOG
 : T-NOP ( -- ) ;
 : T-FILL ( n -- ) 0 DO ['] T-NOP SH-ADD LOOP ;
 : T-END ( -- a ) SH-LIST SH-MAX CELLS + ;
+: T-CELLS ( -- n ) 0 SH-MAX 0 DO SH-LIST I CELLS + @
+  IF 1+ THEN LOOP ;
+: T-HAS ( "name" -- f ) WORD DROP FIND 0= 0= ;
 : T-CL ( color -- ) DROP 1 T-L+ ;
 : T-FR ( -- ) 2 T-L+ ;
 : T-PR ( -- ) 3 T-L+ ;
@@ -353,6 +362,13 @@ T{ D5 SH-MAX T-FILL SH-N @ SH-MAX = T-END @ 1 T-FILL
 DEFINES
 T{ D6 SHAPE: T-SE 4 T-L+ ;SHAPE SH-N @ SH-MAX =
   T-RD T-SE T-LOG @ CLEAR-SHAPES SH-N @ -> -1 0 4 0 }T
+T{ D7 SH-MAX T-FILL CLEAR-SHAPES T-CELLS -> 0 }T
+0 ,
+MARKER T-MK
+SHAPE: T-SG 1 T-L+ ;SHAPE
+CLEAR-SHAPES
+T-MK
+T{ M2 T-HAS T-SG T-HAS T-MK SH-N @ -> 0 0 0 }T
 T{ E1 T-BND ' T-FR 2 FRAMES-N T-UNB
   T-BND ' T-FR FRAME T-UNB -> 123123 123 }T
 T{ E2 T-BND ' T-FR 0 FRAMES-N ' T-FR -1 FRAMES-N T-UNB
