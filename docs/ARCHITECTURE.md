@@ -42,6 +42,12 @@ Address Range           Size        Purpose
 0x28060 - 0x28097       56 B        Block buffer headers (4 x 12 bytes)
 0x28100 - 0x281FF       256 B       Terminal Input Buffer (TIB)
 0x280BC - 0x280D3       24 B        BIOS VBE result cells (vbe_stub; FB-ADDR, FB-PITCH, FB-W, FB-H, ...)
+0x280D4 - 0x280EF       28 B        The dictionary's bounds and a region lent for compiling (DICT-HOME
+                                    leaves the address): floor, limit, then HERE, LATEST and the
+                                    current vocabulary's cell and value as they were when a region
+                                    was lent (HERE 0: none lent), and HERE when one was last given
+                                    back. Every bound check on HERE reads the first two; ABORT
+                                    gives a lent region back
 0x28200 - 0x291FF       4 KB        Block buffers (4 x 1 KB); 0x28200-0x284FF is vbe_stub's
                                     real-mode scratch before kernel_start (VbeInfo + ModeInfo);
                                     0x28500-0x291FF its E820 map, kept by kernel_start (MB2-MMAP)
@@ -61,7 +67,11 @@ Address Range           Size        Purpose
                                     without the text). Checked by tests/forth/mem-map.fth
 0x220000 - 0x22BFFF    48 KB       [fixed] The translated programs' directory (private
                                     TASK_X64_FIRST_LEAF 64); x64 test images only.
-                                    0x22C000-0x23FFFF free
+                                    0x22C000-0x22FFFF free
+0x230000 - 0x23FFFF    64 KB       [fixed] The compile window (private TASK_X64_FIRST_LEAF 91): a
+                                    translated unit compiles here, in a region lent through the
+                                    kernel's DICT-HOME cells, not in the dictionary; x64 test
+                                    images only
 0x240000 - 0x2FFFFF    768 KB      [fixed] The overlay's store (private TASK_X64_FIRST_LEAF 66, owner
                                     2026-12-09); x64 test images only
 0x300000 - 0x3FFFFF    1 MB max    [fixed] The overlay area (private TASK_X64_FIRST_LEAF 66); x64 test

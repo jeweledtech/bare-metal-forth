@@ -130,6 +130,21 @@ VAR_BLOCK_LOADING   equ 0x2804C     ; Flag: 1 = LOAD just set up a block (skip f
 ; The cap is derived from WHERE VAR_TIB points (inside the block
 ; buffer pool = BLOCK_SIZE, anywhere else = effectively unbounded),
 ; which cannot be punned.
+; Compile into a given region.  Every bound check on HERE reads two
+; cells, the floor and the limit (exclusive): DICT_START and DICT_LIMIT
+; unless a region is lent.  The seven cells from VAR_DICT_LO (DICT-HOME
+; leaves their address):
+;   +0 floor  +4 limit
+;   +8 HERE as it was when the region was lent; 0 = none lent
+;   +12 LATEST then, +16 the current vocabulary's cell, +20 its value
+;   +24 HERE when a region was last given back: how far it was filled
+; To lend [lo, hi): DICT-HOME, store +12, +16 and +20, then +8, then the
+; bounds, then lo to HERE.  To give it back: DICT-HOME.  ABORT gives it
+; back too.  While one is lent MARKER refuses, and so does a marker
+; that is run (MARKER-CHECK).
+VAR_DICT_LO         equ 0x280D4
+VAR_DICT_HI         equ 0x280D8
+VAR_DICT_HERE0      equ 0x280DC
 VAR_STR_CAP         equ 0x28050     ; Source cap for one string parse (BLOCK_SIZE or 0x7FFFFFFF)
 
 ; Block buffer management
@@ -732,6 +747,8 @@ kernel_start:
     mov dword [VAR_ABORT_HOOK], 0
     mov dword [VAR_ABORT_BUSY], 0
     mov dword [VAR_DEF_HERE], 0
+    mov ebx, VAR_DICT_LO
+    call dict_home_.bounds
     ; Block read vector: persistent reads (PBLK-READ) mirror the write
     ; vector. Disk boot: ATA reader. Memdisk boot: loud-fail stub — a
     ; persistent read must NOT fall back to the RAM copy (silent-stale
@@ -2533,10 +2550,10 @@ DEFCODE "C,", CCOMMA, 0     ; ( c -- ) Compile byte
     ; below DICT_START -- C, only advances, so its own arithmetic
     ; cannot breach the floor), then ceiling; both BEFORE the
     ; store.
-    cmp edi, DICT_START
+    cmp edi, [VAR_DICT_LO]
     jb dict_under_
-    cmp edi, DICT_LIMIT - 1 ; byte must land below the exclusive
-    ja dict_full_           ; ceiling
+    cmp edi, [VAR_DICT_HI]  ; byte must land below the exclusive
+    jae dict_full_          ; ceiling
     stosb
     mov [VAR_HERE], edi
     NEXT
@@ -2580,13 +2597,13 @@ DEFCODE "ALLOT", ALLOT, 0   ; ( n -- ) Allocate n bytes
     add edx, eax
     test eax, eax
     js .neg
-    cmp edx, DICT_LIMIT
+    cmp edx, [VAR_DICT_HI]
     ja dict_full_
     jmp .store
 .neg:
     cmp edx, [VAR_HERE]     ; a legal dealloc lands BELOW here;
     ja dict_under_          ; above = wrapped past zero
-    cmp edx, DICT_START
+    cmp edx, [VAR_DICT_LO]
     jb dict_under_          ; below the floor
 .store:
     mov [VAR_HERE], edx
@@ -2698,7 +2715,9 @@ DEFCODE "INTERPRET", INTERPRET, 0
     ; recovery-scope statement).
     cmp dword [VAR_STATE], 0
     je .no_dict_backstop
-    cmp dword [VAR_HERE], DICT_LIMIT - DICT_BACKSTOP
+    mov eax, [VAR_HERE]
+    add eax, DICT_BACKSTOP
+    cmp eax, [VAR_DICT_HI]
     ja dict_full_
 .no_dict_backstop:
 
@@ -3752,6 +3771,7 @@ DEFCODE "HAL-HEAD", HAL_HEAD, 0
 ; (MARKER-CHECK), bound at 'MARKER; with none bound MARKER makes nothing.
 marker_hook:    dd 0
 msg_no_marker:  db 'MARKER: load MARKER-CHECK first', 13, 10, 0
+msg_marker_lent: db 'MARKER: region lent', 13, 10, 0
 
 code_DOMARK:                        ; EAX = the marker's XT
     lea ecx, [eax + 4]
@@ -3765,11 +3785,14 @@ code_DOMARK:                        ; EAX = the marker's XT
     jmp [eax]
 .none:                              ; the check was unbound: refuse
     mov esi, msg_no_marker
+.say:
     call print_string
     jmp abort_common
 
 DEFCODE "MARKER", MARKER, 0
     call word_
+    cmp dword [VAR_DICT_HERE0], 0
+    jne .lent
     cmp dword [marker_hook], 0
     jne .make
     push esi
@@ -3819,9 +3842,11 @@ DEFCODE "MARKER", MARKER, 0
     shr edi, 3
     mov [eax + 8], edi              ; n
     NEXT
+.lent:                              ; a region is lent: refuse
+    mov esi, msg_marker_lent
+    jmp code_DOMARK.say
 .pair:                              ; EAX = a cell: it and its value
-    cmp edi, DICT_LIMIT - 8
-    ja dict_full_
+    call dict_pair_
     mov [edi], eax
     mov eax, [eax]
     cmp eax, ebx                    ; the marker's own header:
@@ -3851,6 +3876,13 @@ DEFCODE "UNMARK", UNMARK, 0
     NEXT
 
 DEFVAR "'MARKER", MARKER_HOOK, marker_hook
+
+; DICT-HOME - ( -- a ) give back a lent region, if one is lent; a: the
+; cells of the dictionary's bounds (see VAR_DICT_LO)
+DEFCODE "DICT-HOME", DICT_HOME, 0
+    call dict_home_
+    push ebx
+    NEXT
 DEFCONST "DOMARK", DOMARK_CONST, code_DOMARK
 
 ; HAL phase 0 (docs/TASK_HAL_DISCOVERY.md): read-only discovery.
@@ -3965,6 +3997,7 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
 fixed_rows:
     dd 0x00210000, 0x00220000
     dd 0x00220000, 0x0022C000
+    dd 0x00230000, 0x00240000
     dd 0x00240000, 0x00300000
     dd 0x00300000, 0x00400000
 fixed_rows_end:
@@ -4590,8 +4623,7 @@ DEFCODE 'S"', SQUOTE, F_IMMEDIATE
     ; DICT_LIMIT guard that XT lands up to 4 bytes past the limit.
     ; Minimal reservation is 4; 8 = one spare cell, kept uniform
     ; across all three sites (S" itself lays no trailing XT).
-    cmp edi, DICT_LIMIT - 8
-    jae dict_full_
+    call dict_str_
     stosb
     inc ecx
     mov eax, [VAR_TIB]
@@ -4715,8 +4747,7 @@ DEFCODE '."', DOTQUOTE, F_IMMEDIATE
     ; compile loop, same reasons (see the comment there) -- this loop
     ; bypasses comma_/C, and their guards, and in block mode the
     ; source is a 1KB block buffer, not a NUL-terminated TIB line.
-    cmp edi, DICT_LIMIT - 8
-    jae dict_full_
+    call dict_str_
     stosb
     inc ecx
     mov eax, [VAR_TIB]
@@ -4819,8 +4850,7 @@ DEFCODE 'ABORT"', ABORTQUOTE, F_IMMEDIATE
     ; compile loop, same reasons (see the comment there) -- this loop
     ; bypasses comma_/C, and their guards, and in block mode the
     ; source is a 1KB block buffer, not a NUL-terminated TIB line.
-    cmp edi, DICT_LIMIT - 8
-    jae dict_full_
+    call dict_str_
     stosb
     inc ecx
     mov eax, [VAR_TIB]
@@ -7794,6 +7824,50 @@ string_unterm_msg db 13, 10, "UNTERMINATED STRING", 13, 10, 0
 ; ----------------------------------------------------------------------------
 ; comma_ - Compile cell in EAX to dictionary
 ; ----------------------------------------------------------------------------
+; The ceiling for a store at EDI, one entry per size; each keeps every
+; register and leaves through dict_full_ when the store would not fit.
+; dict_cell_: a cell (EDI + 4 may equal the limit).  dict_pair_: two
+; cells.  dict_str_: the string compilers' byte, refused from limit - 8
+; on (the 8: see S").
+dict_cell_:
+    push eax
+    lea eax, [edi + 4]
+    jmp dict_str_.cmp
+dict_pair_:
+    push eax
+    lea eax, [edi + 8]
+    jmp dict_str_.cmp
+dict_str_:
+    push eax
+    lea eax, [edi + 9]
+.cmp:
+    cmp eax, [VAR_DICT_HI]
+    pop eax
+    ja dict_full_
+    ret
+
+; dict_home_ - a lent region given back: HERE, LATEST and the current
+; vocabulary's cell as they were, the bounds the dictionary's own.
+; With none lent, only the bounds.  Leaves EBX the cells' address;
+; uses EAX and EDX.
+dict_home_:
+    mov ebx, VAR_DICT_LO
+    mov eax, [ebx + 8]
+    test eax, eax
+    jz .bounds
+    xchg eax, [VAR_HERE]
+    mov [ebx + 24], eax
+    mov eax, [ebx + 12]
+    mov [VAR_LATEST], eax
+    mov edx, [ebx + 16]
+    mov eax, [ebx + 20]
+    mov [edx], eax
+.bounds:
+    mov dword [ebx], DICT_START
+    mov dword [ebx + 4], DICT_LIMIT
+    and dword [ebx + 8], 0
+    ret
+
 comma_:
     push edi
     mov edi, [VAR_HERE]
@@ -7803,11 +7877,10 @@ comma_:
     ; a bug outside the guard) would otherwise be written through
     ; without complaint -- defense in depth against a corrupt
     ; pointer, not against this routine's math.
-    cmp edi, DICT_START
+    cmp edi, [VAR_DICT_LO]
     jb dict_under_
-    cmp edi, DICT_LIMIT - 4     ; cell must fit entirely below the
-    ja dict_full_               ; ceiling; check BEFORE the store
-    stosd
+    call dict_cell_             ; cell must fit entirely below the
+    stosd                       ; ceiling; check BEFORE the store
     mov [VAR_HERE], edi
     pop edi
     ret
@@ -7829,7 +7902,13 @@ create_:
     ; corrupted chain.  Placed before the register pushes: reads
     ; memory only, needs no scratch register, and dict_full_
     ; discards the stack anyway.
-    cmp dword [VAR_HERE], DICT_LIMIT - 72
+    push eax
+    mov eax, [VAR_HERE]
+    cmp eax, [VAR_DICT_LO]
+    jb dict_under_
+    add eax, 72
+    cmp eax, [VAR_DICT_HI]
+    pop eax
     ja dict_full_
     ; Floor (same placement discipline: ahead of the first store
     ; AND the register pushes).  create_ only advances HERE; this
@@ -7837,8 +7916,6 @@ create_:
     ; below DICT_START would land in the sysvar/TIB/block-buffer
     ; region -- defense in depth against a corrupt pointer, not
     ; against this routine's math.
-    cmp dword [VAR_HERE], DICT_START
-    jb dict_under_
 
     push eax
     push ebx
@@ -8296,6 +8373,7 @@ abort_common:                       ; HAL: an unbound vector joins here
     mov eax, [VAR_DEF_CELLV]
     mov [ebx], eax
 .no_def:
+    call dict_home_                 ; a lent region: given back
     mov dword [VAR_DEF_HERE], 0
     mov dword [leave_chain], 0
     mov dword [VAR_STATE], 0
