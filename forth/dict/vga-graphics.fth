@@ -112,7 +112,7 @@ VARIABLE HL-LEN
     VGA-PADDR
     HL-LEN @ 0 DO
         2DUP !
-        SWAP 4 + SWAP
+        4 +
     LOOP
     2DROP
 ;
@@ -123,7 +123,7 @@ VARIABLE HL-LEN
     VGA-H @ VGA-PITCH @ *
     4 / 0 DO
         2DUP !
-        SWAP 4 + SWAP
+        4 +
     LOOP
     2DROP
 ;
