@@ -59,6 +59,12 @@
 \ LINE in black over it, then LINE, then it in black:
 \ nothing may be left either time. KS: T-FAN, 10 lines in
 \ over the left and top edges, and the same 10 backwards.
+\ W1: the walk is bound. T-BAD draws a line with the
+\ vector bound to T-PB, which at the first pixel moves
+\ the walk's end pixel one down, where the walk never
+\ comes, and after 100 pixels puts it under the walk, so
+\ that a walk with no bound ends too. A line inside stops
+\ after max(|dx|,|dy|)+1 pixels, KL's line after its 51.
 \ X1: CLOSE-PATH draws back to the MOVE-TO point. X2: a
 \ second one goes to the same point. X3: POLYLINE's first
 \ point is that point. T1, T2: a shape, its count first,
@@ -125,6 +131,12 @@ VARIABLE T-K  VARIABLE T-KO
 : T-CNT ( x0 y0 x1 y1 -- n off ) 0 T-K ! 0 T-KO !
   ['] T-PX ['] GFX-PIXEL HAL-SET LINE
   ['] GFB-PIXEL ['] GFX-PIXEL HAL-SET T-K @ T-KO @ ;
+: T-PB ( color x y -- ) DROP 2DROP 1 T-K +!
+  T-K @ 1 = IF 1 LN-Y1 +! THEN
+  T-K @ 100 > IF LN-X0 @ LN-X1 ! LN-Y0 @ LN-Y1 ! THEN ;
+: T-BAD ( x0 y0 x1 y1 -- n ) 0 T-K !
+  ['] T-PB ['] GFX-PIXEL HAL-SET LINE
+  ['] GFB-PIXEL ['] GFX-PIXEL HAL-SET T-K @ ;
 VARIABLE Q-X  VARIABLE Q-Y  VARIABLE Q-X1  VARIABLE Q-Y1
 VARIABLE Q-DX  VARIABLE Q-DY  VARIABLE Q-E  VARIABLE Q-E2
 : Q-GO ( -- ) Q-E @ DUP + Q-E2 !
@@ -295,6 +307,7 @@ T{ KE 50 A0 T-R A0 50 T-R 71 7F T-R 7F 71 T-R T-CLN
   T-WIPE 60 180 T-R 180 60 T-R LINE T-N T-WIPE T-TL
   -> F -1 0 }T
 T{ KS 0 T-FAN -1 T-FAN -> 60D -1 60D -1 }T
+T{ W1 10 10 30 18 T-BAD -30 20 50 47 T-BAD -> 21 51 }T
 T{ X1 T-WIPE 10 10 MOVE-TO 30 28 LINE-TO 50 10 LINE-TO
   CLOSE-PATH 50 10 10 10 T-WALK T-N T-PEN
   -> -1 80 10 10 }T
