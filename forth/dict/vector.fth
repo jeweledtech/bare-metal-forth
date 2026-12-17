@@ -61,6 +61,8 @@ VARIABLE LN-SX
 VARIABLE LN-SY
 VARIABLE LN-ERR
 VARIABLE LN-E2
+\ Pixels the walk may still draw.
+VARIABLE LN-N
 
 : LN-DONE? ( -- flag )
     LN-X0 @ LN-X1 @ =
@@ -73,10 +75,13 @@ VARIABLE LN-E2
     DUP ABS LN-DY ! SGN LN-SY !
     LN-DX @ LN-DY @ - LN-ERR ! ;
 
+\ The walk ends on its end pixel, and
+\ after LN-N pixels wherever it stands.
 : LN-WALK ( -- )
     BEGIN
         LN-X0 @ LN-Y0 @ PLOT
-        LN-DONE? 0=
+        -1 LN-N +!
+        LN-DONE? 0= LN-N @ 0> AND
     WHILE
         LN-ERR @ DUP + LN-E2 !
         LN-E2 @ LN-DY @ NEGATE > IF
@@ -194,9 +199,11 @@ VARIABLE LN-HI
     LN-X1 @ LN-Y1 @ LN-CODE
     2DUP AND IF 2DROP EXIT THEN
     LN-SET
+    LN-DX @ LN-DY @ MAX 1+ LN-N !
     OR IF
         LN-RANGE 0= IF EXIT THEN
         LN-CUT
+        LN-HI @ LN-LO @ - 1+ LN-N !
     THEN
     LN-WALK ;
 
