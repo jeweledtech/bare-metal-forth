@@ -38,7 +38,7 @@ HEX
 \   writes nothing
 \ GFX-CLEAR ( color -- ) every pixel
 \ GFX-PRESENT ( -- ) make the screen show
-\   the surface
+\   what was drawn since the last one
 \ GFX-PRESENT-RECT ( x y w h -- ) the
 \   same for one rectangle, cut to the
 \   surface
@@ -80,20 +80,51 @@ VARIABLE GFB-H
 : GFB-IN? ( n limit -- flag )
     OVER > SWAP 0< 0= AND ;
 
+\ ---- GFX-FB: the dirty box ----
+\ The smallest rectangle that holds
+\ every pixel written since the last
+\ GFX-PRESENT: left and top edge, and
+\ right and bottom one past it. Empty
+\ when the right edge is 0. Only
+\ GFX-PRESENT empties it.
+VARIABLE GD-L
+VARIABLE GD-T
+VARIABLE GD-R
+VARIABLE GD-B
+: GFB-CLEAN ( -- )
+    7FFFFFFF GD-L !  7FFFFFFF GD-T !
+    0 GD-R !  0 GD-B ! ;
+GFB-CLEAN
+
+: GFB-GROW ( x y -- )
+    DUP GD-T @ MIN GD-T !
+    1+ GD-B @ MAX GD-B !
+    DUP GD-L @ MIN GD-L !
+    1+ GD-R @ MAX GD-R ! ;
+
+\ The box; 0 0 0 0 when it is empty.
+: GFB-DIRTY ( -- x y w h )
+    GD-R @ 0= IF 0 0 0 0 EXIT THEN
+    GD-L @ GD-T @
+    GD-R @ GD-L @ -  GD-B @ GD-T @ - ;
+
 : GFB-PIXEL ( color x y -- )
     OVER GFB-W @ GFB-IN?
     OVER GFB-H @ GFB-IN? AND IF
-        GFB-A !
+        2DUP GFB-GROW GFB-A !
     ELSE DROP DROP DROP THEN ;
 
 \ The first cell, then CMOVE carries it up
 \ the buffer: it copies from the low
 \ address, so each cell reads the one just
-\ written.
+\ written. The box becomes the whole
+\ surface.
 : GFB-CLEAR ( color -- )
     GFB-W @ GFB-H @ * DUP 0= IF
         DROP DROP EXIT
     THEN
+    0 GD-L !  0 GD-T !
+    GFB-W @ GD-R !  GFB-H @ GD-B !
     SWAP GFB-BUF @ !
     1- 4 * GFB-BUF @ DUP 4 + ROT CMOVE ;
 
@@ -144,11 +175,13 @@ VARIABLE GP-CB
     ELSE DROP DROP THEN
     DROP DROP ;
 
+\ Only the dirty box is copied, and the
+\ box is then empty; an empty box
+\ copies nothing. GFB-PRESENT-RECT
+\ leaves the box as it is.
 : GFB-PRESENT ( -- )
-    0 0 GFB-W @ GFB-H @ GFB-PRESENT-RECT ;
-
-\ The name only: no box is kept yet.
-: GFB-DIRTY ( -- x y w h ) 0 0 0 0 ;
+    GD-R @ 0= IF EXIT THEN
+    GFB-DIRTY GFB-PRESENT-RECT GFB-CLEAN ;
 
 \ ---- GFX-FB: bind ----
 \ REGION answers from the memory map; with
@@ -166,6 +199,7 @@ VARIABLE GP-CB
     GFB-USUAL GFB-MAX S" GFX-FB" REGION
     GFB-BUF !
     FB-W GFB-W !  FB-H GFB-H !
+    GFB-CLEAN
     ['] GFB-W@ ['] GFX-W HAL-SET
     ['] GFB-H@ ['] GFX-H HAL-SET
     ['] GFB-PIXEL ['] GFX-PIXEL HAL-SET
