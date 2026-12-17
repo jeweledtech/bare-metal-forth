@@ -475,8 +475,26 @@ VARIABLE PT-FULL
     SWAP 0 PT-FULL ! PT-RUN
     GFX-PRESENT ;
 
-\ The name only: nothing is drawn.
-: TEST-PATTERN ( -- ) ;
+\ ---- TEST-PATTERN ----
+\ A picture to check a screen by: a
+\ line into each of the eight octants
+\ from 100 100, a rectangle, a circle,
+\ and a triangle by MOVE-TO, LINE-TO
+\ and CLOSE-PATH, in the pixels from
+\ 20 20 to 580 180. It only draws:
+\   0 GFX-CLEAR TEST-PATTERN GFX-PRESENT
+: TP-RAY ( dx dy -- )
+    100 100 2SWAP
+    100 + SWAP 100 + SWAP LINE ;
+: TEST-PATTERN ( -- )
+    80 30 TP-RAY  30 80 TP-RAY
+    -30 80 TP-RAY  -80 30 TP-RAY
+    -80 -30 TP-RAY  -30 -80 TP-RAY
+    30 -80 TP-RAY  80 -30 TP-RAY
+    220 20 160 160 RECT
+    300 100 60 CIRCLE
+    420 180 MOVE-TO  500 20 LINE-TO
+    580 180 LINE-TO  CLOSE-PATH ;
 
 PREVIOUS PREVIOUS FORTH DEFINITIONS
 DECIMAL
