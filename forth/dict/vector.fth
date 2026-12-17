@@ -10,7 +10,8 @@
 \ Drawing words on the pixel contract
 \ (GFX): points, lines, rectangles,
 \ circles, point lists, a pen,
-\ stored shapes and a display list.
+\ stored shapes, a display list and
+\ a frame loop.
 \
 \ Usage:
 \   S" GFX" LOAD-VOCAB
@@ -398,10 +399,24 @@ VARIABLE SH-NEW
         SH-LIST I CELLS + @ EXECUTE
     LOOP ;
 
-\ ---- Names only: nothing is drawn ----
-: FRAME ( xt -- ) DROP ;
-: FRAMES-N ( xt n -- ) 2DROP ;
-: FRAMES ( xt -- ) DROP ;
+\ ---- Frames ----
+\ A frame: the surface cleared to black,
+\ the word run, the surface presented.
+\ FRAMES runs frames until a key is
+\ waiting and leaves the key for KEY;
+\ with a key already waiting it runs
+\ none. FRAMES-N stops after n frames
+\ too. Try: ' REDRAW FRAMES
+: FRAME ( xt -- )
+    0 GFX-CLEAR EXECUTE GFX-PRESENT ;
+: FRAMES-N ( xt n -- )
+    BEGIN DUP 0> KEY? 0= AND WHILE
+        OVER FRAME 1-
+    REPEAT 2DROP ;
+: FRAMES ( xt -- )
+    BEGIN KEY? 0= WHILE
+        DUP FRAME
+    REPEAT DROP ;
 
 PREVIOUS FORTH DEFINITIONS
 DECIMAL
