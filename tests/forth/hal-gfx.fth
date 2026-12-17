@@ -17,7 +17,11 @@
 \ surface writes nothing: the cell a write that was not
 \ clipped would reach (T-OFF marks it and puts it back)
 \ keeps its mark: x -1, x = w, y = h, y -1, 5000 5000,
-\ -1 -1, w h. O3: the buffer holds the 5 pixels set so
+\ -1 -1, w h. Four of those cells lie outside the region
+\ GFX-FB: x -1, y -1 and -1 -1 below 3400000, 5000 5000
+\ above its end. T-OFF puts back what each held, so the
+\ memory there is as it was after each case.
+\ O3: the buffer holds the 5 pixels set so
 \ far and no other. C1: GFX-CLEAR fills every cell, and
 \ the cell after the last keeps its mark. Q1: 1920 by
 \ 1080 and 2048 by 1024 (8 MB) fit, 2049 by 1024 does
