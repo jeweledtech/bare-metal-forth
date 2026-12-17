@@ -191,5 +191,22 @@ VARIABLE CUR-Y
         >R PT-NEXT DUP PT@ LINE-TO R> 1-
     REPEAT 2DROP ;
 
+\ ---- Names only: nothing is drawn ----
+: CLOSE-PATH ( -- ) ;
+: DRAW-SHAPE ( addr -- ) DROP ;
+: DRAW-CLOSED ( addr -- ) DROP ;
+32 CONSTANT SH-MAX
+VARIABLE SH-N
+0 SH-N !
+CREATE SH-LIST SH-MAX CELLS ALLOT
+: SH-ADD ( xt -- ) DROP ;
+: SHAPE: ( "name" -- ) : ;
+: ;SHAPE ( -- ) POSTPONE ; ; IMMEDIATE
+: REDRAW ( -- ) ;
+: CLEAR-SHAPES ( -- ) ;
+: FRAME ( xt -- ) DROP ;
+: FRAMES-N ( xt n -- ) 2DROP ;
+: FRAMES ( xt -- ) DROP ;
+
 PREVIOUS FORTH DEFINITIONS
 DECIMAL
