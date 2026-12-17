@@ -83,7 +83,9 @@
 \ so a marker (its check is read in first) set before a
 \ shape rolls back once the list is cleared; made and run
 \ between cases, a cell laid before it, as suite MARKER
-\ does. T-SG and the marker are gone. E1: FRAME
+\ does. T-SG and the marker are gone. D8: ;SHAPE leaves
+\ no address in SH-OLD, where SHAPE: keeps the word that
+\ had the name before (T-SA here). E1: FRAME
 \ and FRAMES-N run clear, the word, present, in that
 \ order (the vectors bound to words that keep a record).
 \ E2: 0 and -1 frames. E3: a key that comes in the second
@@ -369,6 +371,9 @@ SHAPE: T-SG 1 T-L+ ;SHAPE
 CLEAR-SHAPES
 T-MK
 T{ M2 T-HAS T-SG T-HAS T-MK SH-N @ -> 0 0 0 }T
+DEFINES
+T{ D8 SHAPE: T-SA 5 T-L+ ;SHAPE SH-OLD @ SH-N @
+  CLEAR-SHAPES -> 0 1 }T
 T{ E1 T-BND ' T-FR 2 FRAMES-N T-UNB
   T-BND ' T-FR FRAME T-UNB -> 123123 123 }T
 T{ E2 T-BND ' T-FR 0 FRAMES-N ' T-FR -1 FRAMES-N T-UNB
