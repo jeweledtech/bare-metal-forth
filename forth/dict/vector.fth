@@ -9,7 +9,8 @@
 \
 \ Drawing words on the pixel contract
 \ (GFX): points, lines, rectangles,
-\ circles, point lists and a pen.
+\ circles, point lists, a pen,
+\ and stored shapes.
 \
 \ Usage:
 \   S" GFX" LOAD-VOCAB
@@ -316,9 +317,21 @@ VARIABLE PATH-Y
 : CLOSE-PATH ( -- )
     PATH-X @ PATH-Y @ LINE-TO ;
 
+\ ---- Stored shapes ----
+\ A shape is a count, then that many
+\ points:
+\   CREATE TRI 3 , 10 , 10 , 50 , 10 ,
+\     30 , 40 ,
+\ DRAW-SHAPE joins them as POLYLINE
+\ does; DRAW-CLOSED also closes the
+\ path. A count under 1 draws nothing.
+: DRAW-SHAPE ( addr -- )
+    DUP CELL+ SWAP @ POLYLINE ;
+: DRAW-CLOSED ( addr -- )
+    DUP @ 1 < IF DROP EXIT THEN
+    DRAW-SHAPE CLOSE-PATH ;
+
 \ ---- Names only: nothing is drawn ----
-: DRAW-SHAPE ( addr -- ) DROP ;
-: DRAW-CLOSED ( addr -- ) DROP ;
 32 CONSTANT SH-MAX
 VARIABLE SH-N
 0 SH-N !
