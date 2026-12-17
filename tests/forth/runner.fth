@@ -126,11 +126,13 @@ VARIABLE T-HI  HERE @ T-HI !
 \ at the suite's end, before anything is reclaimed and before
 \ T-ENDXT's word runs. Printed for every suite, in decimal
 \ (owner 2026-12-11: "ROOM <suite> <bytes>", one line).
+\ The floor (T-MARGIN) is on PEAK, the suite's lowest free
+\ dictionary, which is never above ROOM: case DICT.
 8192 CONSTANT T-MARGIN  524288 CONSTANT T-DLIM
 : T-DEC. ( n -- ) BASE @ >R DECIMAL . R> BASE ! ;
 : T-ROOM ( -- ) T-PK T-DLIM HERE @ -
-  CR ." ROOM " T-SNM T-TYPEZ SPACE DUP T-DEC. CR
-  ." PEAK " T-SNM T-TYPEZ SPACE T-DLIM T-HI @ - T-DEC. CR
+  CR ." ROOM " T-SNM T-TYPEZ SPACE T-DEC. CR
+  ." PEAK " T-SNM T-TYPEZ SPACE T-DLIM T-HI @ - DUP T-DEC. CR
   DUP T-MARGIN < IF
   CR ." FAIL " T-SNM T-TYPEZ ."  case DICT: " T-DEC.
   ." bytes free, under " T-MARGIN T-DEC. CR
