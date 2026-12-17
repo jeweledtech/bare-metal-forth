@@ -67,11 +67,13 @@ Address Range           Size        Purpose
                                     without the text). Checked by tests/forth/mem-map.fth
 0x220000 - 0x22BFFF    48 KB       [fixed] The translated programs' directory (private
                                     TASK_X64_FIRST_LEAF 64); x64 test images only.
-                                    0x22C000-0x22FFFF free
-0x230000 - 0x23FFFF    64 KB       [fixed] The compile window (private TASK_X64_FIRST_LEAF 91): a
-                                    translated unit compiles here, in a region lent through the
-                                    kernel's DICT-HOME cells, not in the dictionary; x64 test
-                                    images only
+0x22C000 - 0x23FFFF    80 KB       [fixed] One row, two parts; x64 test images only.
+                                    0x22C000-0x22FFFF (16 KB): the call observer's count table
+                                    (private TASK_X64_FIRST_LEAF 92).
+                                    0x230000-0x23FFFF (64 KB): the compile window (private
+                                    TASK_X64_FIRST_LEAF 91): a translated unit compiles here, in a
+                                    region lent through the kernel's DICT-HOME cells, not in the
+                                    dictionary
 0x240000 - 0x2FFFFF    768 KB      [fixed] The overlay's store (private TASK_X64_FIRST_LEAF 66, owner
                                     2026-12-09); x64 test images only
 0x300000 - 0x3FFFFF    1 MB max    [fixed] The overlay area (private TASK_X64_FIRST_LEAF 66); x64 test

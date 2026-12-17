@@ -607,8 +607,9 @@ send(f'DECIMAL {l6} DUP LATEST ! CURRENT @ ! {h6} HERE ! '
      f"0 'MARKER !", 1.0)
 home_ok('MARKER pairs')
 
-# 6f: a region outside the dictionary (a free row of the memory map,
-# 0x22C000): a site comparing with the constants refuses every store
+# 6f: a region outside the dictionary (the count table's part of the map's
+# row at 0x22C000, unused in this image): a site comparing with the
+# constants refuses every store
 r = send('HEX 22C000 22D000 RG-LEND 1234 , 56 C, DICT-HOME DROP '
          '22C000 @ . 22C004 C@ . DECIMAL', 1.5)
 check('region outside the dictionary: , and C, land in it',
