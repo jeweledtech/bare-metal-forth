@@ -147,6 +147,9 @@ VARIABLE GP-CB
 : GFB-PRESENT ( -- )
     0 0 GFB-W @ GFB-H @ GFB-PRESENT-RECT ;
 
+\ The name only: no box is kept yet.
+: GFB-DIRTY ( -- x y w h ) 0 0 0 0 ;
+
 \ ---- GFX-FB: bind ----
 \ REGION answers from the memory map; with
 \ too little RAM it says so and aborts,
