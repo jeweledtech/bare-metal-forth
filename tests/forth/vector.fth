@@ -13,6 +13,9 @@
 \ aside, max(|dx|,|dy|) times, and must end on x1 y1. With
 \ T-N = max(|dx|,|dy|)+1 that is: the line ends on its
 \ endpoint, steps at most one pixel, and draws that many.
+\ W-NEAR? holds each pixel it stands on within half a
+\ pixel of the true line: twice |(x-x0)dy - (y-y0)dx| is
+\ at most max(|dx|,|dy|). So the line is straight too.
 \ B1: bound, the buffer black. S1: SGN. P1: PLOT draws in
 \ COLOR!'s colour. L1 to L8: a line in each octant. LD: a
 \ diagonal. LP: a point. LH, LV: horizontal and vertical,
@@ -44,13 +47,17 @@ SUITE VECTOR
 : T-ALL ( -- n ) 0 FB-W FB-H * 0 DO
   GFB-BUF @ I 4 * + @ IF 1+ THEN LOOP ;
 VARIABLE W-X  VARIABLE W-Y  VARIABLE W-X1  VARIABLE W-Y1
-VARIABLE W-DX  VARIABLE W-DY
+VARIABLE W-DX  VARIABLE W-DY  VARIABLE W-X0  VARIABLE W-Y0
+: W-NEAR? ( -- f ) W-X @ W-X0 @ - W-DY @ *
+  W-Y @ W-Y0 @ - W-DX @ * - ABS DUP +
+  W-DX @ ABS W-DY @ ABS MAX > 0= ;
 : W-B ( -- x y ) W-X @ W-DX @ SGN + W-Y @ W-DY @ SGN + ;
 : W-A ( -- x y ) W-DX @ ABS W-DY @ ABS < IF
   W-X @ W-B SWAP DROP ELSE W-B DROP W-Y @ THEN ;
 : W-GO ( -- f ) W-A T-ON? IF W-A ELSE W-B T-ON? IF W-B
-  ELSE 0 EXIT THEN THEN W-Y ! W-X ! -1 ;
+  ELSE 0 EXIT THEN THEN W-Y ! W-X ! W-NEAR? ;
 : T-WALK ( x0 y0 x1 y1 -- f ) W-Y1 ! W-X1 ! W-Y ! W-X !
+  W-X @ W-X0 ! W-Y @ W-Y0 !
   W-X1 @ W-X @ - W-DX ! W-Y1 @ W-Y @ - W-DY !
   W-X @ W-Y @ T-ON? 0= IF 0 EXIT THEN
   W-DX @ ABS W-DY @ ABS MAX
