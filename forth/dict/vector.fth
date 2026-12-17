@@ -399,6 +399,7 @@ VARIABLE SH-NEW
 \ FIND gives the word that had the name
 \ before, or 0. The new word's xt is
 \ the cell : has just laid down.
+\ ;SHAPE leaves 0 in both cells.
 : SHAPE: ( "name" -- )
     : FIND SH-OLD !
     HERE @ 4 - SH-NEW ! ;
@@ -412,7 +413,7 @@ VARIABLE SH-NEW
     ELSE
         SH-NEW @ SH-ADD
     THEN
-    0 SH-NEW ! ; IMMEDIATE
+    0 SH-NEW !  0 SH-OLD ! ; IMMEDIATE
 
 : REDRAW ( -- )
     SH-N @ 1 < IF EXIT THEN
