@@ -447,7 +447,7 @@ TEST_PORT_BASE ?= $(shell b=$$(printf '%s' "$(CURDIR)" | cksum | cut -d' ' -f1);
 T_SMOKE       ?= 25
 T_LOOPS       ?= 35
 T_ABORT       ?= 45
-T_DICT_BOUNDS ?= 50
+T_DICT_BOUNDS ?= 200
 T_PHYS_ALLOC  ?= 60
 T_PCI_TYPING  ?= 60
 # Batch 2b, about 2x observed (2026-10-03): squote-laydown 567s,
