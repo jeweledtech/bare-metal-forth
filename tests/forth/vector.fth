@@ -28,7 +28,7 @@
 \ pixel has its mirrors left-right, up-down and across
 \ the diagonal, and is within one pixel of the radius.
 \ N1: PT@ and PT-NEXT. Y0, Y1, Y2, Y5: POLYLINE with 0 and
-\ -1 points (nothing), 1 (the pen moves), 2 and 5. M1:
+\ -1 points (nothing), 1 (its point; the pen moves), 2, 5. M1:
 \ MOVE-TO and LINE-TO, one segment. G1: a triangle. A1: no
 \ case drew outside the window. O1: a line from -64 -64 to
 \ 1388 1388 draws the surface's diagonal and leaves the
@@ -138,7 +138,8 @@ T{ N1 T-PTS PT-NEXT PT@ T-PTS PT-NEXT PT-NEXT T-PTS -
   -> 30 10 10 }T
 T{ Y0 T-WIPE 7 8 MOVE-TO T-PTS 0 POLYLINE
   T-PTS -1 POLYLINE T-N T-PEN -> 0 7 8 }T
-T{ Y1 T-WIPE T-PTS 1 POLYLINE T-N T-PEN -> 0 10 10 }T
+T{ Y1 T-WIPE T-PTS 1 POLYLINE 10 10 T-ON? T-N T-PEN
+  -> -1 1 10 10 }T
 T{ Y2 T-WIPE 7 8 MOVE-TO T-PTS 2 POLYLINE
   10 10 30 10 T-WALK T-N T-PEN -> -1 21 30 10 }T
 T{ Y5 T-WIPE T-PTS 5 POLYLINE 10 10 T-ON? 30 10 T-ON? AND
