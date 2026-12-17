@@ -180,14 +180,13 @@ VARIABLE CUR-Y
 \ A point is two cells, x then y; a list
 \ is points one after another. POLYLINE
 \ joins count points with count-1 lines:
-\ under 1 it does nothing, 1 only moves
-\ the pen. The pen ends on the last
-\ point.
+\ under 1 it does nothing, 1 plots its
+\ point. The pen ends on the last point.
 : PT@ ( addr -- x y ) DUP @ SWAP CELL+ @ ;
 : PT-NEXT ( addr -- addr' ) CELL+ CELL+ ;
 : POLYLINE ( addr count -- )
     DUP 1 < IF 2DROP EXIT THEN
-    OVER PT@ MOVE-TO  1-
+    OVER PT@ 2DUP MOVE-TO PLOT  1-
     BEGIN DUP WHILE
         >R PT-NEXT DUP PT@ LINE-TO R> 1-
     REPEAT 2DROP ;
