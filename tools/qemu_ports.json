@@ -185,7 +185,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 55,
-    "source": "Makefile:1868"
+    "source": "Makefile:1886"
    }
   ]
  },
@@ -233,6 +233,16 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 135,
+    "source": "tests/forth_launch.py:209"
+   }
+  ]
+ },
+ "test-forth-gfx": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 152,
     "source": "tests/forth_launch.py:209"
    }
   ]
@@ -611,7 +621,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 80,
-    "source": "Makefile:1922"
+    "source": "Makefile:1940"
    }
   ]
  },
