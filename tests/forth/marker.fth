@@ -29,7 +29,11 @@
 \ region on the data stack: refused, and under MARKER-FORCE.
 \ K2: dropped, it rolls back. F1: MARKER-FORCE on a word
 \ that is no marker changes nothing. N1: with no check
-\ bound ('MARKER 0), MARKER makes nothing.
+\ bound ('MARKER 0), MARKER makes nothing. L1: a region
+\ lent for compiling (DICT-HOME's cells; LB, 100h bytes):
+\ the marker run refuses, nothing changed, the region still
+\ lent. L2: given back, it rolls back, though the cells kept
+\ of the region hold addresses of the marker's own region.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO CATALOG-RESOLVER HEX
 SUITE MARKER
 CREATE VA 4 CELLS ALLOT  CREATE VB 4 CELLS ALLOT
@@ -115,6 +119,17 @@ T{ K2 13 RV -> -1 }T
 'MARKER ! VA SAME? S" M9" GONE? AND 15 R!
 T{ F1 14 RV -> -1 }T
 T{ N1 15 RV -> -1 }T
+: LEND ( lo hi -- ) DICT-HOME >R LATEST @ R@ 0C + !
+  CURRENT @ DUP R@ 10 + ! @ R@ 14 + ! HERE @ R@ 8 + !
+  R@ 4 + ! DUP R> ! HERE ! ;
+0 , VA SNAP
+MARKER MA
+: MA-W 7 ;  CREATE LB 100 ALLOT
+LB DUP 100 + LEND
+VB SNAP MA VB SAME? 16 R!  280DC @ 0<> 17 R!
+DICT-HOME DROP MA VA SAME? 18 R!
+T{ L1 16 RV 17 RV -> -1 -1 }T
+T{ L2 18 RV -> -1 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
 DECIMAL
