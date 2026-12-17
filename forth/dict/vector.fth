@@ -106,7 +106,12 @@ VARIABLE LN-N
 \ runs between them. Step i is i along
 \ the longer axis and J(i) = i * dmin /
 \ dmaj along the other, a half rounded
-\ down. Coordinates within 2^29 of 0.
+\ down. That holds for coordinates
+\ within 2^29 of 0; with one past it
+\ LINE draws nothing.
+: LN-FAR? ( n -- flag )
+    DUP 536870912 >
+    SWAP -536870912 < OR ;
 : LN-CODE ( x y -- code )
     0 SWAP
     DUP 0< IF SWAP 4 OR SWAP THEN
@@ -195,6 +200,9 @@ VARIABLE LN-HI
 
 : LINE ( x0 y0 x1 y1 -- )
     LN-Y1 ! LN-X1 ! LN-Y0 ! LN-X0 !
+    LN-X0 @ LN-FAR? LN-Y0 @ LN-FAR? OR
+    LN-X1 @ LN-FAR? OR
+    LN-Y1 @ LN-FAR? OR IF EXIT THEN
     LN-X0 @ LN-Y0 @ LN-CODE
     LN-X1 @ LN-Y1 @ LN-CODE
     2DUP AND IF 2DROP EXIT THEN

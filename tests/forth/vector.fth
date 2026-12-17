@@ -65,6 +65,9 @@
 \ comes, and after 100 pixels puts it under the walk, so
 \ that a walk with no bound ends too. A line inside stops
 \ after max(|dx|,|dy|)+1 pixels, KL's line after its 51.
+\ U1: a coordinate of 2^29, or -2^29, is drawn from. U2,
+\ U3: with one of the four past that, -2^29-1 or 2^29+1,
+\ LINE draws nothing.
 \ X1: CLOSE-PATH draws back to the MOVE-TO point. X2: a
 \ second one goes to the same point. X3: POLYLINE's first
 \ point is that point. T1, T2: a shape, its count first,
@@ -308,6 +311,15 @@ T{ KE 50 A0 T-R A0 50 T-R 71 7F T-R 7F 71 T-R T-CLN
   -> F -1 0 }T
 T{ KS 0 T-FAN -1 T-FAN -> 60D -1 60D -1 }T
 T{ W1 10 10 30 18 T-BAD -30 20 50 47 T-BAD -> 21 51 }T
+T{ U1 -20000000 20 30 20 T-CNT 20 30 20 -20000000 T-CNT
+  30 20 20000000 20 T-CNT DROP FB-W 30 - =
+  -> 31 0 31 0 -1 }T
+T{ U2 -20000001 20 30 20 T-CNT 30 20 -20000001 20 T-CNT
+  20 -20000001 20 30 T-CNT 20 30 20 -20000001 T-CNT
+  -> 0 0 0 0 0 0 0 0 }T
+T{ U3 20000001 20 30 20 T-CNT 30 20 20000001 20 T-CNT
+  20 20000001 20 30 T-CNT 20 30 20 20000001 T-CNT
+  -> 0 0 0 0 0 0 0 0 }T
 T{ X1 T-WIPE 10 10 MOVE-TO 30 28 LINE-TO 50 10 LINE-TO
   CLOSE-PATH 50 10 10 10 T-WALK T-N T-PEN
   -> -1 80 10 10 }T
