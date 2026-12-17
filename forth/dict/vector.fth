@@ -358,8 +358,9 @@ VARIABLE PATH-Y
 \ SH-MAX words; on a full list the word
 \ is still defined, a line says it is
 \ not listed. CLEAR-SHAPES empties the
-\ list (do so before forgetting a
-\ listed word). SH-ADD lists any word.
+\ list; do so before a marker forgets
+\ a listed word, or its check refuses.
+\ SH-ADD lists any word.
 DECIMAL
 32 CONSTANT SH-MAX
 VARIABLE SH-N
@@ -369,7 +370,12 @@ VARIABLE SH-OLD
 VARIABLE SH-NEW
 0 SH-NEW !
 
-: CLEAR-SHAPES ( -- ) 0 SH-N ! ;
+\ The cells are erased too: an address
+\ left in one would make a marker's
+\ check refuse to forget its word.
+: CLEAR-SHAPES ( -- )
+    SH-LIST SH-MAX CELLS ERASE
+    0 SH-N ! ;
 
 : SH-ADD ( xt -- )
     SH-N @ SH-MAX < IF
