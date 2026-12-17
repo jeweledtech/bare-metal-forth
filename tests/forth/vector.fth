@@ -93,6 +93,9 @@
 \ E4: with a key waiting no frame runs. Z1: no case drew
 \ outside its window. E5: one frame on the real surface:
 \ cleared, drawn, and on the framebuffer.
+\ G2: the backend's dirty box after a LINE is the line's
+\ bounding box, and of a clipped line that of its
+\ visible part; a present empties it.
 \ All values hex.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX ALSO VECTOR HEX
 SUITE VECTOR
@@ -387,6 +390,9 @@ T{ Z1 T-WIPE T-ALL -> 0 }T
 T{ E5 9 9 PLOT ' T-DOT 1 FRAMES-N 9 9 T-ON? 5 3 T-ON?
   5 3 T-FB@ 0 GFX-CLEAR GFX-PRESENT 5 3 T-FB@
   -> 0 -1 FF8040 0 }T
+T{ G2 10 20 50 37 LINE GFB-DIRTY GFX-PRESENT
+  -30 20 50 47 LINE GFB-DIRTY 0 GFX-CLEAR GFX-PRESENT
+  GFB-DIRTY -> 10 20 41 18 0 2F 51 19 0 0 0 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
 DECIMAL
