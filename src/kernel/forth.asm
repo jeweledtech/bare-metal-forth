@@ -2059,6 +2059,16 @@ DEFCODE "2-", DECR2, 0
     sub dword [esp], 2
     NEXT
 
+; 2* ( n -- n*2 )  2/ ( n -- n/2 ) Forth-83: 2/ is an arithmetic shift,
+; so it floors (-1 2/ is -1)
+DEFCODE "2*", TWOSTAR, 0
+    shl dword [esp], 1
+    NEXT
+
+DEFCODE "2/", TWOSLASH, 0
+    sar dword [esp], 1
+    NEXT
+
 DEFCODE "4+", INCR4, 0
     add dword [esp], 4
     NEXT
