@@ -185,7 +185,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 55,
-    "source": "Makefile:1909"
+    "source": "Makefile:1922"
    }
   ]
  },
@@ -621,7 +621,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 80,
-    "source": "Makefile:1963"
+    "source": "Makefile:1976"
    }
   ]
  },

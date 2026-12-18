@@ -1563,16 +1563,28 @@ TEST_FORTH_VEC_FTH = tests/forth/runner.fth tests/forth/vector.fth
 $(TEST_FORTH_VEC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_VEC_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_VEC_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-T_FORTH_GFX ?= 360
-test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG)
+# The UEFI leg (private TASK_VECTOR_GRAPHICS slice 1b): one image, booted
+# under OVMF through GRUB and multiboot2 (the launcher's --uefi), where the
+# kernel reports the firmware's framebuffer in FB-ADDR. Suite HAL-GFX-UEFI
+# holds HAL-GFX's cases for a console panel at 0 0 and hides the panel;
+# suite VECTOR, the same file as on the BIOS leg, then draws where it was;
+# suite GFX-CON shows it again.
+TEST_FORTH_GFX_UEFI_IMG = $(BUILD)/test-forth-gfx-uefi.img
+TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth
+$(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_UEFI_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_UEFI_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_FORTH_GFX ?= 420
+test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG) $(TEST_FORTH_GFX_UEFI_IMG)
 	@PIDF=$(BUILD)/test-forth-gfx.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-gfx --base $(TEST_PORT_BASE); \
-	echo "Running in-machine suites VGA-GFX, and HAL-GFX and VECTOR on a BIOS vbe boot each..."; \
+	echo "Running in-machine suites VGA-GFX, HAL-GFX and VECTOR on a BIOS vbe boot each, and HAL-GFX-UEFI, VECTOR and GFX-CON on a UEFI boot..."; \
 	timeout --foreground $(T_FORTH_GFX) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_FORTH_VGA_IMG) $(COMBINED) tests/forth/vga-graphics-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_GFX_IMG) $(COMBINED) tests/forth/hal-gfx-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_VEC_IMG) $(COMBINED) tests/forth/vector-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
-	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (3 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
+	python3 tests/forth_launch.py $(TEST_FORTH_GFX_UEFI_IMG) $(COMBINED) tests/forth/gfx-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (4 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
 .PHONY: test-forth-gfx
 
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
@@ -1886,6 +1898,7 @@ $(TEST_FORTH_NET_IMG): $(call stamp,test-forth-net.img,$(TEST_FORTH_NET_FTH))
 $(TEST_FORTH_VGA_IMG): $(call stamp,test-forth-vga.img,$(TEST_FORTH_VGA_FTH))
 $(TEST_FORTH_GFX_IMG): $(call stamp,test-forth-gfx.img,$(TEST_FORTH_GFX_FTH))
 $(TEST_FORTH_VEC_IMG): $(call stamp,test-forth-vec.img,$(TEST_FORTH_VEC_FTH))
+$(TEST_FORTH_GFX_UEFI_IMG): $(call stamp,test-forth-gfx-uefi.img,$(TEST_FORTH_GFX_UEFI_FTH))
 $(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
 $(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
