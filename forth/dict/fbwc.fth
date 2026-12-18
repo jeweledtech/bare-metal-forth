@@ -7,8 +7,35 @@
 \ ============================================
 \
 \ The framebuffer mapped write-combining.
-\ The names only yet: no word here reads
-\ or changes anything.
+\ The firmware's MTRRs may call its memory
+\ uncached, and then every byte written to
+\ it is a write of its own. FB-WC turns
+\ paging on with a map in which every
+\ address is itself, and gives the
+\ framebuffer's pages the write-combining
+\ type through the PAT. The MTRRs are read,
+\ never written.
+\
+\ Usage:
+\   S" FBWC" LOAD-VOCAB
+\   USING FBWC
+\   FB-WC .       ( -1: on; 0 and a line )
+\   FB-WC-OFF .   ( as the machine was )
+\
+\ Loading changes nothing. Paging is on
+\ only between FB-WC and FB-WC-OFF. No
+\ word here leaves protected mode; one
+\ that does must run FB-WC-OFF first.
+\ If this vocabulary is loaded again
+\ while paging is on, FB-WC-OFF no longer
+\ knows what to restore: turn it off
+\ first.
+\
+\ Intel's manual, volume 3A (253668):
+\ 11.5.2.2 table 11-7 (MTRR type UC, PAT
+\ entry WC: WC), 11.11.8 (the order of a
+\ change), 11.11.9 (large pages), 11.12.3
+\ and 11.12.4 (the PAT).
 \
 \ ============================================
 
@@ -16,29 +43,132 @@ VOCABULARY FBWC
 FBWC DEFINITIONS
 HEX
 
+\ ---- Registers, read only ----
+\ Code laid down as bytes; AD FF 20 is
+\ NEXT (lodsd, jmp [eax]).
+\ WC-CR0@ ( -- x ) mov eax,cr0; push eax
+CREATE WC-CR0@ HERE @ HERE @ 4 - !
+0F C, 20 C, C0 C, 50 C, AD C, FF C, 20 C,
+0 C,
+\ WC-CR3@ ( -- x ) mov eax,cr3; push eax
+CREATE WC-CR3@ HERE @ HERE @ 4 - !
+0F C, 20 C, D8 C, 50 C, AD C, FF C, 20 C,
+0 C,
+\ WC-CR4@ ( -- x ) mov eax,cr4; push eax
+CREATE WC-CR4@ HERE @ HERE @ 4 - !
+0F C, 20 C, E0 C, 50 C, AD C, FF C, 20 C,
+0 C,
+\ WC-MSR@ ( msr -- lo hi ) pop ecx; rdmsr;
+\ push eax; push edx
+CREATE WC-MSR@ HERE @ HERE @ 4 - !
+59 C, 0F C, 32 C, 50 C, 52 C, AD C, FF C,
+20 C,
+
+\ ---- The tables ----
+\ 16 KB placed by REGION, 27F0000 where
+\ the memory map gives that: the
+\ directory, the table of the first
+\ 4 MB, and two tables for 4 MB pages
+\ the framebuffer only partly fills.
 27F0000 CONSTANT WC-USUAL
 4000 CONSTANT WC-SIZE
-VARIABLE WC-BASE
-VARIABLE WC-P0
-VARIABLE WC-ON
-VARIABLE WC-C4
-: WC-CR0@ ( -- x ) 0 ;
-: WC-CR3@ ( -- x ) 0 ;
-: WC-CR4@ ( -- x ) 0 ;
-: WC-MSR@ ( msr -- lo hi ) DROP 0 0 ;
-: WC-PD ( i -- a ) DROP WC-BASE ;
-: WC-PT ( t -- a ) DROP WC-BASE ;
-: WC-BUILD ( fb pages -- ) 2DROP ;
-: WC-CPU? ( edx -- f ) DROP 0 ;
-: WC-PG? ( cr0 -- f ) DROP 0 ;
-: WC-PAE? ( cr4 -- f ) DROP 0 ;
-: WC-LME? ( efer-lo -- f ) DROP 0 ;
-: WC-LOW? ( fb -- f ) DROP 0 ;
+VARIABLE WC-BASE    \ 0: not placed yet
+VARIABLE WC-NT      \ tables handed out
+VARIABLE WC-P0      \ first page number
+VARIABLE WC-P1      \ one past the last
+: WC-PD ( i -- a ) 4 * WC-BASE @ + ;
+: WC-PT ( t -- a ) 1+ 1000 * WC-BASE @ + ;
+\ a page number's bits: 3 present and
+\ writable, 8 more (PWT, PAT entry 1) on a
+\ page of the framebuffer
+: WC-IN? ( page -- f )
+    DUP WC-P0 @ < 0= SWAP WC-P1 @ < AND ;
+: WC-BITS ( page -- bits )
+    WC-IN? IF 0B ELSE 3 THEN ;
+\ one 4 KB table for the 4 MB page d
+: WC-TABLE ( d -- )
+    WC-NT @ WC-PT OVER WC-PD
+    OVER 3 OR SWAP !      ( d table )
+    1 WC-NT +!
+    400 0 DO
+        OVER 0A LSHIFT I +   ( d table page )
+        DUP 0C LSHIFT SWAP WC-BITS OR
+        OVER I 4 * + !
+    LOOP 2DROP ;
+\ the 4 MB page d lies wholly in the
+\ framebuffer
+: WC-WHOLE? ( d -- f )
+    DUP 0A LSHIFT WC-IN?
+    SWAP 0A LSHIFT 3FF + WC-IN? AND ;
+\ WC-BUILD ( fb pages -- ) the tables for
+\ a framebuffer at fb, 4 MB or above, of
+\ pages 4 KB pages (1 or more). Paging is
+\ not touched.
+: WC-BUILD ( fb pages -- )
+    SWAP 0C RSHIFT FFFFF AND DUP WC-P0 !
+    + WC-P1 !  1 WC-NT !
+    400 1 DO
+        I 16 LSHIFT 83 OR I WC-PD !
+    LOOP
+    0 WC-PT 3 OR 0 WC-PD !
+    400 0 DO
+        I 0C LSHIFT 3 OR 0 WC-PT I 4 * + !
+    LOOP
+    WC-P1 @ 1- 0A RSHIFT 1+
+    WC-P0 @ 0A RSHIFT DO
+        I WC-WHOLE? IF
+            I WC-PD DUP @ 8 OR SWAP !
+        ELSE
+            I WC-TABLE
+        THEN
+    LOOP ;
+
+\ ---- What FB-WC refuses ----
+\ Each takes the value it judges, so a
+\ machine that cannot show a refusal can
+\ still be asked.
+\ CPUID leaf 1 EDX: bit 5 MSRs, bit 16
+\ the PAT, bit 3 4 MB pages
+: WC-CPU? ( edx -- f ) 10028 AND 10028 = ;
+: WC-PG? ( cr0 -- f ) 1F RSHIFT 1 AND ;
+: WC-PAE? ( cr4 -- f ) 20 AND 0= 0= ;
+: WC-LME? ( efer-lo -- f ) 100 AND 0= 0= ;
+\ a framebuffer in the first 4 MB, which
+\ has the one table of its own
+: WC-LOW? ( fb -- f ) 16 RSHIFT 3FF AND 0= ;
+\ a valid variable MTRR pair below 4 GiB
+\ whose range is under 4 MB: a 4 MB page
+\ could hold two memory types
 : WC-SMALL? ( basehi masklo maskhi -- f )
-    2DROP DROP 0 ;
-: WC-MTRR? ( -- f ) 0 ;
-: WC-PAGES ( -- n ) 0 ;
-: FB-WC? ( -- f ) 0 ;
+    ROT AND IF DROP 0 EXIT THEN
+    DUP 800 AND 0= IF DROP 0 EXIT THEN
+    3FF000 AND 0= 0= ;
+: WC-ID ( -- edx ) 1 0 CPUID >R 2DROP DROP R> ;
+\ EFER's low half, or 0 where CPUID
+\ 80000001 does not report it
+: WC-EFER ( -- lo )
+    1 1F LSHIFT 0 CPUID 2DROP DROP
+    DUP 10 RSHIFT FFFF AND 8000 =
+    SWAP FFFF AND 0= 0= AND 0= IF 0 EXIT THEN
+    1 1F LSHIFT 1+ 0 CPUID >R 2DROP DROP R>
+    20100800 AND 0= IF 0 EXIT THEN
+    3 1E LSHIFT 80 + WC-MSR@ DROP ;
+: WC-MTRR? ( -- f )   \ a small pair
+    WC-ID 1000 AND 0= IF 0 EXIT THEN
+    0 0FE WC-MSR@ DROP FF AND
+    ?DUP 0= IF EXIT THEN 0 DO
+        I 2 * 200 + WC-MSR@ NIP
+        I 2 * 201 + WC-MSR@ WC-SMALL? OR
+    LOOP ;
+: WC-PAGES ( -- n )   \ the framebuffer's
+    FB-ADDR FFF AND FB-PITCH FB-H * +
+    FFF + 0C RSHIFT FFFFF AND ;
+
+\ ---- FB-WC, FB-WC-OFF ----
+\ Names only yet: nothing is changed.
+VARIABLE WC-ON      \ -1 between the two
+VARIABLE WC-C4      \ CR4 as found
+: FB-WC? ( -- f ) WC-ON @ ;
 : FB-WC ( -- f ) 0 ;
 : FB-WC-OFF ( -- f ) 0 ;
 
