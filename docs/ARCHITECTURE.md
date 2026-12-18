@@ -93,9 +93,10 @@ Address Range           Size        Purpose
 0x2500000 - 0x270BFFF   2 MB+48 KB  [placed] The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
                                     a compare area of four test images only.
                                     0x270C000-0x27EFFFF free
-0x27F0000 - 0x27F3FFF   16 KB       [placed] FB-WC's page tables (fbwc.fth; private TASK_FB_WC, owner
-                                    2026-12-17, FW6): the directory, the first 4 MB's table and two
-                                    more. Placed when FB-WC runs, not when fbwc.fth loads.
+0x27F0000 - 0x27F3FFF   16 KB       [placed] FB-WC's page tables (kernel words; private TASK_FB_WC, owner
+                                    2026-12-17, FW6, and 2026-12-18, WE6): the directory, the first
+                                    4 MB's table and two more. Placed at boot by FB-WC-BOOT on a 32-bpp
+                                    framebuffer, unless the command line says nowc; else when FB-WC runs.
                                     0x27F4000-0x27FFFFF free
 0x2800000 - 0x33FFFFF   12 MB       [placed] Application region, APP-BASE: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
