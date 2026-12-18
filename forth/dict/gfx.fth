@@ -187,6 +187,11 @@ VARIABLE GP-CB
 \ REGION answers from the memory map; with
 \ too little RAM it says so and aborts,
 \ and nothing is bound.
+\ Then write-combining (the kernel's FB-WC)
+\ is turned on if it is off, unless the
+\ boot said nowc: then it is left off,
+\ silently. FB-WC typed by hand still
+\ turns it on (private TASK_FB_WC, WE8).
 : GFX-FB-BIND ( -- )
     FB-ADDR 0= FB-BPP 20 <> OR IF
         ." GFX-FB-BIND: no 32-bpp framebuffer"
@@ -207,6 +212,9 @@ VARIABLE GP-CB
     ['] GFB-PRESENT ['] GFX-PRESENT HAL-SET
     ['] GFB-PRESENT-RECT
     ['] GFX-PRESENT-RECT HAL-SET
+    FB-WC? 0= BOOT-NOWC 0= AND IF
+        FB-WC DROP
+    THEN
     ." GFX -> GFX-FB" CR ;
 
 PREVIOUS FORTH DEFINITIONS
