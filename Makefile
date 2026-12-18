@@ -1579,7 +1579,9 @@ $(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-blo
 # suites of the leg run with it on, and suite FB-WC-END turns it off: one
 # image on a UEFI boot, one on a BIOS vbe boot. Suite FB-WC-NOFB is the
 # refusal on a BIOS text boot. The BIOS boots name a processor that has
-# MTRRs and the PAT (the launcher's --cpu).
+# MTRRs and the PAT (the launcher's --cpu). The UEFI and vbe boots carry
+# nowc (the launcher's --nowc): HAL-FB-WC wants paging off at its start
+# (owner ruling WE3).
 TEST_FORTH_FBWC_UEFI_IMG = $(BUILD)/test-forth-fbwc-uefi.img
 TEST_FORTH_FBWC_UEFI_FTH = tests/forth/runner.fth tests/forth/hal-fb-wc.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth tests/forth/fb-wc-end.fth
 $(TEST_FORTH_FBWC_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_UEFI_FTH)
@@ -1605,8 +1607,8 @@ test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG
 	python3 tests/forth_launch.py $(TEST_FORTH_GFX_IMG) $(COMBINED) tests/forth/hal-gfx-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_VEC_IMG) $(COMBINED) tests/forth/vector-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_GFX_UEFI_IMG) $(COMBINED) tests/forth/gfx-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi || bad=1; \
-	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_UEFI_IMG) $(COMBINED) tests/forth/fbwc-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi || bad=1; \
-	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_IMG) $(COMBINED) tests/forth/fbwc-expected.txt $$(($(TEST_PORT_BASE)+152)) 180 --vbe --cpu qemu64 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_UEFI_IMG) $(COMBINED) tests/forth/fbwc-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi --nowc || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_IMG) $(COMBINED) tests/forth/fbwc-expected.txt $$(($(TEST_PORT_BASE)+152)) 180 --vbe --cpu qemu64 --nowc || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_NOFB_IMG) $(COMBINED) tests/forth/fbwc-nofb-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 --cpu qemu64 || bad=1; \
 	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (7 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
 .PHONY: test-forth-gfx
