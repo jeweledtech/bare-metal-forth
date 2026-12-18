@@ -96,10 +96,13 @@
 \ G2: the backend's dirty box after a LINE is the line's
 \ bounding box, and of a clipped line that of its
 \ visible part; a present empties it.
-\ P2: PRESENT-TIMES runs: 8 frames take more ticks with
-\ the whole surface copied than with the dirty box, no
-\ count is negative, n under 1 gives 0 0, the box is left
-\ empty and the colour as it was.
+\ P2: PRESENT-TIMES runs: N frames take more ticks with
+\ the whole surface copied than with the dirty box, N
+\ from 8 doubling until the whole surface takes 2 ticks or
+\ more, or N is 1024, where not fewer is enough (a machine
+\ too fast to tell: write-combining on; private TASK_FB_WC,
+\ owner ruling WE9); no count is negative, n under 1 gives
+\ 0 0, the box is left empty and the colour as it was.
 \ TP: TEST-PATTERN draws in the pixels from 14 14 to 244
 \ B4 (the dirty box says so): the middle of the rays and
 \ two of their ends, the rectangle's corners, the circle
@@ -125,6 +128,11 @@ VARIABLE T-OX  VARIABLE T-OY  0 T-OX !  0 T-OY !
 : T-ROW ( y -- n ) T-OY @ + 0 80 0 DO OVER I T-OX @ + SWAP
   T-A @ IF 1+ THEN LOOP SWAP DROP ;
 : T-N ( -- n ) 0 80 0 DO I T-ROW + LOOP ;
+\ T-PT2 ( -- f neg ): P2's runs; f is full more than
+\ dirty, or not fewer at N = 1024; neg, a count under 0.
+: T-PT2 ( -- f neg ) 8 BEGIN DUP PRESENT-TIMES OVER 2 <
+  3 PICK 400 < AND WHILE 2DROP 2* REPEAT
+  2DUP 0< SWAP 0< OR >R ROT 400 = IF < 0= ELSE > THEN R> ;
 : T-ALL ( -- n ) 0 FB-W FB-H * 0 DO
   GFB-BUF @ I 4 * + @ IF 1+ THEN LOOP ;
 VARIABLE W-X  VARIABLE W-Y  VARIABLE W-X1  VARIABLE W-Y1
@@ -411,7 +419,7 @@ T{ E5 9 9 PLOT ' T-DOT 1 FRAMES-N 9 9 T-ON? 5 3 T-ON?
 T{ G2 10 20 50 37 LINE GFB-DIRTY GFX-PRESENT
   -30 20 50 47 LINE GFB-DIRTY 0 GFX-CLEAR GFX-PRESENT
   GFB-DIRTY -> 10 20 41 18 0 2F 51 19 0 0 0 0 }T
-T{ P2 8 PRESENT-TIMES 2DUP > -ROT 0< SWAP 0< OR
+T{ P2 T-PT2
   0 PRESENT-TIMES -1 PRESENT-TIMES GFB-DIRTY DRAW-COLOR @
   -> -1 0 0 0 0 0 0 0 0 0 FF8040 }T
 T{ TP 0 GFX-CLEAR GFX-PRESENT TEST-PATTERN GFB-DIRTY
