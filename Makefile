@@ -71,7 +71,7 @@ $(VBR): $(SRC_BOOT)/vbr.asm | $(BUILD)
 # Embedded vocabularies (evaluated at boot, no block storage needed)
 # The demo apps (hello, notepad, file browser) are block-loaded, not
 # embedded (TASK_KERNEL_PAD_MOVE): S" NOTEPAD" LOAD-VOCAB etc. first.
-EMBED_VOCABS = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-mapper.fth forth/dict/echoport.fth forth/dict/pci-enum.fth forth/dict/catalog-resolver.fth forth/dict/ahci.fth forth/dict/rtl8168.fth forth/dict/ntfs.fth forth/dict/auto-detect.fth forth/dict/ui-core.fth forth/dict/ui-parser.fth forth/dict/ui-events.fth forth/dict/gui-harvest.fth forth/dict/ps2-keyboard.fth forth/dict/file-editor-core.fth forth/dict/file-editor-disk.fth
+EMBED_VOCABS = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-mapper.fth forth/dict/echoport.fth forth/dict/pci-enum.fth forth/dict/catalog-resolver.fth forth/dict/ahci.fth forth/dict/rtl8168.fth forth/dict/ntfs.fth forth/dict/auto-detect.fth forth/dict/ui-core.fth forth/dict/ui-parser.fth forth/dict/ui-events.fth forth/dict/gui-harvest.fth forth/dict/ps2-keyboard.fth forth/dict/file-editor-core.fth forth/dict/file-editor-disk.fth forth/dict/wc-boot.fth
 EMBEDDED = $(BUILD)/embedded.bin
 
 # Free-tier vocabularies (public-tracked only, no paid/gitignored content)
@@ -83,7 +83,7 @@ EMBED_VOCABS_FREE = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-m
     forth/dict/gui-harvest.fth forth/dict/file-editor-core.fth forth/dict/notepad-form.fth \
     forth/dict/notepad.fth forth/dict/hello-form.fth forth/dict/hello-app.fth \
     forth/dict/settings-form.fth forth/dict/settings.fth \
-    forth/dict/file-browser-form.fth
+    forth/dict/file-browser-form.fth forth/dict/wc-boot.fth
 
 EMBEDDED_FREE = $(BUILD)/embedded-free.bin
 # The free tier builds the usual names (kernel.bin, bmforth.img,

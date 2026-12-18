@@ -500,6 +500,33 @@ vbe_stub:
     cmp dword [es:si], 0x5446426D         ; "mBFT"
     jne .done
     les di, [es:si + 52]                  ; mdi cmdline (far pointer)
+    push es
+    push di
+    mov cx, 256
+    mov dl, ' '
+.nscan:                                   ; the word nowc: boot_nowc
+    mov al, [es:di]
+    test al, al
+    jz .ndone
+    cmp dl, ' '
+    jne .nnext
+    cmp dword [es:di], 'nowc'
+    jne .nnext
+    mov ah, [es:di + 4]
+    test ah, ah
+    jz .nw
+    cmp ah, ' '
+    jne .nnext
+.nw:
+    mov byte [boot_nowc], 1
+    jmp .ndone
+.nnext:
+    mov dl, al
+    inc di
+    loop .nscan
+.ndone:
+    pop di
+    pop es
     mov cx, 256                           ; scan bound
     mov dl, ' '                           ; previous character
 .scan:
@@ -672,6 +699,7 @@ VBE_NPREFS equ ($ - vbe_prefs) / 4
 vbe_fresh:  db 0                          ; 1 = this boot's stub wrote VBE_CELLS
 e820_fresh: db 0                          ; 1 = this boot's stub read an E820 map
 vbe_nmodes: db 0                          ; usable modes recorded in vbe_modes
+boot_nowc:  db 0                          ; 1 = the command line said nowc
 vbe_depth_bpp: db 8, 15, 16, 24, 32
 vbe_depths: db 0, 0, 0, 0, 0              ; LFB graphics modes offered per depth
     align 4
@@ -1095,6 +1123,13 @@ mb2_entry:
     pop edi
 .tag_more:
     mov eax, [esi]
+    cmp eax, 1                          ; the command line
+    jne .not_cmd
+    push esi
+    add esi, 8
+    call wc_cmd
+    pop esi
+.not_cmd:
     cmp eax, 3
     jne .next
     cmp dword [mb2_mod_end], 0
@@ -5872,6 +5907,489 @@ DEFCONST "ADDR-EMBED-SIZE", ADDR_EMBED_SIZE, embed_size
 DEFCONST "ADDR-TIB", ADDR_TIB, VAR_TIB
 DEFCONST "ADDR-TOIN", ADDR_TOIN, VAR_TOIN
 DEFCONST "ADDR-STRING-BUF", ADDR_STRING_BUF, string_buffer
+; ---------------------------------------------------------------------------
+; The framebuffer mapped write-combining (private TASK_FB_WC, owner rulings
+; FW3 to FW7, WE2 to WE6).  Paging on with an identity map of 4 GB (4 MB
+; pages, the first 4 MB in 4 KB pages), the framebuffer's pages through PAT
+; entry 1 set to WC; the MTRRs are read, never written.  Intel SDM vol. 3A
+; (253668): 11.5.2.2 table 11-7, 11.11.8, 11.11.9, 11.12.3, 11.12.4.
+; FB-WC-BOOT, the boot stream's last word, turns it on unless the command
+; line said nowc (wc_cmd; vbe_stub's scan); FB-WC-OFF undoes only what
+; FB-WC set (WE4).  forth/dict/fbwc.fth names the tables' slot and entries.
+; No word here leaves protected mode; one that does must run FB-WC-OFF first.
+; ---------------------------------------------------------------------------
+    align 4
+wc_on_c:    dd 0                ; WC-ON: -1 between FB-WC and FB-WC-OFF
+wc_base_c:  dd 0                ; WC-BASE: the tables, 0 = not placed
+wc_p0_c:    dd 0                ; WC-P0: first page number
+wc_p1:      dd 0
+wc_nt:      dd 0
+wc_pl:      dd 0                ; the PAT's low half as found
+wc_c3:      dd 0                ; CR3 as found
+wc_c4:      dd 0                ; CR4 as found
+wc_name:    db 'FB-WC'
+
+DEFCODE "WC-CR0@", WC_CR0, 0
+    mov eax, cr0
+    push eax
+    NEXT
+DEFCODE "WC-CR3@", WC_CR3, 0
+    mov eax, cr3
+    push eax
+    NEXT
+DEFCODE "WC-CR4@", WC_CR4, 0
+    mov eax, cr4
+    push eax
+    NEXT
+DEFCODE "WC-MSR@", WC_MSR, 0    ; ( msr -- lo hi )
+    pop ecx
+    rdmsr
+    push eax
+    push edx
+    NEXT
+DEFCONST "WC-ON", WC_ON_A, wc_on_c
+DEFCONST "WC-BASE", WC_BASE_A, wc_base_c
+DEFCONST "WC-P0", WC_P0_A, wc_p0_c
+DEFCONST "WC-C3", WC_C3_A, wc_c3
+DEFCONST "WC-C4", WC_C4_A, wc_c4
+DEFCODE "FB-WC?", FB_WC_Q, 0
+    push dword [wc_on_c]
+    NEXT
+DEFCODE "BOOT-NOWC", BOOT_NOWC, 0
+    movzx eax, byte [boot_nowc]
+    neg eax
+    push eax
+    NEXT
+
+; predicates: EAX in, EAX out (-1/0; PG: 1/0)
+wc_cpu: and eax, 0x10028
+        cmp eax, 0x10028
+        jmp wc_eq
+wc_pae: and eax, 0x20
+        jmp wc_ne
+wc_lme: and eax, 0x100
+        jmp wc_ne
+wc_low: test eax, 0xFFC00000
+wc_eq:  sete al
+        jmp wc_flag
+wc_ne:  test eax, eax
+        setnz al
+wc_flag: movzx eax, al
+        neg eax
+        ret
+; wc_small: EBX basehi, ECX masklo, EDX maskhi -> EAX
+wc_small:
+        xor eax, eax
+        test ebx, edx
+        jnz .r
+        test ecx, 0x800
+        jz .r
+        mov eax, ecx
+        and eax, 0x3FF000
+        jmp wc_ne
+.r:     ret
+; wc_efer -> EAX: EFER's low half, or 0 where not reported
+wc_efer:
+        push ebx
+        mov eax, 0x80000000
+        cpuid
+        xor edx, edx
+        cmp eax, 0x80000001
+        jb .z
+        mov eax, 0x80000001
+        cpuid
+        test edx, 0x20100800
+        mov edx, 0
+        jz .z
+        mov ecx, 0xC0000080
+        rdmsr
+        mov edx, eax
+.z:     mov eax, edx
+        pop ebx
+        ret
+; wc_id -> EAX: CPUID.01h EDX
+wc_id:  push ebx
+        mov eax, 1
+        cpuid
+        mov eax, edx
+        pop ebx
+        ret
+; wc_mtrr -> EAX: -1 if a valid pair below 4 GiB covers under 4 MB
+wc_mtrr:
+        push ebx
+        push esi
+        push edi
+        xor edi, edi
+        call wc_id
+        test eax, 0x1000
+        jz .r
+        mov ecx, 0xFE
+        rdmsr
+        movzx esi, al
+        mov ecx, 0x200
+.l:     test esi, esi
+        jz .r
+        rdmsr
+        mov ebx, edx            ; base, high half
+        inc ecx
+        rdmsr
+        push ecx
+        mov ecx, eax
+        call wc_small
+        pop ecx
+        or edi, eax
+        inc ecx
+        dec esi
+        jmp .l
+.r:     mov eax, edi
+        pop edi
+        pop esi
+        pop ebx
+        ret
+; wc_pages -> EAX: the framebuffer's 4 KB pages
+wc_pages:
+        mov eax, [VBE_CELLS + 8]
+        imul eax, [VBE_CELLS + 16]
+        mov edx, [VBE_CELLS + 4]
+        and edx, 0xFFF
+        add eax, edx
+        add eax, 0xFFF
+        shr eax, 12
+        ret
+
+DEFCODE "WC-CPU?", WC_CPU_Q, 0
+    mov edx, wc_cpu
+    jmp wc_pred
+DEFCODE "WC-PAE?", WC_PAE_Q, 0
+    mov edx, wc_pae
+    jmp wc_pred
+DEFCODE "WC-LME?", WC_LME_Q, 0
+    mov edx, wc_lme
+    jmp wc_pred
+DEFCODE "WC-LOW?", WC_LOW_Q, 0
+    mov edx, wc_low
+wc_pred:
+    pop eax
+    call edx
+    push eax
+    NEXT
+DEFCODE "WC-PG?", WC_PG_Q, 0
+    pop eax
+    shr eax, 31
+    push eax
+    NEXT
+DEFCODE "WC-SMALL?", WC_SMALL_Q, 0  ; ( basehi masklo maskhi -- f )
+    pop edx
+    pop ecx
+    pop ebx
+    call wc_small
+    push eax
+    NEXT
+DEFCODE "WC-EFER", WC_EFER, 0
+    call wc_efer
+    push eax
+    NEXT
+DEFCODE "WC-MTRR?", WC_MTRR_Q, 0
+    call wc_mtrr
+    push eax
+    NEXT
+DEFCODE "WC-PAGES", WC_PAGES, 0
+    call wc_pages
+    push eax
+    NEXT
+
+; wc_in: EAX page -> CF clear if in [p0, p1)
+wc_in:  cmp eax, [wc_p0_c]
+        jb .no
+        cmp eax, [wc_p1]
+        cmc
+        ret
+.no:    stc
+        ret
+
+; WC-BUILD ( fb pages -- ) the tables at WC-BASE; paging not touched
+DEFCODE "WC-BUILD", WC_BUILD, 0
+    pop ecx
+    pop eax
+    call wc_build
+    NEXT
+; wc_build: EAX fb, ECX pages
+wc_build:
+    pushad
+    shr eax, 12
+    mov [wc_p0_c], eax
+    add eax, ecx
+    mov [wc_p1], eax
+    mov dword [wc_nt], 1
+    mov edi, [wc_base_c]
+    mov eax, 0x83                       ; the directory: 4 MB pages
+    xor ecx, ecx
+.d: mov [edi + ecx * 4], eax
+    add eax, 0x400000
+    inc ecx
+    cmp ecx, 0x400
+    jb .d
+    lea eax, [edi + 0x1000]
+    xor edx, edx                        ; directory entry 0: the first table
+    call wc_tab
+    mov eax, [wc_p0_c]
+    shr eax, 10
+    mov ebp, eax                        ; d
+.w: mov eax, [wc_p1]
+    dec eax
+    shr eax, 10
+    cmp ebp, eax
+    ja .x
+    mov eax, ebp
+    shl eax, 10
+    call wc_in
+    jc .t
+    add eax, 0x3FF
+    call wc_in
+    jc .t
+    or byte [edi + ebp * 4], 8          ; whole: PWT on the 4 MB page
+    jmp .n
+.t: inc dword [wc_nt]
+    mov eax, [wc_nt]
+    shl eax, 12
+    add eax, edi
+    mov edx, ebp
+    call wc_tab
+.n: inc ebp
+    jmp .w
+.x: popad
+    ret
+; wc_tab: EAX a 4 KB table, EDX the 4 MB page it maps; EDI the directory
+wc_tab:
+    lea ebx, [eax + 3]
+    mov [edi + edx * 4], ebx
+    shl edx, 10                         ; first page number
+    xor ecx, ecx
+.l: lea ebx, [edx + ecx]
+    push eax
+    mov eax, ebx
+    call wc_in
+    pop eax
+    mov esi, 3
+    jc .p
+    mov esi, 0x0B
+.p: shl ebx, 12
+    or ebx, esi
+    mov [eax + ecx * 4], ebx
+    inc ecx
+    cmp ecx, 0x400
+    jb .l
+    ret
+
+; wc_on_seq: EAX patlo, EDX pathi, EDI cr4, EBX cr3 (11.11.8)
+wc_on_seq:
+    pushfd
+    cli
+    call wc_cd
+    mov ecx, 0x277
+    wrmsr
+    mov cr4, edi
+    mov cr3, ebx
+    mov eax, cr0
+    or eax, 0x80000000
+    mov cr0, eax
+    jmp $+2
+    jmp wc_nc
+; wc_off_seq: the same registers, undone in reverse order
+wc_off_seq:
+    pushfd
+    cli
+    push eax
+    call wc_cd
+    mov eax, cr0
+    and eax, 0x7FFFFFFF
+    mov cr0, eax
+    jmp $+2
+    mov cr3, ebx
+    mov cr4, edi
+    pop eax
+    mov ecx, 0x277
+    wrmsr
+wc_nc:
+    wbinvd
+    mov eax, cr3
+    mov cr3, eax
+    mov eax, cr0
+    and eax, 0x9FFFFFFF
+    mov cr0, eax
+    popfd
+    ret
+wc_cd:                                  ; CD 1, NW 0; WBINVD (keeps EAX)
+    push eax
+    mov eax, cr0
+    or eax, 0x40000000
+    and eax, 0xDFFFFFFF
+    mov cr0, eax
+    wbinvd
+    pop eax
+    ret
+
+; (WC-PRE) ( -- f ) FB-WC's refusals, each a line
+DEFCODE "(WC-PRE)", WC_PRE, 0
+    push esi
+    mov esi, wc_m_on
+    cmp dword [wc_on_c], 0
+    jne .no
+    mov esi, wc_m_fb
+    cmp dword [VBE_CELLS + 4], 0
+    je .no
+    cmp byte [VBE_CELLS + 20], 32
+    jne .no
+    mov esi, wc_m_low
+    mov eax, [VBE_CELLS + 4]
+    call wc_low
+    test eax, eax
+    jnz .no
+    mov esi, wc_m_cpu
+    call wc_id
+    call wc_cpu
+    test eax, eax
+    jz .no
+    mov esi, wc_m_pg
+    mov eax, cr0
+    test eax, eax
+    js .no
+    mov esi, wc_m_pae
+    mov eax, cr4
+    test al, 0x20
+    jnz .no
+    call wc_efer
+    test ah, 1
+    jnz .no
+    mov esi, wc_m_mtrr
+    call wc_mtrr
+    test eax, eax
+    jnz .no
+    pop esi
+    push dword -1
+    NEXT
+.no:
+    call wc_say
+    pop esi
+    push dword 0
+    NEXT
+wc_say:                                 ; ESI -> a line, then CR LF
+    call print_string
+    mov esi, msg_crlf_ram
+    jmp print_string
+
+; (WC-GO) ( base -- f ) the tables built at base, then the change
+DEFCODE "(WC-GO)", WC_GO, 0
+    pop eax
+    test eax, eax
+    jz .no                              ; REGION said why
+    mov [wc_base_c], eax
+    push esi
+    call wc_pages
+    mov ecx, eax
+    mov eax, [VBE_CELLS + 4]
+    call wc_build
+    mov ecx, 0x277
+    rdmsr
+    mov [wc_pl], eax
+    mov ebx, cr3
+    mov [wc_c3], ebx
+    and eax, 0xFFFF00FF
+    or eax, 0x100                       ; PAT entry 1: WC
+    mov edi, cr4
+    mov [wc_c4], edi
+    or edi, 0x10                        ; PSE
+    mov ebx, [wc_base_c]
+    call wc_on_seq
+    mov dword [wc_on_c], -1
+    pop esi
+    push dword -1
+    NEXT
+.no:
+    push eax
+    NEXT
+
+DEFWORD "FB-WC", FB_WC, 0
+    dd WC_PRE, ZBRANCH
+    dd .no - $
+    dd LIT, 0x27F0000, LIT, 0x4000, LIT, wc_name, LIT, 5, RGN, WC_GO, EXIT
+.no:
+    dd LIT, 0, EXIT
+
+; FB-WC-OFF ( -- f ) paging off; PSE cleared and PAT entry 1 put back,
+; the rest of CR4 and the PAT as they are now; CR3 as found
+DEFCODE "FB-WC-OFF", FB_WC_OFF, 0
+    cmp dword [wc_on_c], 0
+    jne .on
+    push esi
+    mov esi, wc_m_off
+    call wc_say
+    pop esi
+    push dword 0
+    NEXT
+.on:
+    mov ecx, 0x277
+    rdmsr
+    and eax, 0xFFFF00FF
+    mov ecx, [wc_pl]
+    and ecx, 0xFF00
+    or eax, ecx
+    mov edi, cr4
+    and edi, ~0x10
+    mov ebx, [wc_c3]
+    call wc_off_seq
+    mov dword [wc_on_c], 0
+    push dword -1
+    NEXT
+
+; FB-WC-BOOT ( -- ) the boot stream's last word: FB-WC on a 32-bpp
+; framebuffer unless the command line said nowc; silent without one
+DEFWORD "FB-WC-BOOT", FB_WC_BOOT, 0
+    dd FB_ADDR, ZBRANCH
+    dd .x - $
+    dd FB_BPP, LIT, 32, EQU, ZBRANCH
+    dd .x - $
+    dd BOOT_NOWC, ZEQU, ZBRANCH
+    dd .x - $
+    dd FB_WC, DROP
+.x:
+    dd EXIT
+
+wc_m_on:   db 'FB-WC: on already', 0
+wc_m_fb:   db 'FB-WC: no 32-bpp framebuffer', 0
+wc_m_low:  db 'FB-WC: framebuffer below 4 MB', 0
+wc_m_cpu:  db 'FB-WC: no PAT or no 4 MB pages', 0
+wc_m_pg:   db 'FB-WC: paging is on', 0
+wc_m_pae:  db 'FB-WC: PAE or long mode is set', 0
+wc_m_mtrr: db 'FB-WC: an MTRR range under 4 MB', 0
+wc_m_off:  db 'FB-WC-OFF: not on', 0
+
+
+; wc_cmd: ESI -> GRUB's command line (multiboot2 tag 1); the word nowc
+; sets boot_nowc
+wc_cmd:
+    pushad
+    mov dl, ' '
+.l: mov al, [esi]
+    test al, al
+    jz .r
+    cmp dl, ' '
+    jne .n
+    cmp dword [esi], 'nowc'
+    jne .n
+    mov ah, [esi + 4]
+    test ah, ah
+    jz .y
+    cmp ah, ' '
+    jne .n
+.y: mov byte [boot_nowc], 1
+    jmp .r
+.n: mov dl, al
+    inc esi
+    jmp .l
+.r: popad
+    ret
+
 DEFCONST "BLOCKS-LBA-BASE", BLOCKS_LBA_BASE_CONST, BLOCKS_LBA_BASE
 
 ; ============================================================================
