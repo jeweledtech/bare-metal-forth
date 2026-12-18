@@ -108,7 +108,7 @@ print-embed-vocabs:
 $(BUILD)/embed-vocabs.list: FORCE | $(BUILD)
 	@echo "$(EMBED_VOCABS)" | cmp -s - $@ || echo "$(EMBED_VOCABS)" > $@
 
-$(EMBEDDED): $(EMBED_VOCABS) tools/embed-vocabs.py $(BUILD)/embed-vocabs.list | $(BUILD)
+$(EMBEDDED): $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
 	python3 tools/embed-vocabs.py $@ $(EMBED_VOCABS)
 
 # Assemble kernel (depends on embedded vocab binary)
@@ -136,7 +136,7 @@ $(IMAGE): $(BOOTLOADER) $(KERNEL) tools/boot_gate.py
 $(BUILD)/embed-vocabs-free.list: FORCE | $(BUILD)
 	@echo "$(EMBED_VOCABS_FREE)" | cmp -s - $@ || echo "$(EMBED_VOCABS_FREE)" > $@
 
-$(EMBEDDED_FREE): $(EMBED_VOCABS_FREE) tools/embed-vocabs.py $(BUILD)/embed-vocabs-free.list | $(BUILD)
+$(EMBEDDED_FREE): $(EMBED_VOCABS_FREE) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs-free.list | $(BUILD)
 	python3 tools/embed-vocabs.py $@ $(EMBED_VOCABS_FREE)
 
 $(KERNEL_FREE): $(SRC_KERNEL)/forth.asm $(EMBEDDED_FREE) | $(BUILD)

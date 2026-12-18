@@ -16,8 +16,12 @@ Usage:
     python3 tools/embed-vocabs.py output.bin file1.fth file2.fth ...
 """
 
+import os
 import sys
 import re
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lzss
 
 
 # Standalone init calls to strip from embedded source.
@@ -146,6 +150,18 @@ def main():
     print(f"  Input files: {', '.join(input_files)}")
     print(f"  Token stream: {len(combined)} bytes")
     print(f"  Output (with NUL): {len(data)} bytes")
+
+    # The kernel carries the stream packed: <name>.lzs beside <name>.bin
+    # (forth.asm takes the .lzs name from EMBED_FILE the same way).
+    # lzss.pack unpacks its own output and refuses if it is not the input.
+    if output_file.endswith('.bin'):
+        packed_file = output_file[:-4] + '.lzs'
+        packed = lzss.pack(data)
+        with open(packed_file, 'wb') as f:
+            f.write(packed)
+        print(f"  Packed: {packed_file}, {len(packed)} bytes")
+    else:
+        print("  Not packed: the output is not named *.bin")
 
 
 if __name__ == '__main__':
