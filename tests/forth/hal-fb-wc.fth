@@ -31,11 +31,11 @@
 \ still work. N6, N7: FB-WC again is refused, also when the
 \ vocabulary has forgotten that it is on. N8: FB-WC-OFF.
 \ W1: while it is on, CR4.TSD (bit 2; clear on both boots,
-\ no effect at ring 0) set and PAT entry 7
-\ (no page selects it) made 01. N8: FB-WC-OFF. W2: both are
+\ no effect at ring 0) set and PAT entries 3 and 7
+\ (no page selects them) made 01. N8: FB-WC-OFF. W2: all are
 \ still so after it, which clears only the PSE bit FB-WC set
 \ and puts back only PAT entry 1 (owner ruling WE4); then
-\ both are put back by hand.
+\ all are put back by hand.
 \ N9: CR0, CR3, CR4 and the PAT are as they were found (a
 \ UEFI boot leaves a value in CR3 with paging off).
 \ NA: FB-WC-OFF again is refused. NB: on again, and left
@@ -112,12 +112,13 @@ T{ N6 FB-WC WC-CR3@ -> 0 27F0000 }T
 T{ N7 0 WC-ON ! FB-WC -1 WC-ON ! 277 WC-MSR@
   -> 0 70106 70406 }T
 T{ W1 WC-CR4@ 4 OR T-CR4! 277 WC-MSR@ DUP T-PH !
-  FFFFFF AND 1000000 OR 277 T-MSR! WC-CR4@ 4 AND
-  277 WC-MSR@ NIP -> 4 1070406 }T
+  FFFFFF AND 1000000 OR SWAP FFFFFF AND 1000000 OR SWAP
+  277 T-MSR! WC-CR4@ 4 AND 277 WC-MSR@
+  -> 4 1070106 1070406 }T
 T{ N8 FB-WC-OFF -> -1 }T
-T{ W2 WC-CR4@ 4 AND 277 WC-MSR@ NIP
-  WC-CR4@ 4 INVERT AND T-CR4! 277 WC-MSR@ DROP T-PH @
-  277 T-MSR! -> 4 1070406 }T
+T{ W2 WC-CR4@ 4 AND 277 WC-MSR@
+  WC-CR4@ 4 INVERT AND T-CR4! 277 WC-MSR@ DROP FFFFFF AND
+  T-PH @ 277 T-MSR! -> 4 1070406 1070406 }T
 T{ N9 WC-CR0@ T-C0 @ = WC-CR4@ T-C4 @ = WC-CR3@ T-C3 @ =
   277 WC-MSR@ FB-WC? -> -1 -1 -1 70406 70406 0 }T
 T{ NA FB-WC-OFF WC-CR0@ WC-PG? -> 0 0 }T
