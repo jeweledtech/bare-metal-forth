@@ -239,6 +239,9 @@ VARIABLE WC-P1      \ one past the last
     FFF + 0C RSHIFT FFFFF AND ;
 
 \ ---- FB-WC, FB-WC-OFF ----
+\ FB-WC-OFF undoes only what FB-WC set: the
+\ PSE bit and PAT entry 1. A CR4 bit or a
+\ PAT entry set while it was on stays.
 VARIABLE WC-ON      \ -1 between the two
 VARIABLE WC-PL      \ the PAT as found
 VARIABLE WC-PH
@@ -285,7 +288,11 @@ VARIABLE WC-C3      \ CR3 as found
     WC-ON @ 0= IF
         ." FB-WC-OFF: not on" WC-NO EXIT
     THEN
-    WC-PL @ WC-PH @ WC-C3 @ WC-C4 @
+    \ PAT entry 1 as found, the rest as now;
+    \ CR4 as now less PSE (owner ruling WE4)
+    277 WC-MSR@ SWAP FFFF00FF AND
+    WC-PL @ FF00 AND OR SWAP
+    WC-C3 @ WC-CR4@ 10 INVERT AND
     WC-OFF,
     0 WC-ON !  -1 ;
 
