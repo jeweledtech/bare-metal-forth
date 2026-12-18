@@ -1551,7 +1551,7 @@ $(TEST_FORTH_VGA_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py
 # own, booted as a BIOS vbe boot (the launcher's --vbe: pxelinux and
 # memdisk, as test-vbe-boot's V leg), where FB-ADDR names a framebuffer.
 TEST_FORTH_GFX_IMG = $(BUILD)/test-forth-gfx.img
-TEST_FORTH_GFX_FTH = tests/forth/runner.fth tests/forth/hal-gfx.fth
+TEST_FORTH_GFX_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx.fth
 $(TEST_FORTH_GFX_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -1570,7 +1570,7 @@ $(TEST_FORTH_VEC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py
 # suite VECTOR, the same file as on the BIOS leg, then draws where it was;
 # suite GFX-CON shows it again.
 TEST_FORTH_GFX_UEFI_IMG = $(BUILD)/test-forth-gfx-uefi.img
-TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth
+TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth
 $(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
