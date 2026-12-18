@@ -1574,8 +1574,9 @@ TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth test
 $(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
-# The framebuffer mapped write-combining (private TASK_FB_WC; fbwc.fth:
-# FB-WC, FB-WC-OFF). Suite HAL-FB-WC turns it on and leaves it on, the pixel
+# The framebuffer mapped write-combining (private TASK_FB_WC; kernel words
+# FB-WC, FB-WC-OFF, FB-WC-BOOT; fbwc.fth names the tables' entries).
+# Suite HAL-FB-WC turns it on and leaves it on, the pixel
 # suites of the leg run with it on, and suite FB-WC-END turns it off: one
 # image on a UEFI boot, one on a BIOS vbe boot. Suite FB-WC-NOFB is the
 # refusal on a BIOS text boot. The BIOS boots name a processor that has

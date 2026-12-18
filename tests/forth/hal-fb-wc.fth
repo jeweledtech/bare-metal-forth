@@ -1,6 +1,7 @@
 \ hal-fb-wc.fth - the framebuffer mapped write-combining
 \ PRELOAD: FBWC
-\ (fbwc.fth: FB-WC, FB-WC-OFF). The machine is booted with
+\ (kernel words FB-WC, FB-WC-OFF; fbwc.fth names the tables'
+\ entries). The machine is booted with nowc and
 \ a 32-bpp framebuffer in FB-ADDR (a BIOS `vbe` boot or a
 \ UEFI boot) and a processor that has MTRRs and the PAT.
 \ U1: loading changed nothing. P0: the PAT as a reset
