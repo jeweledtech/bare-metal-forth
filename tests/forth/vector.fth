@@ -106,9 +106,17 @@
 \ at the right and the top, the triangle's corners and
 \ the middle of its closing side are set, the circle's
 \ centre is not.
+\ The console's panel: T-CON notes at the start whether it
+\ is shown (FB-CON's w not 0), the suite hides it, and its
+\ last line before END-SUITE puts it back as it was. So
+\ the cases draw and present where the panel is too (on a
+\ UEFI boot it lies at 0 0, over the window), on either
+\ boot and whatever ran before.
 \ All values hex.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX ALSO VECTOR HEX
 SUITE VECTOR
+VARIABLE T-CON  FB-CON DROP 0= 0= T-CON ! DROP DROP
+0 FB-CON-SHOW
 : T-A ( x y -- addr ) FB-W * + 4 * GFB-BUF @ + ;
 : T-ON? ( x y -- f ) T-A @ FF8040 = ;
 VARIABLE T-OX  VARIABLE T-OY  0 T-OX !  0 T-OY !
@@ -412,6 +420,7 @@ T{ TP 0 GFX-CLEAR GFX-PRESENT TEST-PATTERN GFB-DIRTY
   12C 28 T-ON? AND 1A4 B4 T-ON? AND 1F4 14 T-ON? AND
   1F4 B4 T-ON? AND 12C 64 T-ON? 0 GFX-CLEAR GFX-PRESENT
   -> 14 14 231 A1 -1 0 }T
+T-CON @ FB-CON-SHOW
 END-SUITE
 ONLY FORTH DEFINITIONS
 DECIMAL
