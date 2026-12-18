@@ -20,8 +20,8 @@
 \ Loading binds nothing. GFX-FB-BIND binds
 \ the six vectors, or says why not: it
 \ needs a 32-bpp framebuffer in FB-ADDR (a
-\ BIOS `vbe` boot; a UEFI boot has none
-\ there yet) and a mode of at most 8 MB.
+\ BIOS `vbe` boot, or UEFI: hide its panel,
+\ 0 FB-CON-SHOW) and a mode of at most 8 MB.
 \
 \ ============================================
 
