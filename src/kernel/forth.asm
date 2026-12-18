@@ -861,7 +861,7 @@ kernel_start:
     ; Push return frame on Forth return stack (LIFO order matching block_exhausted pop)
     ; block_exhausted pops: TIB, TOIN, BLK, ESI
     sub ebp, 4
-    mov dword [ebp], cold_start     ; ESI: return to interactive loop after eval
+    mov dword [ebp], embed_end_thread ; ESI: the stream's end (embed_end), then the interactive loop
     sub ebp, 4
     mov dword [ebp], 0              ; BLK: restore to 0 (interactive mode)
     sub ebp, 4
@@ -870,7 +870,8 @@ kernel_start:
     mov dword [ebp], TIB_START      ; TIB: restore to serial input buffer
 
     ; Redirect interpreter to embedded source
-    mov dword [VAR_TIB], embed_data
+    call embed_expand               ; the stream, unpacked at the dictionary's top; VAR_TIB at it
+    times 5 nop                     ; with the call, the 10 bytes of the instruction that was here
     mov dword [VAR_TOIN], 0
     mov dword [VAR_BLK], 1          ; Nonzero: prevents interactive read_line
     mov dword [VAR_BLOCK_LOADING], 1 ; Skip first exhaustion check
@@ -7868,10 +7869,8 @@ dict_home_:
     mov eax, [ebx + 20]
     mov [edx], eax
 .bounds:
-    mov dword [ebx], DICT_START
-    mov dword [ebx + 4], DICT_LIMIT
-    and dword [ebx + 8], 0
-    ret
+    jmp dict_home_bounds            ; the limit is a cell now (dict_top)
+    times 13 int3                   ; with the jmp, the 18 bytes of the code that was here
 
 comma_:
     push edi
@@ -8356,7 +8355,8 @@ abort_undefined:
     mov esi, msg_undefined
     call print_string
 abort_common:                       ; HAL: an unbound vector joins here
-    cmp dword [VAR_TIB], embed_data ; every route says when it stops the boot
+    call embed_abort                ; ZF: this abort stops the boot's stream (every route says so)
+    times 5 nop                     ; with the call, the 10 bytes of the compare that was here
     jne .not_embed
     mov esi, msg_embed_aborted
     call print_string
@@ -8856,18 +8856,166 @@ trace_buf:          times (TRACE_BUF_SIZE * TRACE_ENTRY_SZ) db 0
 ; Embedded Vocabularies (evaluated at boot, no block storage needed)
 ; ============================================================================
 ; Built by: python3 tools/embed-vocabs.py build/embedded.bin <files...>
-; Contains comment-stripped Forth source as a NUL-terminated token stream.
-; The kernel evaluates this at boot before entering the interactive prompt.
+; Contains comment-stripped Forth source as a NUL-terminated token stream,
+; packed (tools/lzss.py; build/embedded.lzs).  At boot the kernel unpacks it
+; at the top of the dictionary, evaluates it before the interactive prompt,
+; and zeroes the area again.
 
 %ifndef EMBED_FILE
   %define EMBED_FILE "build/embedded.bin"
 %endif
+; The kernel carries the packed stream, <name>.lzs, which the tool writes
+; beside EMBED_FILE's <name>.bin.
+%strlen EMBED_FILE_LEN EMBED_FILE
+%substr EMBED_FILE_EXT EMBED_FILE EMBED_FILE_LEN - 3, 4
+%ifnidn EMBED_FILE_EXT, ".bin"
+  %error EMBED_FILE must be named *.bin
+%endif
+%substr EMBED_FILE_STEM EMBED_FILE 1, EMBED_FILE_LEN - 4
+%strcat EMBED_LZS EMBED_FILE_STEM, ".lzs"
+%ifndef EMBED_FILL
+  %define EMBED_FILL 0              ; what the stream's area is filled with when it is given back
+%endif
 
-embed_data:
-    incbin EMBED_FILE
+; The dictionary's limit (exclusive), as dict_home_ gives it: DICT_LIMIT,
+; but the base of the unpacked stream while the boot reads it, so a boot
+; that outgrows the room under the stream gets DICT FULL.  Other than
+; DICT_LIMIT: the stream is in memory.
+dict_top:       dd DICT_LIMIT
+msg_embed_sum:  db 'EMBED CHECKSUM BAD', 13, 10, 0
+
+; dict_home_'s bounds (it jumps here): the dictionary's own.
+dict_home_bounds:
+    mov dword [ebx], DICT_START
+    mov eax, [dict_top]
+    mov [ebx + 4], eax
+    and dword [ebx + 8], 0
+    ret
+
+; embed_expand - unpack the stream into [DICT_LIMIT - its size rounded up
+; to 4 KB, DICT_LIMIT), lower the dictionary's limit to that base and point
+; VAR_TIB at it.  A stream whose sum is wrong is said and zeroed: it ends
+; at its first byte, nothing loaded.  Called once, from kernel_start, with
+; no region lent; keeps EBP.  The format: tools/lzss.py.
+embed_expand:
+    mov ecx, [embed_size]
+    lea eax, [ecx + 0xFFF]
+    and eax, 0xFFFFF000
+    mov edi, DICT_LIMIT
+    sub edi, eax
+    mov [dict_top], edi
+    mov [VAR_DICT_HI], edi
+    mov [VAR_TIB], edi
+    lea ebx, [edi + ecx]            ; the stream's end
+    mov esi, embed_items
+    xor edx, edx
+    inc edx                         ; flags: none left (a 1 above the last)
+    cld
+.item:
+    cmp edi, ebx
+    jae .unpacked
+    shr edx, 1
+    jnz .flag
+    lodsb                           ; the next eight flags
+    mov dl, al
+    inc dh
+    shr edx, 1
+.flag:
+    jnc .copy
+    movsb
+    jmp .item
+.copy:
+    xor eax, eax
+    lodsw
+    mov ecx, eax
+    shr ecx, 12
+    add ecx, 3
+    and ah, 0x0F
+    not eax                         ; -(bytes back)
+    push esi
+    lea esi, [edi + eax]
+    rep movsb
+    pop esi
+    jmp .item
+.unpacked:
+    mov esi, [dict_top]
+    mov ecx, [embed_size]
+    xor eax, eax
+    xor edx, edx
+.sum:
+    lodsb
+    rol edx, 1
+    add edx, eax
+    loop .sum
+    cmp edx, [embed_sum]
+    je .done
+    mov esi, msg_embed_sum
+    call print_string
+    call embed_fill.zero
+.done:
+    ret
+
+; embed_fill - the stream's area filled (zeroed) and the dictionary's limit
+; DICT_LIMIT again; a lent region's limit is left alone (dict_home_ gives
+; DICT_LIMIT when the region is given back).  Keeps every register and the
+; flags.  .zero: the area zeroed only, the limit left low.
+embed_fill:
+    pushfd
+    pushad
+    mov al, EMBED_FILL
+    call .area
+    mov dword [dict_top], DICT_LIMIT
+    cmp dword [VAR_DICT_HERE0], 0
+    jne .lent
+    mov dword [VAR_DICT_HI], DICT_LIMIT
+.lent:
+    popad
+    popfd
+    ret
+.zero:
+    xor eax, eax
+.area:
+    mov edi, [dict_top]
+    mov ecx, DICT_LIMIT
+    sub ecx, edi
+    cld
+    rep stosb
+    ret
+
+; embed_abort - for abort_common.  ZF set: the abort stops the boot's
+; stream itself (VAR_TIB is at its base), which abort_common then says.
+; Any abort while the stream is in memory gives its area back: the abort
+; empties the return stack, so embed_end will not run.  Keeps every
+; register.
+embed_abort:
+    push eax
+    mov eax, [dict_top]
+    cmp eax, DICT_LIMIT
+    je .none
+    cmp [VAR_TIB], eax
+    call embed_fill
+    pop eax
+    ret
+.none:
+    pop eax
+    test esp, esp                   ; ZF clear
+    ret
+
+; The stream's end: INTERPRET's block-exhausted pop comes here.
+embed_end_thread:
+    dd embed_end
 embed_end:
+    dd $ + 4
+    call embed_fill
+    mov esi, cold_start
+    NEXT
 
-embed_size: dd (embed_end - embed_data)
+; ADDR-EMBED-SIZE: the raw stream's size, the packed file's first cell
+; (0: no stream, the boot goes straight to the prompt).
+embed_size:
+    incbin EMBED_LZS
+embed_sum   equ embed_size + 4
+embed_items equ embed_size + 8
 
 ; ============================================================================
 ; End of Kernel
