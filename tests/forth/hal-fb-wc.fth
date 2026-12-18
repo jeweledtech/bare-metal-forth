@@ -29,11 +29,12 @@
 \ N5: a cell of the framebuffer and the timer's interrupt
 \ still work. N6, N7: FB-WC again is refused, also when the
 \ vocabulary has forgotten that it is on. N8: FB-WC-OFF.
-\ N9: CR0, CR4 and the PAT are as they were found, CR3 0.
+\ N9: CR0, CR3, CR4 and the PAT are as they were found (a
+\ UEFI boot leaves a value in CR3 with paging off).
 \ NA: FB-WC-OFF again is refused. NB: on again, and left
 \ on for the suites after this one.
 ONLY FORTH DEFINITIONS ALSO FBWC HEX
-VARIABLE T-C0  VARIABLE T-C4
+VARIABLE T-C0  VARIABLE T-C4  VARIABLE T-C3
 : T-PLACE ( -- ) WC-USUAL WC-SIZE S" FB-WC" REGION
   WC-BASE ! ;
 \ T-CNT: the 4 KB pages carrying the flag (bit 3), a whole
@@ -86,7 +87,7 @@ T{ B6 E0100000 900 WC-BUILD 380 WC-PD @ 381 WC-PD @
 T{ B7 A0000000 1 WC-BUILD T-CNT T-BAD 280 WC-PD @
   1 WC-PT @ 1 WC-PT 4 + @ -> 1 0 27F2003 A000000B A0001003 }T
 T{ N0 WC-CR0@ DUP T-C0 ! WC-PG? WC-CR4@ DUP T-C4 !
-  10 AND -> 0 0 }T
+  10 AND WC-CR3@ T-C3 ! -> 0 0 }T
 T{ N1 FB-WC -> -1 }T
 T{ N2 WC-CR0@ T-C0 @ 80000000 OR = WC-CR4@ T-C4 @ 10 OR =
   WC-CR3@ FB-WC? -> -1 -1 27F0000 -1 }T
@@ -99,8 +100,8 @@ T{ N6 FB-WC WC-CR3@ -> 0 27F0000 }T
 T{ N7 0 WC-ON ! FB-WC -1 WC-ON ! 277 WC-MSR@
   -> 0 70106 70406 }T
 T{ N8 FB-WC-OFF -> -1 }T
-T{ N9 WC-CR0@ T-C0 @ = WC-CR4@ T-C4 @ = WC-CR3@ 277 WC-MSR@
-  FB-WC? -> -1 -1 0 70406 70406 0 }T
+T{ N9 WC-CR0@ T-C0 @ = WC-CR4@ T-C4 @ = WC-CR3@ T-C3 @ =
+  277 WC-MSR@ FB-WC? -> -1 -1 -1 70406 70406 0 }T
 T{ NA FB-WC-OFF WC-CR0@ WC-PG? -> 0 0 }T
 T{ NB FB-WC WC-CR0@ WC-PG? 277 WC-MSR@ -> -1 1 70106 70406 }T
 END-SUITE
