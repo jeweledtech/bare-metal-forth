@@ -139,13 +139,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 104,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1050"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1054"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 105,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1051"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1055"
    }
   ]
  },
@@ -165,7 +165,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 144,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -185,7 +185,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 55,
-    "source": "Makefile:1922"
+    "source": "Makefile:1949"
    }
   ]
  },
@@ -233,7 +233,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 135,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -243,7 +243,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 152,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -253,7 +253,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 150,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -621,7 +621,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 80,
-    "source": "Makefile:1976"
+    "source": "Makefile:2003"
    }
   ]
  },
@@ -673,7 +673,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 136,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -753,7 +753,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 147,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -951,7 +951,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 137,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1119,7 +1119,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 138,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1129,7 +1129,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 139,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1139,7 +1139,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 142,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1149,7 +1149,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 141,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1159,7 +1159,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 143,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1169,7 +1169,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 146,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1179,7 +1179,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 145,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1189,7 +1189,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 149,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1199,7 +1199,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 148,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1209,7 +1209,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 151,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },
@@ -1219,7 +1219,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 140,
-    "source": "tests/forth_launch.py:290"
+    "source": "tests/forth_launch.py:299"
    }
   ]
  },

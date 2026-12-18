@@ -1574,17 +1574,41 @@ TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/hal-gfx-uefi.fth te
 $(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# The framebuffer mapped write-combining (private TASK_FB_WC; fbwc.fth:
+# FB-WC, FB-WC-OFF). Suite HAL-FB-WC turns it on and leaves it on, the pixel
+# suites of the leg run with it on, and suite FB-WC-END turns it off: one
+# image on a UEFI boot, one on a BIOS vbe boot. Suite FB-WC-NOFB is the
+# refusal on a BIOS text boot. The BIOS boots name a processor that has
+# MTRRs and the PAT (the launcher's --cpu).
+TEST_FORTH_FBWC_UEFI_IMG = $(BUILD)/test-forth-fbwc-uefi.img
+TEST_FORTH_FBWC_UEFI_FTH = tests/forth/runner.fth tests/forth/hal-fb-wc.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth tests/forth/fb-wc-end.fth
+$(TEST_FORTH_FBWC_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_UEFI_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_UEFI_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+TEST_FORTH_FBWC_IMG = $(BUILD)/test-forth-fbwc.img
+TEST_FORTH_FBWC_FTH = tests/forth/runner.fth tests/forth/hal-fb-wc.fth tests/forth/hal-gfx.fth tests/forth/vector.fth tests/forth/fb-wc-end.fth
+$(TEST_FORTH_FBWC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+TEST_FORTH_FBWC_NOFB_IMG = $(BUILD)/test-forth-fbwc-nofb.img
+TEST_FORTH_FBWC_NOFB_FTH = tests/forth/runner.fth tests/forth/fb-wc-nofb.fth
+$(TEST_FORTH_FBWC_NOFB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_NOFB_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_NOFB_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 T_FORTH_GFX ?= 420
-test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG) $(TEST_FORTH_GFX_UEFI_IMG)
+test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG) $(TEST_FORTH_GFX_UEFI_IMG) $(TEST_FORTH_FBWC_UEFI_IMG) $(TEST_FORTH_FBWC_IMG) $(TEST_FORTH_FBWC_NOFB_IMG)
 	@PIDF=$(BUILD)/test-forth-gfx.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-gfx --base $(TEST_PORT_BASE); \
-	echo "Running in-machine suites VGA-GFX, HAL-GFX and VECTOR on a BIOS vbe boot each, and HAL-GFX-UEFI, VECTOR and GFX-CON on a UEFI boot..."; \
+	echo "Running in-machine suites VGA-GFX, HAL-GFX and VECTOR on a BIOS vbe boot each, HAL-GFX-UEFI, VECTOR and GFX-CON on a UEFI boot, and the write-combining suites on a UEFI, a BIOS vbe and a BIOS text boot..."; \
 	timeout --foreground $(T_FORTH_GFX) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_FORTH_VGA_IMG) $(COMBINED) tests/forth/vga-graphics-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_GFX_IMG) $(COMBINED) tests/forth/hal-gfx-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_VEC_IMG) $(COMBINED) tests/forth/vector-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_GFX_UEFI_IMG) $(COMBINED) tests/forth/gfx-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi || bad=1; \
-	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (4 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_UEFI_IMG) $(COMBINED) tests/forth/fbwc-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_IMG) $(COMBINED) tests/forth/fbwc-expected.txt $$(($(TEST_PORT_BASE)+152)) 180 --vbe --cpu qemu64 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_NOFB_IMG) $(COMBINED) tests/forth/fbwc-nofb-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 --cpu qemu64 || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (7 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
 .PHONY: test-forth-gfx
 
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
@@ -1899,6 +1923,9 @@ $(TEST_FORTH_VGA_IMG): $(call stamp,test-forth-vga.img,$(TEST_FORTH_VGA_FTH))
 $(TEST_FORTH_GFX_IMG): $(call stamp,test-forth-gfx.img,$(TEST_FORTH_GFX_FTH))
 $(TEST_FORTH_VEC_IMG): $(call stamp,test-forth-vec.img,$(TEST_FORTH_VEC_FTH))
 $(TEST_FORTH_GFX_UEFI_IMG): $(call stamp,test-forth-gfx-uefi.img,$(TEST_FORTH_GFX_UEFI_FTH))
+$(TEST_FORTH_FBWC_UEFI_IMG): $(call stamp,test-forth-fbwc-uefi.img,$(TEST_FORTH_FBWC_UEFI_FTH))
+$(TEST_FORTH_FBWC_IMG): $(call stamp,test-forth-fbwc.img,$(TEST_FORTH_FBWC_FTH))
+$(TEST_FORTH_FBWC_NOFB_IMG): $(call stamp,test-forth-fbwc-nofb.img,$(TEST_FORTH_FBWC_NOFB_FTH))
 $(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
 $(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
