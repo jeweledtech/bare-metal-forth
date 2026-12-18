@@ -25,11 +25,15 @@ build/combined.img), as test_interp_abort.py builds its own:
     an IDE copy (D0 checks it is attached);
   - two kernels, nasm -dEMBED_FILE: EMBED_VOCABS plus one more line at
     the end of the stream, an undefined word (the control, E0) or a fired
-    ABORT" (E1), booted from floppy alone.
+    ABORT" (E1), booted from floppy alone;
+  - a third such kernel whose last line calls DICT-HOME and prints the
+    dictionary's limit (E2): the stream is unpacked at the top of the
+    dictionary while the boot reads it, and giving back a lent region
+    must not raise the limit over it.
 The serial port waits for this script (wait=on), so each boot transcript
 is read whole.
 """
-import glob, hashlib, os, shutil, socket, subprocess, sys, time
+import glob, hashlib, os, re, shutil, socket, subprocess, sys, time
 
 ROOT = os.getcwd()
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
@@ -82,6 +86,7 @@ ABORT-PROBE4 DEFINITIONS
 """
 EMBED_CTL = 'ZZEMBEDNOPE\n'
 EMBED_NEG = ': EB-FAIL 1 ABORT" EMBED-PROBE: refused" ;\nEB-FAIL\n'
+EMBED_TOP = 'HEX ." EMBED-TOP " DICT-HOME 4 + @ . DECIMAL\n'
 
 PASS = FAIL = 0
 
@@ -140,6 +145,12 @@ def kernel(tag, extra):
 
 
 CTL_IMG, NEG_IMG = kernel('control', EMBED_CTL), kernel('negative', EMBED_NEG)
+TOP_IMG = kernel('top', EMBED_TOP)
+# The stream's base: DICT_LIMIT less its raw size rounded up to 4 KB.
+_asm = open(ASM).read()
+DICT_LIMIT = sum(int(re.search(rf'^{n}\s+equ\s+0x([0-9A-Fa-f]+)', _asm, re.M).group(1), 16)
+                 for n in ('DICT_START', 'DICT_SIZE'))
+TOP_BASE = DICT_LIMIT - (os.path.getsize(os.path.join(FX, 'embedded-top.bin')) + 0xFFF & ~0xFFF)
 
 for p in (os.path.join(B, 'bmforth.img'), IMG, CTL_IMG, NEG_IMG, ASM,
           os.path.join(ROOT, 'forth', 'dict', 'catalog-resolver.fth'), os.path.abspath(__file__)):
@@ -286,6 +297,15 @@ try:
     s.close()
     check('E1 a fired embedded ABORT": its message and EMBED ABORTED at, then the prompt',
           'EMBED-PROBE: refused' in t and 'EMBED ABORTED at' in t and t.endswith('ok '), f'{t[-120:]!r}')
+
+    # ---- the limit stays under the stream while the boot reads it
+    s, t = boot(['-drive', f'file={TOP_IMG},format=raw,if=floppy'], 'abort-routes-top')
+    r = send('HEX DICT-HOME 4 + @ . DECIMAL')
+    s.close()
+    check(f'E2 DICT-HOME from the embedded stream: the limit is the stream\'s base ({TOP_BASE:X}), '
+          f'not {DICT_LIMIT:X}; at the prompt it is {DICT_LIMIT:X}',
+          f'EMBED-TOP {TOP_BASE:X} ' in t and 'EMBED ABORTED' not in t and f'{DICT_LIMIT:X}' in nums(r),
+          f'{t[-60:]!r}; {body(r).strip()[:40]!r}')
 finally:
     qemu_pid.kill_pidfile(PF)
 
