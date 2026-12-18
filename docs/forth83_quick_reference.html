@@ -51,7 +51,7 @@ const CATS = [
   { name:'Bug log', words:[] },
 ];
 // Not defined in forth.asm (each also missing at the boot prompt, 2026-10-29).
-const MISSING = ['ROLL','*/','*/MOD','2*','NOT','U<','U>','2@','2!','COUNT','QUIT','SPACES','DOES>','COMPILE','FORTH-83','ASSEMBLER'];
+const MISSING = ['ROLL','*/','*/MOD','NOT','U<','U>','2@','2!','COUNT','QUIT','SPACES','DOES>','COMPILE','FORTH-83','ASSEMBLER'];
 // Forth-83 word set of every word that is not Required (section 12).
 const TIER = {
   '2DUP':'D','2DROP':'D','2SWAP':'D','2OVER':'D','2@':'D','2!':'D',
@@ -64,7 +64,7 @@ const TIER = {
 };
 const LEGEND = 'untagged: Required (§12) · D Double Number Extension (§13) · A Assembler Extension (§14) · C Controlled Reference (§16) · U Uncontrolled Reference (App. B) · X Experimental proposal (App. C) · N not in Forth-83';
 const CONSTRAINTS = [
-  { label:'Absent words (✗)', body:'Every word marked ✗ is not in the kernel, Forth-83 words among them: <code>2*</code>, <code>ROLL</code>, <code>*/</code>, <code>NOT</code>, <code>COUNT</code>, <code>SPACES</code>, <code>DOES></code> and more. For <code>2*</code> use <code>DUP +</code>. Verify a word against forth.asm before using it in vocab source files.' },
+  { label:'Absent words (✗)', body:'Every word marked ✗ is not in the kernel, Forth-83 words among them: <code>ROLL</code>, <code>*/</code>, <code>NOT</code>, <code>COUNT</code>, <code>SPACES</code>, <code>DOES></code> and more. Verify a word against forth.asm before using it in vocab source files.' },
   { label:'A " inside a string', body:'<code>."</code> and <code>ABORT"</code> end at the next <code>"</code>, so a quote cannot appear inside them. Inside a definition <code>[CHAR] "</code> gives 34 (<code>: Q [CHAR] " EMIT ;</code>); [CHAR] is compile-only. Outside one, use 34, e.g. <code>DECIMAL 34 CONSTANT QC</code> then <code>QC EMIT</code>.' },
   { label:'64-char line limit', body:'A block is 16 lines of 64 characters (1024 bytes). The block writer (tools/write-block.py) cuts every source line at 64 characters, and <code>make lint</code> refuses any line in forth/dict/*.fth longer than 64.' },
   { label:'Short strings (unverified)', body:'Older notes say a <code>."</code> string under 6 characters corrupts the embedded vocabulary interpreter. No mechanism or reproduction is recorded. At the prompt, compiled <code>."</code> strings of 0, 1 and 2 characters print correctly (2026-10-29); the embedded path is untested.' },
