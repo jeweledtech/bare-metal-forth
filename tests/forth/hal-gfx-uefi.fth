@@ -13,10 +13,14 @@
 \ FB-CON is 0 0 0 0, and a present of the whole surface
 \ now writes the cell at 1 1. The panel stays hidden to
 \ the end of this file: every case after K3 draws where
-\ it was (F1's pixel is at 5 3), and the suite that
-\ follows in the image draws there too. Suite GFX-CON,
-\ the image's last, shows it again. P1 to Z1 as in
-\ HAL-GFX, but O3: 3 pixels so far. All values hex.
+\ it was (F1's pixel is at 5 3). Suite VECTOR, next in
+\ the image, hides the panel for itself and leaves it as
+\ it found it, hidden. Suite GFX-CON, the image's last,
+\ shows it again. P1 to Z1 as in HAL-GFX, but O3: 3
+\ pixels so far. All values hex.
+\ hal-gfx.fth holds 19 of these cases word for word (U1
+\ B1 D1 P1 F1 R1 R2 O1 O2 C1 Q1 V1 J0 J1 J2 J3 J4 J6 Z1)
+\ and the words T-7 to T-MK?: change both files.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX HEX
 SUITE HAL-GFX-UEFI
 : T-7 ( -- 7 ) 7 ;

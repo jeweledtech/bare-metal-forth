@@ -42,6 +42,9 @@
 \ cell inside keeps its mark (put back after). J6:
 \ GFX-PRESENT-RECT leaves the box as it is. Z1: the
 \ screen is left black. All values hex.
+\ hal-gfx-uefi.fth holds 19 of these cases word for word
+\ (U1 B1 D1 P1 F1 R1 R2 O1 O2 C1 Q1 V1 J0 J1 J2 J3 J4 J6
+\ Z1) and the words T-7 to T-MK?: change both files.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX HEX
 SUITE HAL-GFX
 : T-7 ( -- 7 ) 7 ;
