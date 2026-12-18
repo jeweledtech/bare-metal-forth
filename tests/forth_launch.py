@@ -26,7 +26,7 @@ that stops the image's reading, so the image's last suite) is listed as
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
-                       [--keys MS] [--net] [--vbe]
+                       [--keys MS] [--net] [--vbe] [--uefi]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -61,6 +61,18 @@ image in RAM. memdisk, pxelinux.0 and ldlinux.c32 default to the Ubuntu
 package paths (syslinux-common, pxelinux), as in tests/test_vbe_boot.py;
 FORTHOS_MEMDISK, FORTHOS_PXELINUX and FORTHOS_LDLINUX override them.
 Absent, the run fails, naming the package.
+
+--uefi boots the image the way the UEFI stick does (suites HAL-GFX-UEFI
+and VECTOR-FB, private TASK_VECTOR_GRAPHICS slice 1b): OVMF with no CSM,
+GRUB x86_64-efi from a QEMU vvfat ESP, multiboot2 /forth.img and module2
+/forth.img, the config embedded in BOOTX64.EFI (no menu), as
+tests/test_vbe_nostub.py's M leg. GRUB hands over the firmware's 32-bpp
+framebuffer and the kernel reports it in FB-ADDR. Blocks are read from
+the module in RAM. qemu-system-x86_64, machine q35, 512 MB unless --mem
+says otherwise. OVMF at /usr/share/OVMF (FORTHOS_OVMF_CODE,
+FORTHOS_OVMF_VARS), grub-mkimage on PATH (FORTHOS_GRUB_MKIMAGE), GRUB's
+modules at /usr/lib/grub/x86_64-efi (FORTHOS_GRUB_EFI). Absent, the run
+fails, naming the packages.
 
 --keys MS types the last start line on the machine's own keyboard, not the
 serial line, as a person at the machine does (a hardware card's line): each
@@ -152,7 +164,10 @@ def main(argv):
         k = argv.index('--sata')
         satas.append(argv[k + 1])
         argv = argv[:k] + argv[k + 2:]
-    mem, start_path = '256', None
+    uefi = '--uefi' in argv
+    if uefi:
+        argv = [x for x in argv if x != '--uefi']
+    mem, start_path = '512' if uefi else '256', None
     if '--mem' in argv:
         k = argv.index('--mem')
         mem, argv = str(int(argv[k + 1])), argv[:k] + argv[k + 2:]
@@ -231,12 +246,47 @@ def main(argv):
                     '  APPEND initrd=forth.img harddisk vbe\n')
         boot = ['-netdev', f'user,id=b0,tftp={tftp},bootfile=pxelinux.0',
                 '-device', 'e1000,netdev=b0', '-boot', 'n']
+    machine = 'qemu-system-i386'
+    if uefi:
+        code = os.environ.get('FORTHOS_OVMF_CODE', '/usr/share/OVMF/OVMF_CODE_4M.fd')
+        vars_ = os.environ.get('FORTHOS_OVMF_VARS', '/usr/share/OVMF/OVMF_VARS_4M.fd')
+        mods = os.environ.get('FORTHOS_GRUB_EFI', '/usr/lib/grub/x86_64-efi')
+        mk = os.environ.get('FORTHOS_GRUB_MKIMAGE', 'grub-mkimage')
+        missing = [x for x in (code, vars_, mods) if not os.path.exists(x)]
+        if shutil.which(mk) is None:
+            missing.append(mk)
+        if missing:
+            sys.exit(f'forth_launch: --uefi: {missing} absent (apt install ovmf '
+                     'grub-efi-amd64-bin grub-common, or set FORTHOS_*)')
+        esp = os.path.join(work, 'esp')
+        shutil.rmtree(esp, ignore_errors=True)
+        os.makedirs(os.path.join(esp, 'EFI', 'BOOT'))
+        shutil.copyfile(img, os.path.join(esp, 'forth.img'))
+        cfg = os.path.join(work, 'early.cfg')
+        with open(cfg, 'w') as f:
+            f.write('search --no-floppy --file --set=root /forth.img\n'
+                    'multiboot2 /forth.img\nmodule2 /forth.img\nboot\n')
+        r = subprocess.run([mk, '-O', 'x86_64-efi', '-d', mods, '-c', cfg,
+                            '-p', '/EFI/BOOT', '-o', f'{esp}/EFI/BOOT/BOOTX64.EFI',
+                            'part_msdos', 'part_gpt', 'fat', 'search', 'search_fs_file',
+                            'multiboot2', 'efi_gop', 'boot'],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit(f'forth_launch: --uefi: grub-mkimage rc {r.returncode}: '
+                     f'{r.stderr.strip()[-300:]}')
+        vars_copy = os.path.join(work, 'vars.fd')
+        shutil.copyfile(vars_, vars_copy)
+        machine = 'qemu-system-x86_64'
+        boot = ['-M', 'q35', '-net', 'none',
+                '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
+                '-drive', f'if=pflash,format=raw,file={vars_copy}',
+                '-drive', f'file=fat:{esp},format=raw,if=virtio,readonly=on']
     print(f'image {img}  banner wanted TEST-IMAGE {tag}', flush=True)
     for ln in starts:
         print(f'start line: {ln}', flush=True)
     stamp('start')
     t0 = time.time()
-    q = subprocess.run(['qemu-system-i386'] + boot + ['-m', mem, '-display', 'none',
+    q = subprocess.run([machine] + boot + ['-m', mem, '-display', 'none',
                         '-serial', f'tcp:127.0.0.1:{port},server=on,wait=off',
                         '-daemonize', '-pidfile', pf] + disk, capture_output=True)
     qemu_pid.check_launch(q, pf, port, 'test-forth')
