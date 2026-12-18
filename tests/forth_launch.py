@@ -26,7 +26,7 @@ that stops the image's reading, so the image's last suite) is listed as
 
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
-                       [--keys MS] [--net] [--vbe] [--uefi]
+                       [--keys MS] [--net] [--vbe] [--uefi] [--cpu NAME]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -73,6 +73,11 @@ says otherwise. OVMF at /usr/share/OVMF (FORTHOS_OVMF_CODE,
 FORTHOS_OVMF_VARS), grub-mkimage on PATH (FORTHOS_GRUB_MKIMAGE), GRUB's
 modules at /usr/lib/grub/x86_64-efi (FORTHOS_GRUB_EFI). Absent, the run
 fails, naming the packages.
+
+--cpu NAME gives QEMU `-cpu NAME` (suite HAL-FB-WC, private TASK_FB_WC).
+With no --cpu QEMU picks the processor, as it always did: qemu-system-i386's
+own has no MTRRs (CPUID leaf 1 EDX bit 12 clear), so a BIOS boot of a suite
+that reads them names one that has, e.g. qemu64.
 
 --keys MS types the last start line on the machine's own keyboard, not the
 serial line, as a person at the machine does (a hardware card's line): each
@@ -182,6 +187,10 @@ def main(argv):
     if '--keys' in argv:
         k = argv.index('--keys')
         keys, argv = int(argv[k + 1]), argv[:k] + argv[k + 2:]
+    cpu = []
+    if '--cpu' in argv:
+        k = argv.index('--cpu')
+        cpu, argv = ['-cpu', argv[k + 1]], argv[:k] + argv[k + 2:]
     net = '--net' in argv
     if net:
         argv = [x for x in argv if x != '--net']
@@ -288,7 +297,7 @@ def main(argv):
     t0 = time.time()
     q = subprocess.run([machine] + boot + ['-m', mem, '-display', 'none',
                         '-serial', f'tcp:127.0.0.1:{port},server=on,wait=off',
-                        '-daemonize', '-pidfile', pf] + disk, capture_output=True)
+                        '-daemonize', '-pidfile', pf] + cpu + disk, capture_output=True)
     qemu_pid.check_launch(q, pf, port, 'test-forth')
     seen, banner, why = {}, None, 'timeout'
     fails = {}                       # suite -> its FAIL ... case lines
