@@ -43,8 +43,8 @@ Legs (serial on argv[1], monitor on argv[2]):
      BOOTX64.EFI by grub-mkimage; no menu); BOOT-MODE 3.  GRUB sets
      a GOP framebuffer here, and the FB- words report it (M3, M4), not
      a BIOS VBE mode: VBE-STATUS is 5, not 1.  So gfx.fth's GFX-FB-BIND,
-     loaded from the module's blocks, refuses with its line and binds
-     nothing (M6; private TASK_VECTOR_GRAPHICS slice 1).
+     loaded from the module's blocks, binds, its buffer at 3400000h
+     (M6; private TASK_VECTOR_GRAPHICS slices 1 and 1b).
 
 Tools: OVMF at /usr/share/OVMF (FORTHOS_OVMF_CODE / FORTHOS_OVMF_VARS),
 grub-mkimage on PATH (FORTHOS_GRUB_MKIMAGE), GRUB's x86_64-efi
@@ -357,9 +357,9 @@ try:
           f'{q} BAR0 {bar} screen {size}')
     check('M5 mb2: console answers 5', '5 ok' in five, five)
     bind = GFX.get('bind', '')
-    check('M6 mb2: GFX-FB-BIND refuses, "GFX-FB-BIND: no 32-bpp framebuffer", and binds nothing (GFB-BUF 0)',
-          'GFX-FB-BIND: no 32-bpp framebuffer' in bind and 'GFX -> GFX-FB' not in bind
-          and '?' not in GFX.get('load', '?') and GFX.get('buf') == [0],
+    check('M6 mb2: GFX-FB-BIND binds, "GFX -> GFX-FB", its buffer at 3400000h (GFB-BUF)',
+          'GFX -> GFX-FB' in bind and 'no 32-bpp framebuffer' not in bind
+          and '?' not in GFX.get('load', '?') and GFX.get('buf') == [0x3400000],
           f"load {GFX.get('load', '')[-80:]!r} bind {bind[-120:]!r} GFB-BUF {GFX.get('buf')}")
 finally:
     shutil.rmtree(work, ignore_errors=True)
