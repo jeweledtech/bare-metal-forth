@@ -6,9 +6,12 @@ the no-stub paths).
 boot.asm and, since private TASK_X64_FIRST_LEAF 67 (ruling D2), vbr.asm
 far-call vbe_stub; the multiboot2 entry does not.  On the vbr path the
 stub zeroes the six cells at 0x280BC-0x280D3 itself (no memdisk, so no
-`vbe`); on the multiboot2 path kernel_start must zero them (vbe_fresh is
-0 in every freshly loaded kernel image).  Either way VBE-STATUS, VBE-MODE,
-FB-ADDR, FB-PITCH, FB-W, FB-H, FB-BPP and VBE-VERSION read 0.
+`vbe`), and VBE-STATUS, VBE-MODE, FB-ADDR, FB-PITCH, FB-W, FB-H, FB-BPP
+and VBE-VERSION read 0.  On the multiboot2 path kernel_start zeroes them
+(vbe_fresh is 0 in every freshly loaded kernel image) and then writes
+the firmware's framebuffer, as GRUB passed it, into the FB- cells
+(fb_report; private TASK_VECTOR_GRAPHICS slice 1b, owner ruling VG18):
+VBE-STATUS 5, VBE-MODE and VBE-VERSION 0, FB-BPP 32.
 
 RAM after a cold QEMU start is already 0, which would pass without any
 zeroing, and the firmware clears low memory during POST (measured
@@ -23,7 +26,12 @@ writes POISON into the six cells and a CONTROL value at 0x280F0, which
 nothing in the kernel touches (0x280D4-0x280FF is unassigned,
 docs/ARCHITECTURE.md), and lets it run.  The control reading back proves
 the write landed and survived to the prompt; the cells reading 0 then
-prove the stub (R) or kernel_start (M) cleared them.  The gdb stub is a Unix socket in a
+prove the stub (R) cleared them; on the M leg no cell holds the poison,
+VBE-MODE's is 0 and the last is 520h (FB-BPP 32, VBE-STATUS 5, two zero
+bytes), so kernel_start wrote all six after the stop.  What FB-ADDR,
+FB-W and FB-H should hold there comes from QEMU, not from the kernel:
+BAR0 of the 1234:1111 VGA from the monitor's `info pci`, and the display
+size from `screendump` (as tests/test_vbe_boot.py V8 and V9).  The gdb stub is a Unix socket in a
 short temp directory (no TCP port; under build/ its path passes the
 108-byte sun_path limit in a checkout at a long path).
 
@@ -33,8 +41,8 @@ Legs (serial on argv[1], monitor on argv[2]):
   M  OVMF (UEFI, no CSM) -> GRUB x86_64-efi from a QEMU vvfat ESP ->
      multiboot2 /forth.img + module2 /forth.img (the config embedded in
      BOOTX64.EFI by grub-mkimage; no menu); BOOT-MODE 3.  GRUB sets
-     a GOP framebuffer here; the VBE words must still read 0 (they report
-     only the BIOS VBE mode the stub set).  So gfx.fth's GFX-FB-BIND,
+     a GOP framebuffer here, and the FB- words report it (M3, M4), not
+     a BIOS VBE mode: VBE-STATUS is 5, not 1.  So gfx.fth's GFX-FB-BIND,
      loaded from the module's blocks, refuses with its line and binds
      nothing (M6; private TASK_VECTOR_GRAPHICS slice 1).
 
@@ -250,6 +258,8 @@ def run_leg(leg, cmd, screendump, at=None):
         size = screen_size(os.path.join(ROOT, 'build', f'vbe-nostub-{leg}.ppm')) \
             if screendump else None
         if leg == 'mb2':
+            GFX['pci'] = monitor('info pci')
+            GFX['size'] = screen_size(os.path.join(ROOT, 'build', 'vbe-nostub-mb2.ppm'))
             GFX['load'] = ser.send_until_prompt(s, 'S" GFX" LOAD-VOCAB', budget=60)[0]
             GFX['bind'] = ser.send_until_prompt(s, 'USING GFX GFX-FB-BIND', budget=20)[0]
             GFX['buf'] = nums(ser.send_until_prompt(s, 'GFB-BUF @ .', budget=10)[0])
@@ -334,10 +344,17 @@ try:
     check('M2 mb2: stopped at kernel_start, poison written (read back), control kept to the prompt',
           pl['write'] == ('OK', 'OK') and pl['readback'] == POISON.to_bytes(4, 'little').hex() * 6
           and h[6:7] == [CONTROL_POISON], f'{pl} {raw}')
-    check('M3 mb2: the six cells, poisoned, read 0 (kernel_start zeroed them)',
-          h[:6] == [0] * 6, raw)
-    check('M4 mb2: VBE-STATUS 0 and every VBE word 0 (GOP framebuffer is not VBE)',
-          q[:8] == [0] * 8, q)
+    check('M3 mb2: the six cells, poisoned: none holds the poison, VBE-MODE\'s is 0, the last is 520h (kernel_start wrote them)',
+          len(h) >= 6 and POISON not in h[:6] and h[0] == 0 and h[5] == 0x520, raw)
+    blk = re.search(r'PCI device 1234:1111.*?BAR0: 32 bit (?:prefetchable )?memory at '
+                    r'(0x[0-9a-f]+)', GFX.get('pci', ''), re.S)
+    bar = int(blk.group(1), 16) if blk else None
+    size = GFX.get('size')
+    print(f'  mb2 QEMU: VGA BAR0 {bar if bar is None else hex(bar)}, screen {size}')
+    check('M4 mb2: VBE-STATUS 5, VBE-MODE 0, VBE-VERSION 0, FB-BPP 32; FB-ADDR is BAR0 of VGA 1234:1111, FB-W x FB-H the screen QEMU shows, FB-PITCH >= 4 x FB-W',
+          len(q) >= 8 and q[0] == 5 and q[1] == 0 and q[7] == 0 and q[6] == 32
+          and bar is not None and q[2] == bar and size == (q[4], q[5]) and q[3] >= 4 * q[4] > 0,
+          f'{q} BAR0 {bar} screen {size}')
     check('M5 mb2: console answers 5', '5 ok' in five, five)
     bind = GFX.get('bind', '')
     check('M6 mb2: GFX-FB-BIND refuses, "GFX-FB-BIND: no 32-bpp framebuffer", and binds nothing (GFB-BUF 0)',

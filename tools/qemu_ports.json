@@ -15,7 +15,7 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 122,
-    "source": "tests/test_abort_routes.py:155"
+    "source": "tests/test_abort_routes.py:166"
    }
   ]
  },
@@ -139,13 +139,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 104,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1038"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1044"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 105,
-    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1039"
+    "source": "$(PRIVATE_REPO)/tests/test_dlg2form.py:1045"
    }
   ]
  },
@@ -977,13 +977,13 @@
     "form": "tcp:127.0.0.1:P",
     "kind": "serial",
     "offset": 131,
-    "source": "tests/test_vbe_nostub.py:237"
+    "source": "tests/test_vbe_nostub.py:245"
    },
    {
     "form": "tcp:127.0.0.1:P",
     "kind": "monitor",
     "offset": 132,
-    "source": "tests/test_vbe_nostub.py:238"
+    "source": "tests/test_vbe_nostub.py:246"
    }
   ]
  },
