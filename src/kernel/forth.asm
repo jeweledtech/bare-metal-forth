@@ -406,7 +406,8 @@ KERNEL_DATA_SEL equ 0x10
 ; BIOS offers at 8/15/16/24/32 bpp (VBE-DEPTHS) -- what to report when
 ; no usable mode exists.
 ; VBE-STATUS: 0 not requested, 1 set, 2 4F00h failed, 3 no suitable mode,
-;             4 4F02h failed.
+;             4 4F02h failed, 5 no VBE call: a multiboot2 boot whose
+;             firmware framebuffer is in the FB- cells (fb_report).
 VBE_CELLS        equ 0x280BC
 VBE_CELLS_SEG    equ 0x2800              ; real-mode segment for the cells
 VBE_SCRATCH_SEG  equ 0x2820              ; 0x28200 VbeInfoBlock, 0x28400 ModeInfoBlock
@@ -416,6 +417,7 @@ VBE_ST_SET       equ 1
 VBE_ST_NOINFO    equ 2
 VBE_ST_NOMODE    equ 3
 VBE_ST_SETFAIL   equ 4
+VBE_ST_FIRMWARE  equ 5               ; multiboot2: the firmware's framebuffer, no VBE call
 ; E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10): vbe_stub reads the
 ; BIOS memory map into the block buffers past its own scratch, framed as a
 ; multiboot2 memory map tag (type 6, size, entry_size 24, version 0; an
@@ -715,6 +717,7 @@ kernel_start:
     cld
     rep stosd
 .vbe_fresh:
+    call fb_report                  ; multiboot2: the firmware's framebuffer
 
     ; Initialize serial port (COM1) for debugging
     call init_serial
@@ -1248,6 +1251,26 @@ fb_setup:
     call mb2_hex
     mov esi, mb2_msg_close
     jmp .say
+
+; fb_report (private TASK_VECTOR_GRAPHICS slice 1b, ruling V2a), from
+; kernel_start after it has zeroed the cells: GRUB's framebuffer (tag 8:
+; 32 bpp, direct RGB, below 4 GiB) into the cells FB-ADDR FB-PITCH FB-W
+; FB-H FB-BPP read.  fb_addr is 0 here on every BIOS boot (fb_vbe_setup
+; runs later).  VBE-STATUS is VBE_ST_FIRMWARE, never VBE_ST_SET:
+; fb_vbe_setup starts the BIOS console panel on FB-BPP 32 with
+; VBE_ST_SET.  VBE-MODE, VBE-OFFERED and VBE-VERSION stay 0: no VBE call
+; was made.
+fb_report:
+    cmp dword [fb_addr], 0
+    je .ret
+    mov esi, fb_addr                    ; fb_addr fb_pitch fb_width fb_height,
+    mov edi, VBE_CELLS + 4              ; in FB-ADDR FB-PITCH FB-W FB-H order
+    mov ecx, 4
+    cld
+    rep movsd
+    mov word [VBE_CELLS + 20], 32 | VBE_ST_FIRMWARE << 8
+.ret:
+    ret
 
 ; mb2_copy: ESI -> a tag, EDX = the payload's offset in it; copy at most
 ; ECX bytes of the payload to EDI.  Returns ECX = bytes copied.  Keeps ESI
@@ -3587,9 +3610,10 @@ DEFCODE "BOOT-MODE", BOOT_MODE, 0
     push eax
     NEXT
 
-; ---- BIOS VBE framebuffer (vbe_stub; 0 unless a `vbe` boot set a mode) ----
+; ---- The framebuffer: a BIOS `vbe` boot's mode (vbe_stub), or the
+; firmware's on a multiboot2 boot (fb_report); 0 without one ----
 ; FB-ADDR FB-PITCH FB-W FB-H FB-BPP ( -- n ), VBE-MODE ( -- mode ),
-; VBE-STATUS ( -- 0..4 ), VBE-VERSION ( -- major ),
+; VBE-STATUS ( -- 0..5 ), VBE-VERSION ( -- major ),
 ; VBE-MODES ( -- addr n ) the usable modes, 8 bytes each: mode w h (u16),
 ; bpp model (u8); VBE-OFFERED ( -- n ) how many modes the BIOS listed;
 ; VBE-DEPTHS ( -- addr ) 5 counts: LFB graphics modes at 8/15/16/24/32 bpp.
