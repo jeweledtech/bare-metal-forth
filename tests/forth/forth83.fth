@@ -1,4 +1,6 @@
-\ forth83.fth - 33 of test_forth83.py's checks, same labels
+\ forth83.fth - 33 of test_forth83.py's checks, same labels,
+\ and the kernel's 2* and 2/ (S1, S2: 2/ shifts with the
+\ sign, so it floors)
 \ PRELOAD: FORTH83
 \ (L1 is the precondition: without it ALSO FORTH83 aborts.)
 \ Python printed with . . (top first); here values stay on the
@@ -84,5 +86,9 @@ VOCABULARY DV ALSO DV DEFINITIONS 11 MYCONST X11
 T{ A1 X11 X42 -> 11 42 }T
 ONLY FORTH DEFINITIONS ALSO FORTH83
 T{ A2 T-FIND X11 ALSO DV T-FIND X11 0= PREVIOUS -> 0 0 }T
+T{ S1 5 2* 0 2* -1 2* 1073741824 2*
+  -> 10 0 -2 -2147483648 }T
+T{ S2 5 2/ 1 2/ -1 2/ -5 2/ -2147483648 2/
+  -> 2 0 -1 -3 -1073741824 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
