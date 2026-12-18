@@ -8913,7 +8913,9 @@ times ((KERNEL_PADDED_SIZE - ($ - $$)) < KERNEL_PAD_FLOOR) * -1 db 0
 ; An equ emits no bytes.
 ; Lowered from 4096 (owner ruling TM24, 2026-12-14): MARKER left 3762 B
 ; free; the warning is to fire only when room actually gets tight.
-KERNEL_PAD_WARN     equ 3584
+; Raised to 8192 (owner ruling KR9, 2026-12-17): the embedded stream is
+; carried packed, so the pad is tens of KB and the line can sit higher.
+KERNEL_PAD_WARN     equ 8192
 
 ; Pad kernel to match bootloader's KERNEL_SECTORS (KERNEL_PADDED_SIZE bytes)
 times KERNEL_PADDED_SIZE - ($ - $$) db 0
