@@ -27,6 +27,7 @@ that stops the image's reading, so the image's last suite) is listed as
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
                        [--keys MS] [--net] [--vbe] [--uefi] [--cpu NAME]
+                       [--nowc]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -78,6 +79,12 @@ fails, naming the packages.
 With no --cpu QEMU picks the processor, as it always did: qemu-system-i386's
 own has no MTRRs (CPUID leaf 1 EDX bit 12 clear), so a BIOS boot of a suite
 that reads them names one that has, e.g. qemu64.
+
+--nowc puts the word nowc on the boot's command line: after `multiboot2
+/forth.img` on --uefi, after `harddisk vbe` on --vbe (private TASK_FB_WC,
+owner ruling WE3). A kernel that maps the framebuffer write-combining at
+boot does not when it reads it; a suite that wants paging off at its start
+(HAL-FB-WC) boots with it. Other boots have no command line to carry it.
 
 --keys MS types the last start line on the machine's own keyboard, not the
 serial line, as a person at the machine does (a hardware card's line): each
@@ -194,6 +201,8 @@ def main(argv):
     net = '--net' in argv
     if net:
         argv = [x for x in argv if x != '--net']
+    nowc = ' nowc' if '--nowc' in argv else ''
+    argv = [x for x in argv if x != '--nowc']
     vbe = '--vbe' in argv
     if vbe:
         argv = [x for x in argv if x != '--vbe']
@@ -252,7 +261,7 @@ def main(argv):
         shutil.copyfile(img, os.path.join(tftp, 'forth.img'))
         with open(os.path.join(tftp, 'pxelinux.cfg', 'default'), 'w') as f:
             f.write('DEFAULT f\nPROMPT 0\nTIMEOUT 1\nLABEL f\n  KERNEL memdisk\n'
-                    '  APPEND initrd=forth.img harddisk vbe\n')
+                    f'  APPEND initrd=forth.img harddisk vbe{nowc}\n')
         boot = ['-netdev', f'user,id=b0,tftp={tftp},bootfile=pxelinux.0',
                 '-device', 'e1000,netdev=b0', '-boot', 'n']
     machine = 'qemu-system-i386'
@@ -274,7 +283,7 @@ def main(argv):
         cfg = os.path.join(work, 'early.cfg')
         with open(cfg, 'w') as f:
             f.write('search --no-floppy --file --set=root /forth.img\n'
-                    'multiboot2 /forth.img\nmodule2 /forth.img\nboot\n')
+                    f'multiboot2 /forth.img{nowc}\nmodule2 /forth.img\nboot\n')
         r = subprocess.run([mk, '-O', 'x86_64-efi', '-d', mods, '-c', cfg,
                             '-p', '/EFI/BOOT', '-o', f'{esp}/EFI/BOOT/BOOTX64.EFI',
                             'part_msdos', 'part_gpt', 'fat', 'search', 'search_fs_file',
