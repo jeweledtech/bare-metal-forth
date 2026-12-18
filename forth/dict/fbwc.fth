@@ -104,18 +104,17 @@ EB C, 00 C,
 9D C, 83 C, C4 C, 08 C,
 AD C, FF C, 20 C, 0 C,
 
-\ WC-OFF, ( patlo pathi cr4 -- ) WC-ON,'s
-\ steps undone in reverse order:
-\   pop edi; pushfd; cli
+\ WC-OFF, ( patlo pathi cr3 cr4 -- )
+\ WC-ON,'s steps undone in reverse order:
+\   pop edi; pop ebx; pushfd; cli
 \   cr0: CD 1, NW 0; wbinvd
 \   cr0: PG 0; jmp $+2
-\   xor eax,eax; mov cr3,eax
-\   mov cr4,edi
+\   mov cr3,ebx; mov cr4,edi
 \   wrmsr 277 from [esp+8], [esp+4]
 \   wbinvd
 \   cr0: CD 0, NW 0; popfd; add esp,8
 CREATE WC-OFF, HERE @ HERE @ 4 - !
-5F C, 9C C, FA C,
+5F C, 5B C, 9C C, FA C,
 0F C, 20 C, C0 C,
 0D C, 00 C, 00 C, 00 C, 40 C,
 25 C, FF C, FF C, FF C, DF C,
@@ -125,8 +124,7 @@ CREATE WC-OFF, HERE @ HERE @ 4 - !
 25 C, FF C, FF C, FF C, 7F C,
 0F C, 22 C, C0 C,
 EB C, 00 C,
-31 C, C0 C,
-0F C, 22 C, D8 C,
+0F C, 22 C, DB C,
 0F C, 22 C, E7 C,
 B9 C, 77 C, 02 C, 00 C, 00 C,
 8B C, 54 C, 24 C, 04 C,
@@ -245,6 +243,7 @@ VARIABLE WC-ON      \ -1 between the two
 VARIABLE WC-PL      \ the PAT as found
 VARIABLE WC-PH
 VARIABLE WC-C4      \ CR4 as found
+VARIABLE WC-C3      \ CR3 as found
 : FB-WC? ( -- f ) WC-ON @ ;
 : WC-NO ( -- 0 ) CR 0 ;
 : FB-WC ( -- f )
@@ -278,7 +277,7 @@ VARIABLE WC-C4      \ CR4 as found
     WC-BASE !
     FB-ADDR WC-PAGES WC-BUILD
     277 WC-MSR@ WC-PH ! WC-PL !
-    WC-CR4@ WC-C4 !
+    WC-CR4@ WC-C4 !  WC-CR3@ WC-C3 !
     WC-PL @ FFFF00FF AND 100 OR WC-PH @
     WC-C4 @ 10 OR WC-BASE @ WC-ON,
     -1 WC-ON !  -1 ;
@@ -286,7 +285,8 @@ VARIABLE WC-C4      \ CR4 as found
     WC-ON @ 0= IF
         ." FB-WC-OFF: not on" WC-NO EXIT
     THEN
-    WC-PL @ WC-PH @ WC-C4 @ WC-OFF,
+    WC-PL @ WC-PH @ WC-C3 @ WC-C4 @
+    WC-OFF,
     0 WC-ON !  -1 ;
 
 FORTH DEFINITIONS
