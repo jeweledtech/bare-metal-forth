@@ -11,6 +11,7 @@ firstboot.fth is public and block-loaded: nothing calls it at boot
 Two fixtures, one script (argv[4]):
   lan      -nic none + rtl8139 (driven: RTL8139 is on the stick)
            + e1000 (8086:100E, no vocabulary) + ahci
+           + ne2k_pci (driven: NE2000 is on the stick)
   offline  -nic none, no AHCI: PIIX IDE only.  Three of the four
            reference machines have no wired port; this is their path.
 
@@ -426,7 +427,7 @@ if FIXTURE == 'lan':
     check('e1000 row: named, not yet available, greyed',           # 22
           s2_up and r is not None and 'not yet available' in s2[r][0]
           and is_grey(s2, '8086:100E'))
-    want = 'network controllers: 2'
+    want = 'network controllers: 3'
 else:
     check('no controller: says none detected',                    # 21
           s2_up and row_with(s2, 'No network controllers detected')

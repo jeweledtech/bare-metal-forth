@@ -1157,7 +1157,7 @@ test-firstboot: $(call FULL_ONLY,$(COMBINED))
 	cp $(COMBINED) $(COMBINED_IDE); \
 	echo "Running FIRSTBOOT wizard test (lan)..."; \
 	$(QEMU) -M pc -nic none -device rtl8139 -device e1000 \
-		-device ahci,id=ahci0 \
+		-device ahci,id=ahci0 -device ne2k_pci \
 		-drive file=$(COMBINED),format=raw,if=floppy \
 		-drive file=$(COMBINED_IDE),format=raw,if=ide,index=1 \
 		-serial tcp:127.0.0.1:$$(($(TEST_PORT_BASE)+88)),server=on,wait=off \
