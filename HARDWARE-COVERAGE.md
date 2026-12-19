@@ -33,7 +33,7 @@ Status legend:
 |---|---|---|
 | BIOS boot / bare-metal load | COVERED | Boots directly from firmware; no host OS |
 | ACPI (shutdown, AML parsing) | PARTIAL | SHUTDOWN word complete on QEMU (SCI_EN handshake, `_S5_` package); HP bench validation pending |
-| PCI enumeration | COVERED | `pci-enum.fth` (embedded) + `pci-bar.fth`; class search HP bare-metal validated (HDA-1/2/3, 2026-09) |
+| PCI enumeration | COVERED | `pci-enum.fth` (embedded) + `pci-bar.fth` + `pci-ids.fth` (embedded: the card table, names and drivers by vendor:device, read by the boot card report and FIRSTBOOT); class search HP bare-metal validated (HDA-1/2/3, 2026-09) |
 | Power management beyond S5 | PLANNED | After PCI |
 
 ## 2. Processing
