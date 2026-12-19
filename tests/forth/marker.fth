@@ -27,7 +27,10 @@
 \ VARIABLE planted after the refusal: MARKER-FORCE refuses.
 \ P4: both cleared, it rolls back. K1: an address of the
 \ region on the data stack: refused, and under MARKER-FORCE.
-\ K2: dropped, it rolls back. F1: MARKER-FORCE on a word
+\ K2: dropped, it rolls back. K3: an address of the region
+\ in a cell above the data stack's top (7800h; the stack is
+\ empty at 7000h) is not on the stack: it rolls back. F1:
+\ MARKER-FORCE on a word
 \ that is no marker changes nothing. N1: with no check
 \ bound ('MARKER 0), MARKER makes nothing. L1: a region
 \ lent for compiling (DICT-HOME's cells; LB, 100h bytes):
@@ -114,6 +117,11 @@ VB SNAP ' M8-W M8 DROP VB SAME? 11 R!
 M8 VA SAME? 13 R!
 T{ K1 11 RV 12 RV -> -1 -1 }T
 T{ K2 13 RV -> -1 }T
+0 , VA SNAP
+MARKER MB
+: MB-W 7 ;  ' MB-W 7800 !
+MB VA SAME? 19 R!  0 7800 !
+T{ K3 19 RV -> -1 }T
 0 , VA SNAP MARKER-FORCE SNAP VA SAME? 14 R!
 'MARKER @ 0 'MARKER ! MARKER M9
 'MARKER ! VA SAME? S" M9" GONE? AND 15 R!
