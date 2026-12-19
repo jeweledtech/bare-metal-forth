@@ -78,7 +78,7 @@ EMBEDDED = $(BUILD)/embedded.bin
 # Excludes: file-editor-disk (NTFS/AHCI), file-stream (NTFS/AHCI/RTL8168),
 #   file-browser (NTFS). NOTEPAD works RAM-only via file-editor-core vectors.
 EMBED_VOCABS_FREE = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-mapper.fth forth/dict/echoport.fth \
-    forth/dict/pci-enum.fth forth/dict/catalog-resolver.fth forth/dict/ps2-keyboard.fth \
+    forth/dict/pci-enum.fth forth/dict/pci-ids.fth forth/dict/catalog-resolver.fth forth/dict/ps2-keyboard.fth \
     forth/dict/ui-core.fth forth/dict/ui-parser.fth forth/dict/ui-events.fth \
     forth/dict/gui-harvest.fth forth/dict/file-editor-core.fth forth/dict/notepad-form.fth \
     forth/dict/notepad.fth forth/dict/hello-form.fth forth/dict/hello-app.fth \
