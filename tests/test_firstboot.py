@@ -60,6 +60,14 @@ Instrument controls (fatal, unscored): interpreter alive; DEF? says
 yes to PCI-FIND and no to a word that never existed; the monitor's
 pmemsave returns 4000 bytes and sees a character written to VGA row
 24 through UI-CORE's VGA-PUTC.
+
+2026-12-19, card detection slice 1 (rulings CD5, CD6): the lan
+fixture gains ne2k_pci, so its footer counts 3 controllers, and two
+checks are added, scored 40 on lan and 39 offline.  Phase 0b reads
+AUTO-DETECT's report, typed before anything is block-loaded: one
+line for every PCI function of the fixture, named from the table in
+pci-ids.fth or by its class, no card started on QEMU.  The NE2000
+row of screen 2 (lan) reads its vocabulary from the same table.
 """
 import hashlib
 import os
@@ -310,6 +318,9 @@ def zap():
 
 print('\n=== Phase 0: instrument controls (fatal on failure) ===')
 instrument('interpreter alive', alive())
+# The boot report fills the screen's upper rows on every boot; the
+# controls below write to row 24 and must not scroll it away.
+send('PAGE')
 send('ONLY FORTH DEFINITIONS')
 send('ALSO PCI-ENUM')
 send(': DEF? WORD FIND NIP ;')
@@ -329,6 +340,38 @@ _scr = screen()
 instrument('monitor pmemsave reads the VGA (Z at row 24 col 0)',
            _scr is not None and _scr[24][0][0] == 'Z',
            dump(_scr)[-200:])
+
+print('\n=== Phase 0b: the card report, nothing block-loaded yet ===')
+NO = 'no driver'
+CARDS = [('00:00.0', '8086:1237', 'bridge', NO),
+         ('00:01.0', '8086:7000', 'bridge', NO),
+         ('00:01.1', '8086:7010', 'storage', NO),
+         ('00:01.3', '8086:7113', 'bridge', NO),
+         ('00:02.0', '1234:1111', 'display', NO)]
+if FIXTURE == 'lan':
+    CARDS += [('00:03.0', '10EC:8139', 'RTL8139 100M',
+               '-> S" RTL8139" LOAD-VOCAB'),
+              ('00:04.0', '8086:100E', 'Intel e1000 GbE', NO),
+              ('00:05.0', '8086:2922', 'ICH9 AHCI',
+               '-> AHCI not started'),
+              ('00:06.0', '10EC:8029', 'NE2000',
+               '-> S" NE2000" LOAD-VOCAB')]
+    TAIL = ('--- 9 cards, 0 driven, 2 with a driver to load, '
+            '6 no driver, 1 not started ---')
+else:
+    TAIL = '--- 5 cards, 0 driven, 0 with a driver to load, 5 no driver ---'
+WANT_REPORT = (['=== ForthOS Auto-Detect ===']
+               + [f'{b}  {i}  {n:<18}{d}' for b, i, n, d in CARDS]
+               + ['Boot: BIOS (disk)', TAIL])
+raw = send('ALSO AUTO-DETECT AUTO-DETECT PREVIOUS', 3)
+got_report = [ln.rstrip() for ln in body_of(raw).replace('\r', '').split('\n')]
+while got_report and got_report[-1] in ('', 'ok'):
+    got_report.pop()
+check('AUTO-DETECT names every card of the fixture, line for line',
+      got_report == WANT_REPORT,
+      '\n' + '\n'.join(f'    want {w!r}\n    got  {g!r}' for w, g in
+                         zip(WANT_REPORT + [None] * 20, got_report + [None] * 20)
+                         if w != g))
 
 print('\n=== Phase 1: block-load FIRSTBOOT ===')
 bs, be = get_vocab_blocks('FIRSTBOOT')
@@ -427,6 +470,13 @@ if FIXTURE == 'lan':
     check('e1000 row: named, not yet available, greyed',           # 22
           s2_up and r is not None and 'not yet available' in s2[r][0]
           and is_grey(s2, '8086:100E'))
+    r = row_with(s2, '10EC:8029')
+    check('NE2000 row: driven button, vocab file, on stick, '
+          'not grey',
+          s2_up and r is not None and '[' in s2[r][0]
+          and 'ne2000.fth' in s2[r][0]
+          and 'on this stick' in s2[r][0]
+          and not is_grey(s2, '10EC:8029'), dump(s2))
     want = 'network controllers: 3'
 else:
     check('no controller: says none detected',                    # 21
