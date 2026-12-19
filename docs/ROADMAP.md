@@ -144,7 +144,8 @@ Roadmap only — not started yet.
 
 ```
 0x00000 - 0x004FF       IVT + BIOS Data Area
-0x00500 - 0x07BFF       Data stack (grows DOWN from 0x7C00)
+0x00500 - 0x06FFF       Data stack (grows DOWN from 0x7000)
+0x07000 - 0x07BFF       Unused after boot
 0x07C00 - 0x07DFF       Boot sector (512 bytes)
 0x07E00 - 0x23DFF       Kernel code + embedded vocab blob (~112KB)
 0x21E00 - 0x27FFF       Return stack (24.5KB, grows DOWN from 0x28000)

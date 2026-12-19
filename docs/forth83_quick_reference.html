@@ -72,7 +72,7 @@ const CONSTRAINTS = [
   { label:'Search order: 8 entries', body:'ALSO with 8 entries in the search order does nothing, silently; nothing overflows. <code>ONLY FORTH DEFINITIONS</code> resets the order, so a vocabulary that ends with it leaves no ALSO behind, PREVIOUS or not.' },
 ];
 const BUGS = [
-  { label:'Bug #24 — data stack collision', body:'Embedded vocab data crossed data stack top causing IF/THEN backpatch to stomp token stream. Fix: <code>DATA_STACK_TOP</code> moved to 0x7C00. Check for collision any time new memory regions are added.' },
+  { label:'Bug #24 — data stack collision', body:'Embedded vocab data crossed data stack top causing IF/THEN backpatch to stomp token stream. Fix: <code>DATA_STACK_TOP</code> moved to 0x7C00 (0x7000 since 2026-12-18). Check for collision any time new memory regions are added.' },
   { label:'Bug #27 — EBP ModR/M encoding', body:'<code>mod=00/rm=101</code> means [disp32], not [EBP]. Must use <code>mod=01</code> with <code>disp8=0</code> to address EBP indirectly. Classic x86 encoding trap.' },
   { label:'Bug #28 — ModR/M reg/rm swap', body:'Swapped reg and rm fields caused <code>add ebp,4</code> to emit as <code>sub eax,4</code> across 12 instructions. Fixed by changing SWAP to ROT in the MODRM encoding word.' },
   { label:'Bug #29 — META-TRANSFER CMOVE', body:'CMOVE self-destructed during metacompiler transfer because source and destination overlapped. Fixed by setting <code>T-ORG = T-IMAGE</code> for in-place execution.' },

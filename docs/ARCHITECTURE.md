@@ -18,7 +18,7 @@ Bare-Metal Forth is a direct-threaded Forth-83 system that boots from bare metal
 
 ### Stage 2: Kernel Initialization
 
-1. Set up data stack at `0x7C00` (grows down into conventional memory)
+1. Set up data stack at `0x7000` (grows down into conventional memory)
 2. Set up return stack at `0x28000` (grows down)
 3. Initialize dictionary pointer at `0x30000`
 4. Set up IDT at `0x29400` (256 entries) and remap PIC (IRQs 0x20-0x2F)
@@ -33,7 +33,11 @@ Bare-Metal Forth is a direct-threaded Forth-83 system that boots from bare metal
 Address Range           Size        Purpose
 ────────────────────────────────────────────────────────────────
 0x00000 - 0x004FF       1.25 KB     IVT + BIOS Data Area
-0x00500 - 0x07BFF       ~30 KB      Data stack (grows DOWN from 0x7C00)
+0x00500 - 0x06FFF       ~27 KB      Data stack (grows DOWN from 0x7000; from 0x7C00 to 2026-12-18)
+0x07000 - 0x07BFF       3 KB        Unused after boot: the boot sector's real-mode stack runs
+                                    here before the kernel. The data stack's top is a page
+                                    boundary, so no push lands in the page that holds the boot
+                                    sector and the kernel's first 512 bytes
 0x07C00 - 0x07DFF       512 B       Boot sector
 0x07E00 - 0x0C0B3       ~17 KB      Kernel code
 0x0C0B4 - 0x21DFF       ~83 KB      Embedded vocabulary blob (NUL-terminated)

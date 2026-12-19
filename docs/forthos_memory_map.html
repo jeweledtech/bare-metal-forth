@@ -46,7 +46,7 @@
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
 
 <text class="ts" x="148" y="44" text-anchor="end" style="fill:#888780">0x0000</text>
-<text class="ts" x="148" y="86" text-anchor="end" style="fill:#888780">0x7C00</text>
+<text class="ts" x="148" y="86" text-anchor="end" style="fill:#888780">0x7000</text>
 <text class="ts" x="148" y="134" text-anchor="end" style="fill:#888780">0x10000</text>
 <text class="ts" x="148" y="182" text-anchor="end" style="fill:#888780">0x20000</text>
 <text class="ts" x="148" y="246" text-anchor="end" style="fill:#888780">0x29C00</text>
@@ -66,7 +66,7 @@
 <line x1="156" y1="40" x2="156" y2="538" stroke="#888780" stroke-width="0.5"/>
 
 <g class="region c-gray" onclick="sel('ivt')"><rect x="160" y="40" width="360" height="40" rx="4" stroke-width="0.5"/><text class="th" x="340" y="60" text-anchor="middle" dominant-baseline="central">IVT + BIOS data area</text></g>
-<g class="region c-amber" onclick="sel('stack')"><rect x="160" y="82" width="360" height="46" rx="4" stroke-width="0.5"/><text class="th" x="340" y="101" text-anchor="middle" dominant-baseline="central">Data stack top (0x7C00)</text><text class="ts" x="340" y="118" text-anchor="middle" dominant-baseline="central">Boot sector loads here</text></g>
+<g class="region c-amber" onclick="sel('stack')"><rect x="160" y="82" width="360" height="46" rx="4" stroke-width="0.5"/><text class="th" x="340" y="101" text-anchor="middle" dominant-baseline="central">Data stack top (0x7000)</text><text class="ts" x="340" y="118" text-anchor="middle" dominant-baseline="central">Boot sector loads above it, at 0x7C00</text></g>
 <g class="region c-purple" onclick="sel('kernel')"><rect x="160" y="130" width="360" height="50" rx="4" stroke-width="0.5"/><text class="th" x="340" y="151" text-anchor="middle" dominant-baseline="central">ForthOS kernel (forth.asm)</text><text class="ts" x="340" y="168" text-anchor="middle" dominant-baseline="central">~55 KB · 178-word dictionary, DTC interpreter</text></g>
 <g class="region c-purple" onclick="sel('vocab')"><rect x="160" y="182" width="360" height="58" rx="4" stroke-width="0.5"/><text class="th" x="340" y="203" text-anchor="middle" dominant-baseline="central">Vocabulary blocks</text><text class="ts" x="340" y="220" text-anchor="middle" dominant-baseline="central">HARDWARE, DISASM, NTFS, FAT32,</text><text class="ts" x="340" y="234" text-anchor="middle" dominant-baseline="central">DISK-SURVEY, AUTO-DETECT, NET</text></g>
 <g class="region c-coral" onclick="sel('isr')"><rect x="160" y="242" width="360" height="54" rx="4" stroke-width="0.5"/><text class="th" x="340" y="263" text-anchor="middle" dominant-baseline="central">ISR hook table (0x29C00)</text><text class="ts" x="340" y="280" text-anchor="middle" dominant-baseline="central">16 slots × 4 bytes · IRQ-CONNECT / IRQ-DISCONNECT</text></g>
@@ -82,12 +82,12 @@
 </svg>
 
 <div class="sel-panel" id="info-panel">Click any region above to learn more about it.</div>
-<footer>ForthOS · github.com/jeweledtech/bare-metal-forth · 32-bit flat memory · 66,048 byte kernel · Bug #24: DATA_STACK_TOP = 0x7C00</footer>
+<footer>ForthOS · github.com/jeweledtech/bare-metal-forth · 32-bit flat memory · 66,048 byte kernel · Bug #24: DATA_STACK_TOP = 0x7000</footer>
 
 <script>
 const INFO = {
   ivt:{title:'IVT + BIOS data area',body:'The real-mode Interrupt Vector Table (256 × 4-byte entries) lives at the very bottom of memory. The BIOS Data Area follows at 0x400. ForthOS operates in 32-bit protected mode but preserves these for hardware compatibility.'},
-  stack:{title:'Data stack top — 0x7C00',body:'The Forth parameter stack grows downward from 0x7C00. This address was chosen after Bug #24 (memory map collision) where embedded vocab data was crossing the stack top and causing IF/THEN backpatches to corrupt the token stream. The bootloader also loads here — hence this landmark address.'},
+  stack:{title:'Data stack top — 0x7000',body:'The Forth parameter stack grows downward from 0x7000. The top was put at 0x7C00, where the boot sector loads, after Bug #24 (memory map collision), where embedded vocab data was crossing the stack top and causing IF/THEN backpatches to corrupt the token stream. It moved down to 0x7000 on 2026-12-18, out of the 4 KB page that holds the boot sector and the first bytes of the kernel; 0x7000–0x7BFF is unused after boot.'},
   kernel:{title:'ForthOS kernel (forth.asm)',body:'The ~55 KB compiled kernel: 178-word dictionary, DTC (Direct Threaded Code) interpreter with ESI as the instruction pointer and EBP as the return stack pointer, VGA text output, keyboard driver, ATA PIO disk, PCI scanner, and the vocabulary/search-order system. NEXT = AD FF 20 (LODSD + JMP [EAX]).'},
   vocab:{title:'Vocabulary blocks',body:'Loaded vocabularies: HARDWARE (US-DELAY, IRQ-CONNECT, DPC-QUEUE), DISASM (824-line LMI-style in-system disassembler), NTFS (full MFT walker, 9 fragmented runs, 1.2M records), FAT32, DISK-SURVEY (734 lines), AUTO-DETECT (RTL8168, AHCI, HD Graphics 620, xHCI), and the UDP network console.'},
   isr:{title:'ISR hook table — 0x29C00',body:'16 slots of 4 bytes each, holding pointers for IRQ-CONNECT and IRQ-DISCONNECT. Hardware interrupts are routed through this table. The DPC-QUEUE word uses immediate EXECUTE for cooperative single-threaded deferred procedure calls.'},
