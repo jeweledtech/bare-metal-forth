@@ -9,8 +9,8 @@ make combined has no private sources), build/bmforth-free.img + build/blocks.img
 (make free blocks write-catalog) concatenated into the same combined layout.
 Images are copied into build/vocab-dedup.d first (never booted in place).
 Public cases (always): PCI-ENUM again (embedded), FIRSTBOOT (block-loaded
-in both the full and the free build; REQUIRES four vocabularies embedded in
-both, one per line), FIRSTBOOT again. Private cases (private mode, below): AHCI again, SURVEYOR (REQUIRES AHCI
+in both the full and the free build; REQUIRES five vocabularies embedded,
+one per line; PCI-IDS since card detection slice 1, owner ruling CD10), FIRSTBOOT again. Private cases (private mode, below): AHCI again, SURVEYOR (REQUIRES AHCI
 NTFS FAT32 HARDWARE, surveyor.fth:6; AHCI, NTFS and HARDWARE embedded, FAT32
 block-loaded since 2026-11-11, so FAT32 loads and its own REQUIRES: AHCI
 HARDWARE, fat32.fth:6, resolves too: five skip lines, AHCI and HARDWARE twice),
@@ -93,7 +93,8 @@ PRIVATE, PRIV_REPO = _MODE.private, _MODE.repo
 TOTAL = 15 if PRIVATE else 7
 DICT_START, DICT_LIMIT = 0x30000, 0x80000
 NAMES = ['AHCI-INIT', 'AHCI', 'PCI-ENUM', 'HARDWARE', 'NTFS', 'FAT32', 'SURVEYOR', 'INSTALL',
-         'FIRSTBOOT', 'UI-CORE', 'UI-PARSER', 'UI-EVENTS', 'GUI-HARVEST', 'CATALOG-RESOLVER']
+         'FIRSTBOOT', 'UI-CORE', 'UI-PARSER', 'UI-EVENTS', 'GUI-HARVEST', 'CATALOG-RESOLVER',
+         'PCI-IDS']
 # One word unique to each vocabulary: which vocabularies were actually compiled.
 WORDS = ['PCI-ADDR', 'CALIBRATE-DELAY', 'PARTITION-MAP', 'FREE-EXTENT']
 KERNEL_CODE = (0x7E00, 0x7E00 + 0x1C000)      # code fields point into the kernel (DOCOL, DOVOC, ...)
@@ -218,7 +219,9 @@ check('PCI-ENUM (embedded) again: HERE unchanged', h1 == h0, f'+{h1 - h0} bytes'
 check('PCI-ENUM again: one skip line, one PCI-ENUM, one PCI-ADDR',
       skips(r1) == {'PCI-ENUM': 1} and (c1['PCI-ENUM'], c1['PCI-ADDR']) == (1, 1), f'{skips(r1)} {c1}')
 h2, c2, r2 = step(s, 'S" FIRSTBOOT" LOAD-VOCAB', 'S" FIRSTBOOT" LOAD-VOCAB')
-emb = ('UI-CORE', 'UI-EVENTS', 'PCI-ENUM', 'CATALOG-RESOLVER')
+# PCI-IDS: firstboot.fth REQUIRES it since card detection slice 1 (owner
+# ruling CD10, 2026-12-19): five skip lines, was four.
+emb = ('UI-CORE', 'UI-EVENTS', 'PCI-ENUM', 'PCI-IDS', 'CATALOG-RESOLVER')
 check('FIRSTBOOT loads once', c2['FIRSTBOOT'] == 1, f'{c2}')
 check('FIRSTBOOT: each REQUIRES resolved exactly once (one skip line each), none recompiled',
       skips(r2) == {k: 1 for k in emb} and all(c2[k] == 1 for k in emb), f'{skips(r2)} {c2}')
