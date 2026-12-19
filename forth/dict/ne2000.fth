@@ -249,10 +249,12 @@ CREATE NE-PAD 3C ALLOT
     0 NE-TX-CNT !
     0 NE-RX-CNT !
     ['] NE2K-NET-SEND ['] NET-SEND HAL-SET
+    ['] NE-MAC ['] NET-MAC HAL-SET
     ." NE2000 at "
     NE-BASE @ .
     CR
     ." NET-SEND -> NE2K-NET-SEND" CR
+    ." NET-MAC -> NE-MAC" CR
 ;
 
 \ ---- Show MAC address ----

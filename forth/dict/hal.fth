@@ -108,6 +108,18 @@ HAL-VECTOR NET-SEND
 \ side of it is bound: the NE2000's is
 \ NE2K-RX (ne2k-recv.fth), NE2K-NET-BIND.
 HAL-VECTOR NET-RECV
+\ NET-MAC ( -- addr ) the card's own
+\ Ethernet address, 6 bytes at addr.
+\ Bound at load to 6 zero bytes, so a
+\ call before any card is up answers
+\ and does not fault; a NIC driver's
+\ init binds its own (NE2000: NE-MAC,
+\ RTL8168: RTL-MAC).
+HAL-VECTOR NET-MAC
+CREATE NET-MAC-0 6 ALLOT
+NET-MAC-0 6 0 FILL
+: NET-MAC-NONE ( -- addr ) NET-MAC-0 ;
+' NET-MAC-NONE ' NET-MAC HAL-SET
 
 \ ---- Timer contract ----
 \ TICKS   ( -- n )  ticks since boot;
