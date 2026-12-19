@@ -2344,6 +2344,137 @@ DEFCODE "CMOVE", CMOVE, 0   ; ( src dst count -- )
     POPRSP esi              ; Restore Forth IP
     NEXT
 
+; SHA256-BLOCK - ( h blk -- ) one SHA-256 compression (FIPS 180-4 6.2.2):
+; h is 8 cells of state, blk 64 message bytes (big-endian words, read in
+; place, any alignment). The state gains the block. The schedule W (64
+; cells) and the working words a..h (8 cells) are a 288-byte frame on the
+; data stack, given back before NEXT. EBP is a working register here: no
+; interrupt handler uses the return stack. (private TASK_SHA256_SPEED:
+; the vocabulary SHA256's compression, forth/dict/sha256.fth.)
+DEFCODE "SHA256-BLOCK", SHA256_BLOCK, 0
+    pop ebx                 ; blk
+    pop edx                 ; h
+    push esi                ; Forth IP
+    push ebp                ; return stack pointer
+    push edx                ; h, read again at the end
+    sub esp, 288
+    mov edi, esp            ; W at edi+0, a..h at edi+256
+    xor ecx, ecx
+.load:
+    mov eax, [ebx+ecx*4]
+    bswap eax
+    mov [edi+ecx*4], eax
+    inc ecx
+    cmp ecx, 16
+    jb .load
+.sched:                     ; W[i] = s1(W[i-2]) + W[i-7] + s0(W[i-15]) + W[i-16]
+    mov eax, [edi+ecx*4-8]
+    mov edx, eax
+    ror eax, 17
+    mov esi, edx
+    ror esi, 19
+    xor eax, esi
+    shr edx, 10
+    xor eax, edx
+    add eax, [edi+ecx*4-28]
+    mov edx, [edi+ecx*4-60]
+    mov esi, edx
+    ror esi, 7
+    mov ebp, edx
+    ror ebp, 18
+    xor esi, ebp
+    shr edx, 3
+    xor esi, edx
+    add eax, esi
+    add eax, [edi+ecx*4-64]
+    mov [edi+ecx*4], eax
+    inc ecx
+    cmp ecx, 64
+    jb .sched
+    mov edx, [esp+288]      ; h
+    xor ecx, ecx
+.init:
+    mov eax, [edx+ecx*4]
+    mov [edi+256+ecx*4], eax
+    inc ecx
+    cmp ecx, 8
+    jb .init
+    xor ecx, ecx
+.round:                     ; T1 in edx, T2 in esi
+    mov eax, [edi+272]      ; e
+    mov edx, eax
+    ror edx, 6
+    mov esi, eax
+    ror esi, 11
+    xor edx, esi
+    ror esi, 14             ; e ror 25
+    xor edx, esi            ; S1(e)
+    mov esi, [edi+276]
+    xor esi, [edi+280]
+    and esi, eax
+    xor esi, [edi+280]      ; Ch(e,f,g)
+    add edx, esi
+    add edx, [edi+284]      ; + h
+    add edx, [sha256_k+ecx*4]
+    add edx, [edi+ecx*4]    ; T1
+    mov eax, [edi+256]      ; a
+    mov esi, eax
+    ror esi, 2
+    mov ebp, eax
+    ror ebp, 13
+    xor esi, ebp
+    ror ebp, 9              ; a ror 22
+    xor esi, ebp            ; S0(a)
+    mov ebp, eax
+    or ebp, [edi+260]
+    and ebp, [edi+264]
+    mov ebx, eax
+    and ebx, [edi+260]
+    or ebp, ebx             ; Maj(a,b,c)
+    add esi, ebp            ; T2
+    mov eax, [edi+280]
+    mov [edi+284], eax      ; h = g
+    mov eax, [edi+276]
+    mov [edi+280], eax      ; g = f
+    mov eax, [edi+272]
+    mov [edi+276], eax      ; f = e
+    mov eax, [edi+268]
+    add eax, edx
+    mov [edi+272], eax      ; e = d + T1
+    mov eax, [edi+264]
+    mov [edi+268], eax      ; d = c
+    mov eax, [edi+260]
+    mov [edi+264], eax      ; c = b
+    mov eax, [edi+256]
+    mov [edi+260], eax      ; b = a
+    add edx, esi
+    mov [edi+256], edx      ; a = T1 + T2
+    inc ecx
+    cmp ecx, 64
+    jb .round
+    mov edx, [esp+288]
+    xor ecx, ecx
+.add:
+    mov eax, [edi+256+ecx*4]
+    add [edx+ecx*4], eax
+    inc ecx
+    cmp ecx, 8
+    jb .add
+    add esp, 292            ; frame and h
+    pop ebp
+    pop esi
+    NEXT
+    align 4
+sha256_k:                   ; FIPS 180-4 4.2.2
+    dd 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+    dd 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+    dd 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+    dd 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+    dd 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+    dd 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+    dd 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+    dd 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+
 DEFCODE "CMOVE>", CMOVEUP, 0  ; Move from high addresses down
     PUSHRSP esi             ; Save Forth IP
     pop ecx
