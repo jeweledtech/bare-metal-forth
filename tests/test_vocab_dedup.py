@@ -9,8 +9,9 @@ make combined has no private sources), build/bmforth-free.img + build/blocks.img
 (make free blocks write-catalog) concatenated into the same combined layout.
 Images are copied into build/vocab-dedup.d first (never booted in place).
 Public cases (always): PCI-ENUM again (embedded), FIRSTBOOT (block-loaded
-in both the full and the free build; REQUIRES five vocabularies embedded,
-one per line; PCI-IDS since card detection slice 1, owner ruling CD10), FIRSTBOOT again. Private cases (private mode, below): AHCI again, SURVEYOR (REQUIRES AHCI
+in both the full and the free build; REQUIRES five vocabularies, one per line,
+each embedded in both tiers: PCI-IDS since card detection slice 1, owner
+rulings CD10 and CD11, the free tier embedding it too), FIRSTBOOT again. Private cases (private mode, below): AHCI again, SURVEYOR (REQUIRES AHCI
 NTFS FAT32 HARDWARE, surveyor.fth:6; AHCI, NTFS and HARDWARE embedded, FAT32
 block-loaded since 2026-11-11, so FAT32 loads and its own REQUIRES: AHCI
 HARDWARE, fat32.fth:6, resolves too: five skip lines, AHCI and HARDWARE twice),
