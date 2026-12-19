@@ -741,7 +741,7 @@ try:
         keep = [(int(a, 16), int(b, 16)) for a, b in
                 re.findall(r'dd 0x([0-9A-Fa-f]+), 0x([0-9A-Fa-f]+)', rows.group(1) if rows else '')]
         keep += [(0x500, 0x80000), (0x100000, 0x400000), (ORG, ORG + KPS),
-                 (0x500, 0x7C00), (ORG + KPS, 0x28000), (mod_lo, mod_hi)]
+                 (0x500, 0x7000), (ORG + KPS, 0x28000), (mod_lo, mod_hi)]
         mi = re.search(r'MB2: info block ([0-9A-F]{8})-([0-9A-F]{8})', plain)
         if mi:
             keep.append((int(mi.group(1), 16), int(mi.group(2), 16)))
