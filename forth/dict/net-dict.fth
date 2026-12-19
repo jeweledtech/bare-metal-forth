@@ -4,33 +4,51 @@
 \ PLATFORM: x86
 \ SOURCE: hand-written
 \ CONFIDENCE: high
-\ REQUIRES: NE2000 ( NE2K-INIT NE2K-SEND )
-\ REQUIRES: NE2000 ( NE2K-RECV NE2K-MAC. )
-\ REQUIRES: NE2000 ( NE-MAC )
+\ REQUIRES: HAL ( NET-SEND NET-RECV NET-MAC )
+\ REQUIRES: HAL ( TICKS TICK-HZ )
 \ ============================================
 \
 \ Dictionary sharing over raw Ethernet.
 \ Sends/receives Forth blocks between two
-\ bare-metal ForthOS instances using the
-\ NE2000 NIC and a custom EtherType.
+\ machines over any card whose init binds
+\ the binding layer's NET-SEND, NET-RECV
+\ and NET-MAC (NE2000, RTL8168), with a
+\ custom EtherType. The other end may be
+\ a host: tools/net-send-blocks.py.
 \
 \ No TCP/IP stack needed. Raw Ethernet
 \ frames with EtherType 0x88B5 (IEEE
 \ local experimental).
 \
-\ Usage:
+\ Usage (after the card's init):
 \   USING NET-DICT
-\   NE2K-INIT
 \   5 BLOCK-SEND    \ send block 5
 \   BLOCK-RECV      \ receive a block
 \   2 8 BLOCKS-SEND \ send blocks 2-8
 \   2 8 NET-SEND-BLOCKS \ same, then done
+\   NET-RECV-BLOCKS \ take blocks to done
+\
+\ The done frame (CMD-BDONE) carries the
+\ number of data frames sent in its
+\ block# field; NET-RECV-BLOCKS prints
+\ "Received N of M blocks", and MISSING
+\ when N is not M.
+\
+\ Received blocks go to the kernel's
+\ block buffers (BUFFER, UPDATE): LOAD
+\ them in the same boot. They are saved
+\ only when a block writer is bound;
+\ under (BLK-WRITE-NONE), the memdisk
+\ and UEFI boots' writer, they are held
+\ in the buffers (4 of them) and a 5th
+\ block evicts one, which the kernel
+\ reports as BLOCK WRITE FAIL.
 \
 \ ============================================
 
 VOCABULARY NET-DICT
 NET-DICT DEFINITIONS
-ALSO NE2000
+ALSO HAL
 HEX
 
 \ ---- Frame format constants ----
@@ -77,7 +95,12 @@ VARIABLE RX-CMD
 VARIABLE RX-BLK
 VARIABLE RX-OFF
 VARIABLE RX-PLEN
+\ The last NET-SEND's ior, 0 = ok
 VARIABLE TX-OK
+\ The count the last done frame carried;
+\ -1 = none seen
+VARIABLE RECV-SENT
+-1 RECV-SENT !
 
 \ ---- Build TX frame header ----
 : BUILD-HDR  ( blk# cmd -- )
@@ -89,8 +112,8 @@ VARIABLE TX-OK
     FF TX-FRM 3 + C!
     FF TX-FRM 4 + C!
     FF TX-FRM 5 + C!
-    \ Src MAC: copy from NE-MAC
-    NE-MAC TX-FRM 6 + 6 MOVE
+    \ Src MAC: the bound card's
+    NET-MAC TX-FRM 6 + 6 MOVE
     \ EtherType
     ET-HI TX-FRM C + C!
     ET-LO TX-FRM D + C!
@@ -121,8 +144,7 @@ VARIABLE TX-OK
     \ Copy block data into frame payload
     BLOCK TX-FRM FRM-HDR + BLK-SZ MOVE
     \ Send frame
-    TX-FRM FRM-SZ NE2K-SEND
-    1 TX-OK !
+    TX-FRM FRM-SZ NET-SEND TX-OK !
 ;
 
 \ ---- Parse received frame ----
@@ -148,13 +170,24 @@ VARIABLE TX-OK
 
 \ ---- BLOCK-RECV ----
 \ Poll for a block data frame.
-\ Returns block# or -1 if no packet.
+\ Returns block# or -1 if no data frame
+\ (nothing waiting, shorter than the
+\ header, another type, a payload length
+\ not BLK-SZ, or a done frame, whose
+\ count goes to RECV-SENT). The header's
+\ payload length is checked, not the
+\ frame length: cards differ on the 4
+\ FCS bytes (QEMU's NE2000 has none, and
+\ NE2K-NET-RECV takes 4 off anyway).
 : BLOCK-RECV  ( -- blk# | -1 )
-    RX-FRM 600 NE2K-RECV
-    0= IF -1 EXIT THEN
-    DROP
+    RX-FRM 600 NET-RECV
+    FRM-HDR < IF -1 EXIT THEN
     PARSE-FRM
-    RX-CMD @ CMD-BDATA <> IF
+    RX-CMD @ CMD-BDONE = IF
+        RX-BLK @ RECV-SENT ! -1 EXIT
+    THEN
+    RX-CMD @ CMD-BDATA <>
+    RX-PLEN @ BLK-SZ <> OR IF
         -1 EXIT
     THEN
     \ Write received data into block buf
@@ -173,36 +206,52 @@ VARIABLE TX-OK
 ;
 
 \ ---- BLOCKS-RECV ----
-\ Receive blocks until CMD-BDONE or timeout.
-\ Returns count of blocks received.
+\ Receive blocks until the done frame,
+\ or on the binding layer's timer: up to
+\ FIRST-SECS for the first data frame,
+\ then GAP-SECS after the last one.
+\ Frames waiting from before are dropped
+\ first. Returns count of data frames.
 VARIABLE RECV-CNT
-VARIABLE RECV-TOUT
-DECIMAL 50000 CONSTANT TOUT-MAX HEX
+VARIABLE RECV-T0
+VARIABLE RECV-WAIT
+DECIMAL 30 CONSTANT FIRST-SECS
+2 CONSTANT GAP-SECS HEX
+
+: RECV-DRAIN  ( -- )
+    BEGIN RX-FRM 600 NET-RECV 0= UNTIL ;
+: RECV-QUIET?  ( -- flag )
+    TICKS RECV-T0 @ - RECV-WAIT @ < 0= ;
 
 : BLOCKS-RECV  ( -- count )
     0 RECV-CNT !
-    0 RECV-TOUT !
+    TICK-HZ ?DUP 0= IF
+        ." NET-DICT: tick rate unknown" CR
+        0 EXIT
+    THEN
+    RECV-DRAIN
+    -1 RECV-SENT !
+    DUP FIRST-SECS * RECV-WAIT !
+    TICKS RECV-T0 !
     BEGIN
-        BLOCK-RECV
-        DUP -1 <> IF
-            DROP
+        BLOCK-RECV -1 <> IF
             1 RECV-CNT +!
-            0 RECV-TOUT !
-        ELSE
-            DROP
-            1 RECV-TOUT +!
+            DUP GAP-SECS * RECV-WAIT !
+            TICKS RECV-T0 !
         THEN
-        RECV-TOUT @ TOUT-MAX >=
+        RECV-SENT @ -1 <>
+        RECV-QUIET? OR
     UNTIL
-    RECV-CNT @
+    DROP RECV-CNT @
 ;
 
 \ ---- SEND-DONE ----
-\ Send a "transfer complete" frame.
-: SEND-DONE  ( -- )
-    0 CMD-BDONE BUILD-HDR
+\ Send a "transfer complete" frame that
+\ carries n, the data frames sent.
+: SEND-DONE  ( n -- )
+    CMD-BDONE BUILD-HDR
     0 SET-PLEN
-    TX-FRM FRM-MIN NE2K-SEND
+    TX-FRM FRM-MIN NET-SEND TX-OK !
 ;
 
 \ ---- NET-SEND-BLOCKS ----
@@ -210,9 +259,23 @@ DECIMAL 50000 CONSTANT TOUT-MAX HEX
 \ (Not the HAL's NET-SEND, which sends
 \ one frame: ( addr len -- ior ).)
 : NET-SEND-BLOCKS  ( first last -- )
+    2DUP SWAP - 1+ >R
     BLOCKS-SEND
-    SEND-DONE
+    R> SEND-DONE
     ." Sent" CR
+;
+
+\ ---- Keep what came ----
+\ SAVE-BUFFERS when a block writer is
+\ bound; under (BLK-WRITE-NONE) it would
+\ only print BLOCK WRITE FAIL per block,
+\ so say where they are instead.
+: RECV-SAVE  ( -- )
+    BLK-WRITER@ ['] (BLK-WRITE-NONE) = IF
+        ." In block buffers, not saved" CR
+        EXIT
+    THEN
+    SAVE-BUFFERS
 ;
 
 \ ---- NET-RECV-BLOCKS ----
@@ -220,12 +283,17 @@ DECIMAL 50000 CONSTANT TOUT-MAX HEX
 \ (Not the HAL's NET-RECV, which takes
 \ one frame: ( buf maxlen -- len ).)
 : NET-RECV-BLOCKS  ( -- )
+    BASE @ >R DECIMAL
     ." Waiting..." CR
     BLOCKS-RECV
-    SAVE-BUFFERS
-    ." Received "
-    DECIMAL . HEX
+    ." Received " DUP .
+    ." of " RECV-SENT @ DUP -1 = IF
+        DROP ." ? "
+    ELSE . THEN
     ." blocks" CR
+    RECV-SENT @ <> IF ." MISSING" CR THEN
+    R> BASE !
+    RECV-SAVE
 ;
 
 ." NET-DICT loaded" CR

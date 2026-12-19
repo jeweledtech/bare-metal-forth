@@ -222,13 +222,15 @@ if not alive(sa) or not alive(sb):
 pci_s, pci_e = get_vocab_blocks('PCI-ENUM')
 ne_s, ne_e = get_vocab_blocks('NE2000')
 nd_s, nd_e = get_vocab_blocks('NET-DICT')
+rx_s, rx_e = get_vocab_blocks('NE2K-RX')
 # pit_s, pit_e already retrieved above (for zeroing)
 
-if None in (pci_s, ne_s, nd_s, pit_s):
+if None in (pci_s, ne_s, nd_s, rx_s, pit_s):
     print("FAIL: Could not find required vocab blocks")
     print(f"  PCI-ENUM: {pci_s}-{pci_e}")
     print(f"  NE2000: {ne_s}-{ne_e}")
     print(f"  NET-DICT: {nd_s}-{nd_e}")
+    print(f"  NE2K-RX: {rx_s}-{rx_e}")
     print(f"  PIT-TIMER: {pit_s}-{pit_e}")
     cleanup()
     sys.exit(1)
@@ -237,6 +239,7 @@ print(f"\nVocab blocks:")
 print(f"  PCI-ENUM: {pci_s}-{pci_e}")
 print(f"  NE2000: {ne_s}-{ne_e}")
 print(f"  NET-DICT: {nd_s}-{nd_e}")
+print(f"  NE2K-RX: {rx_s}-{rx_e}")
 print(f"  PIT-TIMER: {pit_s}-{pit_e}")
 
 # Load vocabs on both instances
@@ -268,13 +271,20 @@ for label, sock in [('A', sa), ('B', sb)]:
 
 # Init NIC on both
 # Need NE2000 in search order for NE2K-INIT
-# and NET-DICT for BLOCK-SEND/RECV
+# and NET-DICT for BLOCK-SEND/RECV. NET-DICT runs on the HAL's NET-SEND,
+# NET-RECV and NET-MAC: NE2K-INIT binds NET-SEND and NET-MAC, NE2K-RX
+# (loaded with the card up) binds NET-RECV.
 print("\nInitializing NICs...")
 for label, sock in [('A', sa), ('B', sb)]:
     send(sock, 'ALSO NE2000', 2)
     r = send(sock, 'NE2K-INIT', 3)
-    ok = 'NE2000 at' in r
-    check(f'Instance {label}: NE2K-INIT', ok,
+    ok = ('NE2000 at' in r and 'NET-SEND -> NE2K-NET-SEND' in r
+          and 'NET-MAC -> NE-MAC' in r)
+    check(f'Instance {label}: NE2K-INIT binds NET-SEND and NET-MAC', ok,
+          f'{r.strip()[:120]!r}')
+    r = send(sock, f'{rx_s} {rx_e} THRU', 10)
+    check(f'Instance {label}: NE2K-RX loads and binds NET-RECV',
+          'NET-RECV -> NE2K-NET-RECV' in r and alive(sock),
           f'{r.strip()[:80]!r}')
     send(sock, 'ALSO NET-DICT', 2)
 
