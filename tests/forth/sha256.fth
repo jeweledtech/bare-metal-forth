@@ -11,7 +11,7 @@
 \ starts clean (N1 again).
 \ (private TASK_SHA256_SPEED, Slice B; expected values from
 \ the host's hashlib.) T-R is scratch memory, 270C000h on,
-\ free on docs/ARCHITECTURE.md's map; T-PAT fills 10047h
+\ a row of docs/ARCHITECTURE.md's map; T-PAT fills 10047h
 \ bytes of it, byte i = 7i + 3 mod 256. L1-L9: the first 55,
 \ 56, 63, 64, 65, 119, 120, 1000 and 65,543 bytes of it: a
 \ block's edges, the padding's, many blocks. U1: 128 bytes

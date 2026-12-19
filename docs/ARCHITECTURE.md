@@ -95,8 +95,11 @@ Address Range           Size        Purpose
                                     Free under OVMF (900000-1E93F000 type 1) and in the HP's UEFI
                                     map (100000-741DA000 type 1); QEMU's runs have 256 MB
 0x2500000 - 0x270BFFF   2 MB+48 KB  [placed] The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
-                                    a compare area of four test images only.
-                                    0x270C000-0x27EFFFF free
+                                    a compare area of four test images only
+0x270C000 - 0x271FFFF   80 KB       [placed] SHA256 suite scratch, test images only (tests/forth/sha256.fth,
+                                    T-R: 65,607 bytes of a pattern, hashed; private TASK_SHA256_SPEED,
+                                    owner 2026-12-18, SP18). Written when the suite runs; nothing is
+                                    kept there. 0x2720000-0x27EFFFF free
 0x27F0000 - 0x27F3FFF   16 KB       [placed] FB-WC's page tables (kernel words; private TASK_FB_WC, owner
                                     2026-12-17, FW6, and 2026-12-18, WE6): the directory, the first
                                     4 MB's table and two more. Placed at boot by FB-WC-BOOT on a 32-bpp
