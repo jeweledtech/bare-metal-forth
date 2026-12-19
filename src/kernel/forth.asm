@@ -21,7 +21,8 @@
 ;
 ; Memory Map:
 ;   0x00000500 - Free conventional memory (data stack grows into here)
-;   0x00007C00 - Data stack top (grows down into free memory)
+;   0x00007000 - Data stack top (grows down into free memory)
+;   0x00007C00 - Boot sector (its real-mode stack below it, before the kernel)
 ;   0x00007E00 - Kernel start (loaded by bootloader, 64KB)
 ;   0x00017E00 - Kernel end
 ;   0x00020000 - Return stack (grows down)
@@ -45,7 +46,14 @@ KERNEL_ORG          equ 0x7E00
 ; ============================================================================
 
 ; Stack locations
-DATA_STACK_TOP      equ 0x7C00      ; Below kernel, in free conventional memory
+; The data stack is empty at 0x7000, a page boundary: its first push lands
+; in the 4 KB page below the one that holds the boot sector (0x7C00) and the
+; kernel's first 512 bytes.  It was 0x7C00 to 2026-12-18: QEMU's software
+; emulator takes its slow path for every store into a page that holds code
+; it has translated, so every push paid (private TASK_SHA256_SPEED: SHA256
+; of 64 KB 633 ticks, 13 with only this changed).  0x7000-0x7BFF is unused
+; after boot.  marker-check.fth's stack scan holds the same number.
+DATA_STACK_TOP      equ 0x7000
 ; Return stack region: padded-kernel-end..RETURN_STACK_TOP
 ; (0x23E00-0x28000, 16.5KB).  The floor is ORG + KERNEL_PADDED_SIZE
 ; -- one fact, not restated as a second constant.  (The previous
