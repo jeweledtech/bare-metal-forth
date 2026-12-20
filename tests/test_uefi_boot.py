@@ -53,7 +53,11 @@ in the register 2026-10-12.
       (module), 0x7E00 (window 1), 0x100000 (window 2), and the console's
       text buffer FB_SHADOW (window 1: the console buffers moved out of
       0x80000-0xA0000, private TASK_UNICORN_WRITER Phase 2 slice (b)),
-      flag 0 each; the system table and 0x80000 pass (-1, silent).  DEPTH 0.
+      flag 0 each; the system table passes (-1, silent).  DEPTH 0.
+  U15a (OVMF; private TASK_DICT_CEILING, rulings FC4a, FC13): 0x80000 is
+      refused by window 1 (`Probe at 00080000: ForthOS memory (window 1),
+      not followed`, flag 0): window 1 runs from 0x500 to DICT-CEIL.  Was
+      (to 2026-12-20, window 1 ending at 0x80000): 0x80000 passes.
   U22 (OVMF; private TASK_DICT_CEILING, rulings FC1, FC12): DICT-CEIL is
       A0000, the end of OVMF's type-1 entry at 0 (A0000h at most; no
       base memory on a multiboot2 boot, MMAP-FROM 1).
@@ -843,12 +847,14 @@ try:
             res.append(f'Probe at {a:08X}: ForthOS memory ({owner}), not followed' in b and last_num(b) == '0')
         b = send(s, f'{boot5.get("st", 0):X} S" Probe" FW-FOLLOW? .')
         passes = last_num(b) == '-1' and 'Probe at' not in b
-        b = send(s, '80000 S" Probe" FW-FOLLOW? .')
-        passes = passes and last_num(b) == '-1' and 'Probe at' not in b
+        b8 = send(s, '80000 S" Probe" FW-FOLLOW? .')
         send(s, 'PREVIOUS DECIMAL')
         check('U15 FW-FOLLOW? refuses the module, windows 1-2 and the console buffer by name and '
-              'owner (flag 0); the system table and 0x80000 pass, silent', all(res) and passes and mod > 0,
+              'owner (flag 0); the system table passes, silent', all(res) and passes and mod > 0,
               f'(refusals {res}, system table {passes}, module {mod:#x})')
+        check('U15a FW-FOLLOW? refuses 0x80000 by window 1 (flag 0): window 1 runs to DICT-CEIL',
+              'Probe at 00080000: ForthOS memory (window 1), not followed' in b8 and last_num(b8) == '0',
+              repr(b8.strip()[-90:]))
         b = send(s, 'HEX DICT-CEIL . DECIMAL')
         check('U22 DICT-CEIL = A0000 (the end of the type-1 entry at 0, MMAP-FROM 1)',
               last_num(b) == 'A0000', repr(b.strip()[-80:]))
