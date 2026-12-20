@@ -60,7 +60,7 @@ VARIABLE T-ENDXT  0 T-ENDXT !
 \ T-HI: the highest HERE seen since the last suite ended.
 \ T-PK samples it: at SUITE, T{, }T and END-SUITE, and from
 \ any word that gives dictionary back, before it does (the
-\ overlay's OV-ENTER). PEAK, printed under ROOM: DICT_LIMIT
+\ overlay's OV-ENTER). PEAK, printed under ROOM: T-DLIM
 \ less T-HI, the lowest free dictionary of the suite and of
 \ the files read before it.
 VARIABLE T-HI  HERE @ T-HI !
@@ -122,13 +122,15 @@ VARIABLE T-HI  HERE @ T-HI !
   T-FAIL @ 0= IF T# @ 1+ T-FAIL ! S" RECLAIM" T-FLBL SWAP
   CMOVE 0 T-FLBL 7 + C! THEN EXIT THEN
   T-MH @ HERE !  T-ML @ LATEST !  T-MF @ T-SFL ! ;
-\ T-ROOM: the free dictionary (DICT_LIMIT, 80000h, less HERE)
-\ at the suite's end, before anything is reclaimed and before
+\ T-ROOM: the free dictionary (T-DLIM less HERE) at the
+\ suite's end, before anything is reclaimed and before
 \ T-ENDXT's word runs. Printed for every suite, in decimal
 \ (owner 2026-12-11: "ROOM <suite> <bytes>", one line).
 \ The floor (T-MARGIN) is on PEAK, the suite's lowest free
 \ dictionary, which is never above ROOM: case DICT.
-8192 CONSTANT T-MARGIN  524288 CONSTANT T-DLIM
+\ T-DLIM: the boot's ceiling, DICT-CEIL (80000h-A0000h, from
+\ the memory map; private TASK_DICT_CEILING, ruling FC3).
+8192 CONSTANT T-MARGIN  DICT-CEIL CONSTANT T-DLIM
 : T-DEC. ( n -- ) BASE @ >R DECIMAL . R> BASE ! ;
 : T-ROOM ( -- ) T-PK T-DLIM HERE @ -
   CR ." ROOM " T-SNM T-TYPEZ SPACE T-DEC. CR
