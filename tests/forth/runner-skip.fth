@@ -40,12 +40,14 @@ END-SUITE
 \ inside one case; T-PK samples HERE at the top. At 8192 B
 \ free the suite passes; at 8191 it fails by name, case
 \ DICT, though its ROOM is what it was. forth_launch.py
-\ expects RESULT RUNNER-PEAK FAIL case DICT 2/1.
+\ expects RESULT RUNNER-PEAK FAIL case DICT 2/1. The line is
+\ the runner's T-DLIM, the boot's ceiling (private
+\ TASK_DICT_CEILING, ruling FC11), not a literal.
 SUITE RUNNER-PEAK0
-T{ P0 524288 HERE @ - 8192 - DUP ALLOT T-PK NEGATE ALLOT
+T{ P0 T-DLIM HERE @ - 8192 - DUP ALLOT T-PK NEGATE ALLOT
   -> }T
 END-SUITE
 SUITE RUNNER-PEAK
-T{ P1 524288 HERE @ - 8191 - DUP ALLOT T-PK NEGATE ALLOT
+T{ P1 T-DLIM HERE @ - 8191 - DUP ALLOT T-PK NEGATE ALLOT
   -> }T
 END-SUITE
