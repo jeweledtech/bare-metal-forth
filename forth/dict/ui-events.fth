@@ -222,6 +222,15 @@ ELOG-RESET
     ELSE DROP DROP EXIT THEN
   AGAIN ;
 
+\ ---- Where form loops read keys --------
+\ FORM-RUN, DIALOG's and WINDOW's loops
+\ read through UI-KEY: KEY, or the word
+\ in UI-KEY-XT (MOUSE-UI's PTR-KEY, which
+\ turns a click into the key it means).
+VARIABLE UI-KEY-XT  0 UI-KEY-XT !
+: UI-KEY ( -- key )
+  UI-KEY-XT @ ?DUP IF EXECUTE ELSE KEY THEN ;
+
 \ ---- Main event loop -------------------
 : FORM-RUN ( -- )
   0 QUIT-FLAG !
@@ -230,7 +239,7 @@ ELOG-RESET
   FOCUS-IDX !
   BEGIN
     FORM-RENDER
-    KEY HANDLE-KEY
+    UI-KEY HANDLE-KEY
     NET-FLUSH
     QUIT-FLAG @
   UNTIL
