@@ -315,7 +315,11 @@ BACKSTOP0 = '--backstop0' in sys.argv
 PORT = int(args[0]) if len(args) > 0 else 4598
 IMG = args[1] if len(args) > 1 else 'build/bmforth.img'
 
-CEILING = 0x80000
+# The ceiling is DICT-CEIL, read from this boot before the first leg
+# (private TASK_DICT_CEILING, rulings FC12, FC14): every address below that
+# the derivations above give for 0x80000 is the same offset from it (the
+# park 0x7F800 is DICT-CEIL - 2048, the sentinels DICT-CEIL + 0, 4, 8).
+CEILING = None
 DICT_START = 0x30000
 # Parsed from the kernel source via the shared module (one home for
 # the equ regexes; see kernel_constants.py's docstring for the
@@ -348,7 +352,7 @@ VAR_CURRENT = 0x28044           # forth.asm equ: addr of current vocab's
                                 # LATEST cell (no word exposes it)
 SENTINEL = 305419896            # 0x12345678
 XFILL_CELL = 1482184792         # 0x58585858 -- four 'X' bytes
-S0, S1, S2 = 0x80000, 0x80004, 0x80008
+S0 = S1 = S2 = None             # DICT-CEIL + 0, 4, 8, once it is read
 
 with open(IMG, 'rb') as f:
     print(f'input sha256 {hashlib.sha256(f.read()).hexdigest()}  {IMG}')
@@ -497,6 +501,14 @@ nums = re.findall(r'-?\d+', body_of(r))
 check('STATE probe reads 1 in compile mode',
       bool(nums) and int(nums[-1]) == 1, repr(body_of(r).strip()[-60:]))
 
+CEILING, raw = val('DICT-CEIL')
+if CEILING is None:
+    print(f'  FAIL: DICT-CEIL not read -- {raw.strip()[-60:]!r}')
+    print('\nPassed: cannot continue without the ceiling')
+    sys.exit(1)
+print(f'  the ceiling: DICT-CEIL {CEILING:#x}')
+S0, S1, S2 = CEILING, CEILING + 4, CEILING + 8
+
 # Sentinel plant / readback / mutate-detect
 plant_sentinels()
 v0, _ = val(f'{S0} @')
@@ -624,7 +636,7 @@ if BACKSTOP0:
           repr(raw.strip()[-60:]))
     unwind()
     plant_sentinels()
-    park = 0x7FE00
+    park = CEILING - 0x200          # 0x7FE00 on the 0x80000 ceiling
     ok = craft('BF : Q1 ." ', 2047)
     check('craft: buffer stable', ok)
     poke_here(park)
@@ -662,8 +674,8 @@ if BACKSTOP0:
     # park + 20 = 0x7FE14, the string start (VAR_HERE only moves at
     # endcopy, and the refusal's ABORT left the rest in place).
     hb, _ = here()
-    check('HERE back at park 0x7FE00 (refused definition rolled '
-          'back)', hb == park, f'HERE={hx(hb)}')
+    check('HERE back at park, DICT-CEIL - 0x200 (refused definition '
+          'rolled back)', hb == park, f'HERE={hx(hb)}')
     recover_state()
     unwind()
     check('interpreter alive after in-loop refusal', alive())
@@ -825,12 +837,12 @@ for name, word, prefix, start in LEGS:
     v0, _ = val(f'{S0} @')
     v1, _ = val(f'{S1} @')
     v2, _ = val(f'{S2} @')
-    check(f'{name} sentinel 0x80000 intact', v0 == SENTINEL,
+    check(f'{name} sentinel DICT-CEIL+0 intact', v0 == SENTINEL,
           f'got {hx(v0)} (red predicts {hx(XFILL_CELL)})')
-    check(f'{name} sentinel 0x80004 intact', v1 == SENTINEL,
+    check(f'{name} sentinel DICT-CEIL+4 intact', v1 == SENTINEL,
           f'got {hx(v1)} (red: Q1/Q2 {hx(XFILL_CELL)}, Q3 the '
           f'(ABORT") XT < {hx(DICT_START)})')
-    check(f'{name} sentinel 0x80008 intact', v2 == SENTINEL,
+    check(f'{name} sentinel DICT-CEIL+8 intact', v2 == SENTINEL,
           f'got {hx(v2)} (red: Q1 the TYPE XT < {hx(DICT_START)}; '
           f'Q2/Q3 predicted intact even in red)')
     # Rolled back to the HERE ':' saved, PARK.  Was (to 2026-10-29):
@@ -839,7 +851,7 @@ for name, word, prefix, start in LEGS:
     check(f'{name} HERE back at park (header laid, body refused, '
           f'definition rolled back)',
           hb == PARK,
-          f'HERE={hx(hb)} (red predicts Q1 0x8000C, Q2/Q3 0x80008)')
+          f'HERE={hx(hb)} (red predicts Q1 DICT-CEIL+0xC, Q2/Q3 DICT-CEIL+8)')
     recover_state()
     unwind()
     check(f'{name} alive after ceiling leg', alive())
