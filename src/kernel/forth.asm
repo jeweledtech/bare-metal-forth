@@ -78,7 +78,9 @@ RETURN_STACK_MIN    equ 0x4200
 ; Dictionary
 DICT_START          equ 0x30000
 DICT_SIZE           equ 0x50000     ; 320KB for dictionary
-DICT_LIMIT          equ DICT_START + DICT_SIZE   ; 0x80000, exclusive
+DICT_LIMIT          equ DICT_START + DICT_SIZE   ; 0x80000, exclusive: the
+                                    ; ceiling's floor and its figure with no map
+                                    ; (dict_ceil_set, DICT-CEIL)
 ; Backstop reserve for the INTERPRET compile-path check. Derived,
 ; not guessed -- and re-derived for block mode, where the original
 ; TIB_SIZE=256 bound did not hold: under BLK<>0 the parse source is
@@ -98,8 +100,8 @@ DICT_LIMIT          equ DICT_START + DICT_SIZE   ; 0x80000, exclusive
 ; value is 0, the --backstop0 fixture value that once reached a
 ; commit); the suites import it.  Reword freely EXCEPT the marker
 ; line -- keep marker, N = M bound + K slack on one line.  Effective compiled-code
-; ceiling is DICT_LIMIT - DICT_BACKSTOP; ALLOT/comma_/C, refuse
-; exactly at DICT_LIMIT.
+; ceiling is the limit - DICT_BACKSTOP; ALLOT/comma_/C, refuse
+; exactly at the limit (VAR_DICT_HI: the boot's ceiling, DICT-CEIL).
 ; Overridable ONLY from the build (-DDICT_BACKSTOP=N, see the
 ; backstop0 Makefile target): experiment builds are a flag, never a
 ; source edit.  A throwaway DICT_BACKSTOP=0 experiment build was
@@ -139,8 +141,8 @@ VAR_BLOCK_LOADING   equ 0x2804C     ; Flag: 1 = LOAD just set up a block (skip f
 ; buffer pool = BLOCK_SIZE, anywhere else = effectively unbounded),
 ; which cannot be punned.
 ; Compile into a given region.  Every bound check on HERE reads two
-; cells, the floor and the limit (exclusive): DICT_START and DICT_LIMIT
-; unless a region is lent.  The seven cells from VAR_DICT_LO (DICT-HOME
+; cells, the floor and the limit (exclusive): DICT_START and the boot's
+; ceiling (dict_ceil_set) unless a region is lent.  The seven cells from VAR_DICT_LO (DICT-HOME
 ; leaves their address):
 ;   +0 floor  +4 limit
 ;   +8 HERE as it was when the region was lent; 0 = none lent
@@ -791,6 +793,7 @@ kernel_start:
     mov dword [VAR_ABORT_HOOK], 0
     mov dword [VAR_ABORT_BUSY], 0
     mov dword [VAR_DEF_HERE], 0
+    call dict_ceil_set              ; the ceiling from the kept map
     mov ebx, VAR_DICT_LO
     call dict_home_.bounds
     ; Block read vector: persistent reads (PBLK-READ) mirror the write
@@ -1159,6 +1162,7 @@ mb2_entry:
     je .no_map
     mov byte [mmap_from], 1
 .no_map:
+    call dict_ceil_set                  ; window 1 to the ceiling, before the module check
     mov esi, mb2_msg_nomod
     cmp dword [mb2_mod_end], 0
     je mb2_refuse
@@ -4240,6 +4244,12 @@ mmap_entry:
 .r:
     pop ecx
     ret
+
+; DICT-CEIL ( -- u ): the dictionary's ceiling this boot (dict_ceil_set):
+; the limit dict_home_ gives once the boot's stream is done.
+DEFCODE "DICT-CEIL", DICT_CEIL, 0
+    push dword [dict_ceil]
+    NEXT
 
 DEFCODE "MMAP-FROM", MMAP_FROM, 0
     movzx eax, byte [mmap_from]
@@ -9599,11 +9609,54 @@ trace_buf:          times (TRACE_BUF_SIZE * TRACE_ENTRY_SZ) db 0
   %define EMBED_FILL 0              ; what the stream's area is filled with when it is given back
 %endif
 
-; The dictionary's limit (exclusive), as dict_home_ gives it: DICT_LIMIT,
-; but the base of the unpacked stream while the boot reads it, so a boot
-; that outgrows the room under the stream gets DICT FULL.  Other than
-; DICT_LIMIT: the stream is in memory.
+; The dictionary's limit (exclusive), as dict_home_ gives it: the ceiling
+; (dict_ceil), but the base of the unpacked stream while the boot reads it,
+; so a boot that outgrows the room under the stream gets DICT FULL.  Other
+; than the ceiling: the stream is in memory.
 dict_top:       dd DICT_LIMIT
+; dict_ceil_set - the dictionary's ceiling, set at boot from the kept map
+; (private TASK_DICT_CEILING, FUTURE-TODO 105, rulings FC1, FC4a): the end
+; of the type-1 entry holding DICT_START, at most A0000h (VGA and ROM
+; above), on an E820 boot also at most the BIOS's base memory (40:13h, KB:
+; the EBDA, PXE's UNDI and memdisk take their share there, marked or not),
+; rounded down to 4 KB; never below DICT_LIMIT, which stays the floor and
+; the figure with no map.  A raised ceiling also ends window 1 (FW-FOLLOW?,
+; FW-SPAN?, MB2-FIT), on every boot path.  Called from mb2_entry once the
+; map is kept and again from kernel_start (the same figure).  Keeps every
+; register.
+dict_ceil:      dd DICT_LIMIT
+dict_ceil_set:
+    pushad
+    cmp byte [mmap_from], 0
+    je .done
+    mov eax, DICT_START
+    call mmap_entry
+    test edi, edi
+    jz .done
+    cmp dword [edi + 8], 1
+    jne .done
+    mov eax, [edi + 4]
+    cmp eax, 0xA0000
+    jbe .low
+    mov eax, 0xA0000
+.low:
+    cmp byte [mmap_from], 2
+    jne .round
+    movzx edx, word [0x413]
+    shl edx, 10
+    cmp eax, edx
+    jbe .round
+    mov eax, edx
+.round:
+    and eax, 0xFFFFF000
+    cmp eax, DICT_LIMIT
+    jbe .done
+    mov [dict_ceil], eax
+    mov [dict_top], eax
+    mov [mb2_windows + 4], eax      ; window 1 runs up to the ceiling
+.done:
+    popad
+    ret
 msg_embed_sum:  db 'EMBED CHECKSUM BAD', 13, 10, 0
 
 ; dict_home_'s bounds (it jumps here): the dictionary's own.
@@ -9614,8 +9667,8 @@ dict_home_bounds:
     and dword [ebx + 8], 0
     ret
 
-; embed_expand - unpack the stream into [DICT_LIMIT - its size rounded up
-; to 4 KB, DICT_LIMIT), lower the dictionary's limit to that base and point
+; embed_expand - unpack the stream into [the ceiling - its size rounded up
+; to 4 KB, the ceiling), lower the dictionary's limit to that base and point
 ; VAR_TIB at it.  A stream whose sum is wrong is said and zeroed: it ends
 ; at its first byte, nothing loaded.  Called once, from kernel_start, with
 ; no region lent; keeps EBP.  The format: tools/lzss.py.
@@ -9623,7 +9676,7 @@ embed_expand:
     mov ecx, [embed_size]
     lea eax, [ecx + 0xFFF]
     and eax, 0xFFFFF000
-    mov edi, DICT_LIMIT
+    mov edi, [dict_ceil]
     sub edi, eax
     mov [dict_top], edi
     mov [VAR_DICT_HI], edi
@@ -9678,18 +9731,19 @@ embed_expand:
     ret
 
 ; embed_fill - the stream's area filled (zeroed) and the dictionary's limit
-; DICT_LIMIT again; a lent region's limit is left alone (dict_home_ gives
-; DICT_LIMIT when the region is given back).  Keeps every register and the
+; the ceiling again; a lent region's limit is left alone (dict_home_ gives
+; the ceiling when the region is given back).  Keeps every register and the
 ; flags.  .zero: the area zeroed only, the limit left low.
 embed_fill:
     pushfd
     pushad
     mov al, EMBED_FILL
     call .area
-    mov dword [dict_top], DICT_LIMIT
+    mov eax, [dict_ceil]
+    mov [dict_top], eax
     cmp dword [VAR_DICT_HERE0], 0
     jne .lent
-    mov dword [VAR_DICT_HI], DICT_LIMIT
+    mov [VAR_DICT_HI], eax
 .lent:
     popad
     popfd
@@ -9698,7 +9752,7 @@ embed_fill:
     xor eax, eax
 .area:
     mov edi, [dict_top]
-    mov ecx, DICT_LIMIT
+    mov ecx, [dict_ceil]
     sub ecx, edi
     cld
     rep stosb
@@ -9712,7 +9766,7 @@ embed_fill:
 embed_abort:
     push eax
     mov eax, [dict_top]
-    cmp eax, DICT_LIMIT
+    cmp eax, [dict_ceil]
     je .none
     cmp [VAR_TIB], eax
     call embed_fill
