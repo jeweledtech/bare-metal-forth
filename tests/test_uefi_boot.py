@@ -54,6 +54,9 @@ in the register 2026-10-12.
       text buffer FB_SHADOW (window 1: the console buffers moved out of
       0x80000-0xA0000, private TASK_UNICORN_WRITER Phase 2 slice (b)),
       flag 0 each; the system table and 0x80000 pass (-1, silent).  DEPTH 0.
+  U22 (OVMF; private TASK_DICT_CEILING, rulings FC1, FC12): DICT-CEIL is
+      A0000, the end of OVMF's type-1 entry at 0 (A0000h at most; no
+      base memory on a multiboot2 boot, MMAP-FROM 1).
   U17 / L15: FW-SPAN? checks a range: 0xFFF00 is firmware memory (not
       ForthOS's, map type not 1: the control), and 0xFFF00 len 0x200 ends
       inside window 2; refused `Probe at 000FFF00-001000FF: ForthOS memory
@@ -846,6 +849,9 @@ try:
         check('U15 FW-FOLLOW? refuses the module, windows 1-2 and the console buffer by name and '
               'owner (flag 0); the system table and 0x80000 pass, silent', all(res) and passes and mod > 0,
               f'(refusals {res}, system table {passes}, module {mod:#x})')
+        b = send(s, 'HEX DICT-CEIL . DECIMAL')
+        check('U22 DICT-CEIL = A0000 (the end of the type-1 entry at 0, MMAP-FROM 1)',
+              last_num(b) == 'A0000', repr(b.strip()[-80:]))
 
     def raw_send(s, text, settle=3.0):
         """Type TEXT (an app owns the keyboard: no prompt to wait for),

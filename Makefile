@@ -1685,12 +1685,21 @@ TEST_REGION24_FTH = tests/forth/runner.fth tests/forth/region-24.fth
 $(TEST_REGION24_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_REGION24_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_REGION24_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# The dictionary's ceiling on a pxelinux + memdisk boot (private
+# TASK_DICT_CEILING, rulings FC12, FC13): suite DICT-CEIL, its start line
+# giving this boot's figure, 9E000 (27Bh KB of base memory).
+TEST_DICTCEIL_IMG = $(BUILD)/test-dict-ceil.img
+TEST_DICTCEIL_FTH = tests/forth/runner.fth tests/forth/dict-ceil.fth
+$(TEST_DICTCEIL_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_DICTCEIL_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_DICTCEIL_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 T_E820 ?= 120
 E820_START = printf 'HEX %s CONSTANT E820-WANT %s CONSTANT E820-ALL DECIMAL\n' $(2) $(3) > $(BUILD)/test-e820-$(1).start; cat $(TEST_E820_IMG).start >> $(BUILD)/test-e820-$(1).start
-test-e820: $(TEST_E820_IMG) $(TEST_REGION_IMG) $(TEST_REGION24_IMG)
+test-e820: $(TEST_E820_IMG) $(TEST_REGION_IMG) $(TEST_REGION24_IMG) $(TEST_DICTCEIL_IMG)
 	@PIDF=$(BUILD)/test-e820.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-e820 --base $(TEST_PORT_BASE); \
-	echo "Running suite E820 at -m 256, 64, 48 and 4, REGION at 256, REGION-24 at 24..."; \
+	echo "Running suite E820 at -m 256, 64, 48 and 4, REGION at 256, REGION-24 at 24, DICT-CEIL on a pxelinux + memdisk boot..."; \
+	printf 'HEX 9E000 CONSTANT CEIL-WANT DECIMAL\n' > $(BUILD)/test-dict-ceil.start; cat $(TEST_DICTCEIL_IMG).start >> $(BUILD)/test-dict-ceil.start; \
 	$(call E820_START,256,FEE0000,FF7FC00); $(call E820_START,64,3EE0000,3F7FC00); $(call E820_START,48,2EE0000,2F7FC00); $(call E820_START,4,2E0000,37FC00); \
 	printf 'S" FILE-BROWSER" LOAD-VOCAB\n' > $(BUILD)/test-region-24.start; cat $(TEST_REGION24_IMG).start >> $(BUILD)/test-region-24.start; \
 	timeout --foreground $(T_E820) sh -c 'bad=0; \
@@ -1700,7 +1709,8 @@ test-e820: $(TEST_E820_IMG) $(TEST_REGION_IMG) $(TEST_REGION24_IMG)
 	python3 tests/forth_launch.py $(TEST_E820_IMG) $(COMBINED) tests/forth/e820-4-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 4 --start $(BUILD)/test-e820-4.start || bad=1; \
 	python3 tests/forth_launch.py $(TEST_REGION_IMG) $(COMBINED) tests/forth/region-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 256 || bad=1; \
 	python3 tests/forth_launch.py $(TEST_REGION24_IMG) $(COMBINED) tests/forth/region-24-expected.txt $$(($(TEST_PORT_BASE)+144)) 40 --mem 24 --start $(BUILD)/test-region-24.start || bad=1; \
-	if [ $$bad = 0 ]; then echo "test-e820: PASS (6 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
+	python3 tests/forth_launch.py $(TEST_DICTCEIL_IMG) $(COMBINED) tests/forth/dict-ceil-expected.txt $$(($(TEST_PORT_BASE)+144)) 60 --vbe --start $(BUILD)/test-dict-ceil.start || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-e820: PASS (7 boots)"; else echo "test-e820: FAIL"; fi; exit $$bad'
 .PHONY: test-e820
 
 # Slice 1 NTFS volume (private TASK_READ_AND_REBUILD_FORMS): resident,

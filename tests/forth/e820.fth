@@ -18,6 +18,13 @@
 \ past 3E0000, so E7 faults "RAM too small for memory map"
 \ naming it and the entry it hits, and the suite ends there
 \ (ruling R5a).
+\ E8, E9 (private TASK_DICT_CEILING, FUTURE-TODO 105, rulings
+\ FC1, FC4a, FC12, FC13): the dictionary's ceiling is the end of
+\ the type-1 entry holding 30000h, at most A0000h and base
+\ memory (413h, KB), on 4 KB: 9FC00 here, so 9F000 at every -m
+\ (measured 2026-12-20). Window 1 runs to it, so 80000h is
+\ ForthOS memory (window 1) and FW-FOLLOW? refuses it. Both run
+\ before E7, which ends the suite at -m 4.
 \ All values hex.
 \ PRELOAD: FWMEM
 ONLY FORTH DEFINITIONS ALSO FWMEM HEX
@@ -34,6 +41,8 @@ T{ E4 3 T-ENT -> 100000 T-END 1 }T
 T{ E5 100000 MB2-MEMTYPE T-END 1- MB2-MEMTYPE T-END MB2-MEMTYPE
   -> 1 1 2 }T
 T{ E6 RAM-TYPE1 -> E820-ALL }T
+T{ E8 DICT-CEIL -> 9F000 }T
+T{ E9 80000 S" E9" FW-FOLLOW? 80000 1 MB2-OWNED-IN -> 0 1 }T
 T{ E7 RAM-USABLE -> E820-ALL }T
 END-SUITE
 ONLY FORTH DEFINITIONS DECIMAL
