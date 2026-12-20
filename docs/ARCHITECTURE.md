@@ -61,8 +61,15 @@ Address Range           Size        Purpose
 0x2A000 - 0x2BFFF       8 KB        Framebuffer console (UEFI, BIOS VBE): FB_SHADOW 0x2A000 the
                                     text buffer (SCREEN), FB_DRAWN 0x2B000 what the screen shows;
                                     80 x 25 x 2 B each.  Was 0x80000-0x81FFF to 2026-11-11: nothing
-                                    goes in 0x80000-0x9FFFF (BIOS EBDA and PXE stacks below 0xA0000)
-0x30000 - 0x7FFFF       320 KB      Dictionary space
+                                    fixed goes in 0x80000-0x9FFFF (the dictionary's room below 0xA0000)
+0x30000 - ceiling       320-640 KB  Dictionary space, up to the boot's ceiling, DICT-CEIL (2026-12-20):
+                                    the end of the type-1 entry holding 0x30000, at most 0xA0000 and,
+                                    on an E820 boot, base memory (40:13h, KB), on 4 KB; never below
+                                    0x80000 (DICT_LIMIT, also the figure with no map). The rule keeps
+                                    out what lies under 0xA0000 but is not ours: the EBDA, PXE's UNDI
+                                    and memdisk's share, marked in the map or only in base memory.
+                                    QEMU: 0x9F000 SeaBIOS floppy and GRUB + memdisk, 0x9E000 pxelinux +
+                                    memdisk, 0xA0000 OVMF. Window 1 (FW-FOLLOW?) runs 0x500 to it.
 0xB8000 - 0xB8F9F       4000 B      VGA text buffer (80 x 25 x 2 bytes)
 0x210000 - 0x21FFFF    64 KB       [fixed] FE-BUF, NOTEPAD's and FILE-EDIT's file buffer (MAX-FILE
                                     0x10000), file-editor-core.fth; moved out of the dictionary
