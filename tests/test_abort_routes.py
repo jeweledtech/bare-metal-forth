@@ -146,11 +146,10 @@ def kernel(tag, extra):
 
 CTL_IMG, NEG_IMG = kernel('control', EMBED_CTL), kernel('negative', EMBED_NEG)
 TOP_IMG = kernel('top', EMBED_TOP)
-# The stream's base: DICT_LIMIT less its raw size rounded up to 4 KB.
-_asm = open(ASM).read()
-DICT_LIMIT = sum(int(re.search(rf'^{n}\s+equ\s+0x([0-9A-Fa-f]+)', _asm, re.M).group(1), 16)
-                 for n in ('DICT_START', 'DICT_SIZE'))
-TOP_BASE = DICT_LIMIT - (os.path.getsize(os.path.join(FX, 'embedded-top.bin')) + 0xFFF & ~0xFFF)
+# The stream's base: the boot's ceiling (DICT-CEIL, read in E2; private
+# TASK_DICT_CEILING, rulings FC6, FC12) less the stream's raw size rounded
+# up to 4 KB.
+TOP_SIZE = os.path.getsize(os.path.join(FX, 'embedded-top.bin')) + 0xFFF & ~0xFFF
 
 for p in (os.path.join(B, 'bmforth.img'), IMG, CTL_IMG, NEG_IMG, ASM,
           os.path.join(ROOT, 'forth', 'dict', 'catalog-resolver.fth'), os.path.abspath(__file__)):
@@ -300,11 +299,15 @@ try:
 
     # ---- the limit stays under the stream while the boot reads it
     s, t = boot(['-drive', f'file={TOP_IMG},format=raw,if=floppy'], 'abort-routes-top')
-    r = send('HEX DICT-HOME 4 + @ . DECIMAL')
+    r = send('HEX DICT-CEIL . DICT-HOME 4 + @ . DECIMAL')
     s.close()
-    check(f'E2 DICT-HOME from the embedded stream: the limit is the stream\'s base ({TOP_BASE:X}), '
-          f'not {DICT_LIMIT:X}; at the prompt it is {DICT_LIMIT:X}',
-          f'EMBED-TOP {TOP_BASE:X} ' in t and 'EMBED ABORTED' not in t and f'{DICT_LIMIT:X}' in nums(r),
+    got = nums(r)
+    ok2 = len(got) == 2 and all(re.fullmatch(r'[0-9A-F]+', g) for g in got)
+    ceil = int(got[0], 16) if ok2 else 0
+    top_base = ceil - TOP_SIZE
+    check(f'E2 DICT-HOME from the embedded stream: the limit is the stream\'s base (DICT-CEIL less '
+          f'{TOP_SIZE:X}: {top_base:X}), not the ceiling; at the prompt it is DICT-CEIL ({ceil:X})',
+          ok2 and got[0] == got[1] and f'EMBED-TOP {top_base:X} ' in t and 'EMBED ABORTED' not in t,
           f'{t[-60:]!r}; {body(r).strip()[:40]!r}')
 finally:
     qemu_pid.kill_pidfile(PF)
