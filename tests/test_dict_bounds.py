@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Dictionary bounds gate: HERE must never silently cross the ceiling.
 
-DICT_START (0x30000) + DICT_SIZE (0x50000) = 0x80000 is the ceiling
-(forth.asm).  Until 2026-08-24 no VAR_HERE mutation site checked it:
+The ceiling is DICT-CEIL, read from this boot (private TASK_DICT_CEILING,
+rulings FC1, FC12): the end of the type-1 entry holding 0x30000, at most
+0xA0000 and base memory, never below DICT_LIMIT (0x80000, forth.asm).
+Until 2026-08-24 no VAR_HERE mutation site checked it:
 ~60 bare adds, so a full dictionary wrote on into whatever lives
 above and APPEARED to work.  This is a live defect, not a latent
 one: at bare boot HERE is already 0x5E1F0 (57.6% of the region
@@ -140,7 +142,7 @@ import time
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4597
 
-CEILING = 0x80000
+CEILING = None              # DICT-CEIL, read from the machine (Test 1)
 DICT_START = 0x30000
 
 # BACKSTOP_MARGIN is DERIVED from the kernel source, not asserted
@@ -298,6 +300,12 @@ check('STATE probe reads 1 in compile mode',
 nv, raw = val('-5')
 check('negative literals parse', nv == -5,
       f'got {nv!r} from {raw.strip()[-60:]!r}')
+CEILING, raw = val('DICT-CEIL')
+if CEILING is None:
+    print(f'FAIL: DICT-CEIL not read: {raw.strip()[-60:]!r}')
+    print('\nPassed: 0/1 (cannot continue without the ceiling)')
+    sys.exit(1)
+print(f'  the ceiling: DICT-CEIL {CEILING:#x}')
 h0, raw = here()
 check('HERE plausible (in dict region)',
       h0 is not None and DICT_START <= h0 < CEILING,
@@ -495,14 +503,14 @@ def home_ok(what):
     check(f'{what}: region given back, HERE, LATEST and bounds as '
           f'before, the cell past the region untouched',
           lent == 0 and hh == h6 and ll == l6 and cc == l6 and
-          lo == 0x30000 and hi == 0x80000 and s5 == 0x5A5A5A5A,
+          lo == 0x30000 and hi == CEILING and s5 == 0x5A5A5A5A,
           f'lent={lent!r} HERE={hx(hh)} want {hx(h6)} LATEST={hx(ll)} '
           f'want {hx(l6)} cell={hx(cc)} bounds={hx(lo)},{hx(hi)} '
           f'past={hx(s5)}')
 
 
-check('at rest: bounds 0x30000 and 0x80000, nothing lent',
-      bounds() == (0x30000, 0x80000, 0), repr(bounds()))
+check('at rest: bounds 0x30000 and the ceiling (DICT-CEIL), nothing lent',
+      bounds() == (0x30000, CEILING, 0), repr(bounds()))
 check('current vocabulary\'s newest word is LATEST (premise)',
       c6 == l6, f'{hx(c6)} / {hx(l6)}')
 
