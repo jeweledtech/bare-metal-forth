@@ -35,14 +35,17 @@
 \ when N is not M.
 \
 \ Received blocks go to the kernel's
-\ block buffers (BUFFER, UPDATE): LOAD
-\ them in the same boot. They are saved
-\ only when a block writer is bound;
-\ under (BLK-WRITE-NONE), the memdisk
-\ and UEFI boots' writer, they are held
-\ in the buffers (4 of them) and a 5th
-\ block evicts one, which the kernel
-\ reports as BLOCK WRITE FAIL.
+\ block buffers (BUFFER, UPDATE). On a
+\ boot with the image in RAM (memdisk,
+\ UEFI) and no writer bound, the receive
+\ binds (BLK-WRITE-RAM) for its length:
+\ blocks flushed from the 4 buffers go
+\ into the RAM image, kept until reboot,
+\ and LOAD reads them like any other.
+\ The writer found and ABORT-HOOK are
+\ put back on every way out, an abort
+\ partway included. With a real writer
+\ bound, the blocks are saved with it.
 \
 \ ============================================
 
@@ -265,12 +268,54 @@ DECIMAL 30 CONSTANT FIRST-SECS
     ." Sent" CR
 ;
 
+\ ---- The receive's writer ----
+\ RECV-ON: -1 while (BLK-WRITE-RAM) is
+\ bound by the receive; RECV-WR and
+\ RECV-HOOK: what it found, put back.
+VARIABLE RECV-ON
+0 RECV-ON !
+VARIABLE RECV-WR
+VARIABLE RECV-HOOK
+
+: RECV-RESTORE  ( -- )
+    RECV-ON @ IF
+        RECV-WR @ BLK-WRITER!
+        RECV-HOOK @ ABORT-HOOK !
+        0 RECV-ON !
+    THEN
+;
+
+\ Run by an abort partway (the kernel
+\ has reset the stacks): put both back,
+\ then run the hook that was there.
+: RECV-ABORT  ( -- )
+    RECV-RESTORE
+    ABORT-HOOK @ ?DUP IF EXECUTE THEN
+;
+
+\ Bind the RAM writer on a boot with the
+\ image in RAM (BOOT-MODE not 0) whose
+\ writer is (BLK-WRITE-NONE).
+: RECV-BIND  ( -- )
+    RECV-RESTORE
+    BOOT-MODE 0= IF EXIT THEN
+    BLK-WRITER@ ['] (BLK-WRITE-NONE) <>
+    IF EXIT THEN
+    BLK-WRITER@ RECV-WR !
+    ABORT-HOOK @ RECV-HOOK !
+    -1 RECV-ON !
+    ['] RECV-ABORT ABORT-HOOK !
+    ['] (BLK-WRITE-RAM) BLK-WRITER!
+;
+
 \ ---- Keep what came ----
-\ SAVE-BUFFERS when a block writer is
-\ bound; under (BLK-WRITE-NONE) it would
-\ only print BLOCK WRITE FAIL per block,
-\ so say where they are instead.
 : RECV-SAVE  ( -- )
+    RECV-ON @ IF
+        SAVE-BUFFERS RECV-RESTORE
+        ." In memory until reboot,"
+        ."  not saved to the stick" CR
+        EXIT
+    THEN
     BLK-WRITER@ ['] (BLK-WRITE-NONE) = IF
         ." In block buffers, not saved" CR
         EXIT
@@ -284,6 +329,7 @@ DECIMAL 30 CONSTANT FIRST-SECS
 \ one frame: ( buf maxlen -- len ).)
 : NET-RECV-BLOCKS  ( -- )
     BASE @ >R DECIMAL
+    RECV-BIND
     ." Waiting..." CR
     BLOCKS-RECV
     ." Received " DUP .
