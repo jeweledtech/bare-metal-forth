@@ -538,16 +538,25 @@ test-dict-bounds: $(ACTIVE_IMAGE)
 # Physical allocator gate: PHYS-RELEASE/PHYS-AUDIT/owner tags.
 # Boot allocations come from embedded AHCI/RTL8168/NTFS vocabs,
 # so the plain kernel image suffices (no block storage).
-test-phys-alloc: $(call FULL_ONLY,$(ACTIVE_IMAGE))
+# RTL8168 compiles only on a machine with its card (owner ruling RF13):
+# the gate boots the card image (RTL8168's two allocations made), then
+# the product image with --no-card (N1-N8: six boot allocations).
+test-phys-alloc: $(call FULL_ONLY,$(ACTIVE_IMAGE) $(IMAGE_CARD))
 	@$(RUN_MODE) test-phys-alloc --tree forth/dict/ahci.fth --reason 'needs the private vocabularies'; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-phys-alloc.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-phys-alloc --base $(TEST_PORT_BASE); \
 	echo "Running physical allocator test..."; \
+	$(QEMU) -drive file=$(IMAGE_CARD),format=raw,if=floppy \
+		-serial tcp:127.0.0.1:$$(($(TEST_PORT_BASE)+98)),server=on,wait=off \
+		-display none -daemonize -pidfile $$PIDF; \
+	sleep 2; \
+	timeout --foreground $(T_PHYS_ALLOC) python3 tests/test_phys_alloc.py $$(($(TEST_PORT_BASE)+98)) $(IMAGE_CARD); \
+	$(QEMU_KILL); \
 	$(QEMU) -drive file=$(ACTIVE_IMAGE),format=raw,if=floppy \
 		-serial tcp:127.0.0.1:$$(($(TEST_PORT_BASE)+98)),server=on,wait=off \
 		-display none -daemonize -pidfile $$PIDF; \
 	sleep 2; \
-	timeout --foreground $(T_PHYS_ALLOC) python3 tests/test_phys_alloc.py $$(($(TEST_PORT_BASE)+98)) $(ACTIVE_IMAGE)
+	timeout --foreground $(T_PHYS_ALLOC) python3 tests/test_phys_alloc.py $$(($(TEST_PORT_BASE)+98)) $(ACTIVE_IMAGE) --no-card
 
 # PCI class-code typing gate: PCI-PROGIF@/PCI-FIND-CLASS/
 # PCI-FIND-TYPE/FIND-XHCI/PCI-TYPES (docket step 1).
@@ -1451,7 +1460,7 @@ test-abort-routes: $(call FULL_ONLY,$(COMBINED))
 # test-vocab-dedup: LOAD-VOCAB of a vocabulary already present adds
 # nothing; dictionary headers counted by pmemsave (docs/TASK_VOCAB_DEDUP.md).
 T_VOCAB_DEDUP ?= 300
-test-vocab-dedup: $(COMBINED)
+test-vocab-dedup: $(COMBINED) $(call FULL_ONLY,$(IMAGE_CARD) $(IMAGE_UNGUARDED))
 	@PIDF=$(BUILD)/vocab-dedup.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-vocab-dedup --base $(TEST_PORT_BASE); \
 	echo "Running vocab dedup gates..."; \
@@ -1530,7 +1539,7 @@ test-forth: $(TEST_IMG)
 # its vocabulary in; the image holds nothing else, so no other suite's
 # ROOM line moves.
 TEST_PUBVOCAB_IMG = $(BUILD)/test-pubvocab.img
-TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth
+TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth tests/forth/card-guard.fth
 $(TEST_PUBVOCAB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --card $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@

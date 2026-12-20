@@ -648,6 +648,23 @@ no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
            if 'tools/boot_gate.py' not in _prereqs(rules, t)[0]]
 check('the two boot images list the boot gate', not no_gate, f'missing: {no_gate}')
 
+# The card guard's IDs (owner ruling RF14, 2026-12-19): the product's
+# stream guards rtl8168.fth on exactly 10EC:8168; the planted ID 1234:1111
+# (QEMU's VGA) is in the card test image's recipe and nowhere else.
+def _expand(rec):
+    return re.sub(r'\$\((\w+)\)', lambda m: ' '.join(_var(m.group(1))), ' '.join(rec))
+prod = _expand(_prereqs(rules, 'build/embedded.bin')[1])
+card = _expand(_prereqs(rules, 'build/embedded-card.bin')[1])
+planted = [ln for ln in open(os.path.join(ROOT_DIR, 'Makefile')).read().splitlines()
+           if '1234:1111' in ln and not ln.lstrip().startswith('#')]
+check('the product stream guards rtl8168.fth on exactly 10EC:8168; 1234:1111 only in '
+      'the card test image\'s recipe',
+      re.findall(r'--card (\S+)', prod) == ['forth/dict/rtl8168.fth=10EC:8168']
+      and '--card-as' not in prod and '--unguard' not in prod and '1234:1111' not in prod
+      and '--card-as 10EC:8168=1234:1111' in card
+      and planted == ['CARD_TEST_IDS = 10EC:8168=1234:1111'],
+      f'product {prod!r}; card {card!r}; Makefile lines {planted}')
+
 # A stopped run removes its temporary clone (owner 2026-12-03, private
 # TASK_X64_FIRST_LEAF 17b): 16f's limit stopped test_public_clone and left
 # its 91 MB clone, and a stopped snapshot kept its folder while a QEMU was
@@ -991,10 +1008,14 @@ check('test-forth\'s image holds none of the three vocabularies\' suites',
 # suites no room.)
 print('\ntest-pubvocab')
 check('test-pubvocab is in test:', 'test-pubvocab' in wired)
-check('test-pubvocab\'s image holds the runner and the three vocabularies\' suites',
+# card-guard.fth added 2026-12-19 (owner ruling RF9): pci-enum.fth's
+# EMBED-IF-CARD, in the product kernel's image, public; was the four files.
+check('test-pubvocab\'s image holds the runner, the three vocabularies\' suites '
+      'and the card guard\'s',
       _var('TEST_PUBVOCAB_FTH') ==
       ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
-       'tests/forth/machine.fth'], ' '.join(_var('TEST_PUBVOCAB_FTH')))
+       'tests/forth/machine.fth', 'tests/forth/card-guard.fth'],
+      ' '.join(_var('TEST_PUBVOCAB_FTH')))
 _prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
 check('test-pubvocab starts the launcher three times, on its own image, expected file '
       'and port: by its start line, then twice by the card\'s line typed on the keyboard, '
