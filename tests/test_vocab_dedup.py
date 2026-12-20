@@ -106,7 +106,9 @@ _PV = tuple('forth/dict/' + f for f in PRIV_VOCABS)
 _MODE = run_mode.resolve(ROOT, private=_PV, tree=_PV)
 PRIVATE, PRIV_REPO = _MODE.private, _MODE.repo
 TOTAL = 17 if PRIVATE else 7
-DICT_START, DICT_LIMIT = 0x30000, 0x80000
+# The dump runs to the boot's ceiling, DICT-CEIL, read once the guest answers
+# (private TASK_DICT_CEILING, rulings FC11, FC12).
+DICT_START, DICT_LIMIT = 0x30000, None
 NAMES = ['AHCI-INIT', 'AHCI', 'PCI-ENUM', 'HARDWARE', 'NTFS', 'FAT32', 'SURVEYOR', 'INSTALL',
          'FIRSTBOOT', 'UI-CORE', 'UI-PARSER', 'UI-EVENTS', 'GUI-HARVEST', 'CATALOG-RESOLVER',
          'PCI-IDS']
@@ -140,8 +142,10 @@ def mon(cmd):
     s.close()
 
 
-def dump(n=DICT_LIMIT - DICT_START):
-    """The guest's memory from DICT_START, n bytes (QEMU monitor pmemsave)."""
+def dump(n=None):
+    """The guest's memory from DICT_START, n bytes (QEMU monitor pmemsave);
+    to the ceiling when n is not given."""
+    n = DICT_LIMIT - DICT_START if n is None else n
     if os.path.exists(DUMP):
         os.remove(DUMP)
     mon(f'pmemsave {DICT_START:#x} {n:#x} "{DUMP}"')
@@ -224,6 +228,13 @@ r = subprocess.run(['qemu-system-i386', '-drive', f'file={IMG},format=raw,if=flo
                     '-display', 'none', '-daemonize', '-pidfile', PF], capture_output=True)
 qemu_pid.check_launch(r, PF, PORT, 'vocab-dedup')
 s = ser.connect_and_sync(PORT, budget=60)
+_c = re.findall(r'-?\d+', send(s, 'DECIMAL DICT-CEIL .'))
+DICT_LIMIT = int(_c[-1]) if _c else None
+if not DICT_LIMIT or DICT_LIMIT < 0x80000:
+    print(f'FAIL: DICT-CEIL not read ({DICT_LIMIT!r})', flush=True)
+    qemu_pid.kill_pidfile(PF)
+    sys.exit(1)
+print(f'the ceiling: DICT-CEIL {DICT_LIMIT:#x}', flush=True)
 
 h0, c0, _ = step(s, 'boot', None)
 check('boot: the embedded vocabularies checked here have one header each'
