@@ -109,7 +109,7 @@ $(BUILD)/embed-vocabs.list: FORCE | $(BUILD)
 	@echo "$(EMBED_VOCABS)" | cmp -s - $@ || echo "$(EMBED_VOCABS)" > $@
 
 $(EMBEDDED): $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
-	python3 tools/embed-vocabs.py $@ $(EMBED_VOCABS)
+	python3 tools/embed-vocabs.py --card forth/dict/rtl8168.fth=10EC:8168 $@ $(EMBED_VOCABS)
 
 # Assemble kernel (depends on embedded vocab binary)
 $(KERNEL): $(SRC_KERNEL)/forth.asm $(EMBEDDED) tools/pad_report.py | $(BUILD)
@@ -149,6 +149,33 @@ $(IMAGE_FREE): $(BOOTLOADER) $(KERNEL_FREE) tools/boot_gate.py
 	@python3 tools/boot_gate.py $@ || { rm -f $@; exit 1; }
 
 free: $(IMAGE_FREE)
+
+# --- Card test images (test recipes only; the product is $(IMAGE)) ---
+# The product compiles rtl8168.fth, and auto-detect.fth's lines that use
+# it, only when the PCI scan finds 10EC:8168 (pci-enum.fth's
+# EMBED-IF-CARD); QEMU has no such card and cannot be given its ID.
+# bmforth-card.img: every guard on 10EC:8168 tests for 1234:1111, the
+# VGA every QEMU machine here has, so it boots as a machine with the
+# card. bmforth-unguarded.img: no guard at all, the text compiled as
+# before the guards: the card image's dictionary must equal its own.
+IMAGE_CARD = $(BUILD)/bmforth-card.img
+IMAGE_UNGUARDED = $(BUILD)/bmforth-unguarded.img
+CARD_TEST_IDS = 10EC:8168=1234:1111
+
+$(BUILD)/embedded-card.bin: $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
+	python3 tools/embed-vocabs.py --card forth/dict/rtl8168.fth=10EC:8168 --card-as $(CARD_TEST_IDS) $@ $(EMBED_VOCABS)
+
+$(BUILD)/embedded-unguarded.bin: $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
+	python3 tools/embed-vocabs.py --unguard $@ $(EMBED_VOCABS)
+
+$(BUILD)/kernel-card.bin $(BUILD)/kernel-unguarded.bin: $(BUILD)/kernel-%.bin: $(SRC_KERNEL)/forth.asm $(BUILD)/embedded-%.bin | $(BUILD)
+	$(NASM) -f bin -dEMBED_FILE='"build/embedded-$*.bin"' -o $@ $<
+
+$(IMAGE_CARD) $(IMAGE_UNGUARDED): $(BUILD)/bmforth-%.img: $(BOOTLOADER) $(BUILD)/kernel-%.bin tools/boot_gate.py
+	cat $(BOOTLOADER) $(BUILD)/kernel-$*.bin > $@
+	@python3 tools/boot_gate.py $@ || { rm -f $@; exit 1; }
+
+card-images: $(IMAGE_CARD) $(IMAGE_UNGUARDED)
 
 run-free: $(IMAGE_FREE)
 	$(QEMU) -drive file=$(IMAGE_FREE),format=raw,if=floppy -nographic

@@ -119,22 +119,90 @@ def strip_comments(source, fname='<source>'):
     return ' '.join(result_lines)
 
 
+def drop_guards(tokens):
+    """--unguard: the stream without its guards (a name after : kept).
+
+    Removes each `v d EMBED-IF-CARD` and `[ v d ] EMBED-IF-CARD`, and
+    each `}EMBED`; returns (tokens, guards, closes).
+    """
+    t, out, n, m = tokens.split(' '), [], 0, 0
+    for i, w in enumerate(t):
+        named = i > 0 and t[i - 1] == ':'
+        if w == 'EMBED-IF-CARD' and not named:
+            k = 4 if out[-1:] == [']'] else 2
+            del out[-k:]
+            n += 1
+        elif w == '}EMBED' and not named:
+            m += 1
+        else:
+            out.append(w)
+    return ' '.join(out), n, m
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
         sys.exit(1)
 
-    output_file = sys.argv[1]
-    input_files = sys.argv[2:]
+    args, cards, card_as = sys.argv[1:], {}, None
+    # --card PATH=VVVV:DDDD: PATH's text is compiled at boot only when
+    # the PCI scan found that card (pci-enum.fth's EMBED-IF-CARD).
+    # --card-as VVVV:DDDD=WWWW:EEEE (test images only, never the
+    # product's): every guard on the first card tests for the second,
+    # one QEMU has, so the card's text compiles as on the machine.
+    # --unguard (test images only): no guard at all, every guarded
+    # line compiled as before the guards (the card-present reference).
+    unguard = False
+    while args and args[0] in ('--card', '--card-as', '--unguard'):
+        if args[0] == '--unguard':
+            unguard, args = True, args[1:]
+            continue
+        if args[0] == '--card':
+            path, ids = args[1].split('=')
+            v, d = ids.split(':')
+            cards[path] = (v, d)
+        else:
+            card_as = [x.split(':') for x in args[1].split('=')]
+        args = args[2:]
+    if unguard and (cards or card_as):
+        sys.exit('embed-vocabs: --unguard with --card or --card-as')
+    output_file = args[0]
+    input_files = args[1:]
 
-    all_tokens = []
+    all_tokens, card_as_n, unguard_n = [], 0, 0
     for fpath in input_files:
         with open(fpath, 'r') as f:
             source = f.read()
         tokens = strip_comments(source, fname=fpath)
+        if tokens and fpath in cards:
+            v, d = cards[fpath]
+            if card_as and [v, d] == card_as[0]:
+                (v, d), card_as_n = card_as[1], card_as_n + 1
+            tokens = (f'BASE @ HEX {v} {d} ROT BASE ! EMBED-IF-CARD '
+                      + tokens + ' }EMBED')
+        if tokens and unguard:
+            tokens, n, m = drop_guards(tokens)
+            if n != m:
+                sys.exit(f'embed-vocabs: --unguard: {fpath}: {n} guards, '
+                         f'{m} }}EMBED')
+            unguard_n += n
+        if tokens and card_as:
+            (v, d), (w, e) = card_as
+            tokens, n = re.subn(
+                rf'(?<!\S){v} {d}( \])? EMBED-IF-CARD(?!\S)',
+                rf'{w} {e}\1 EMBED-IF-CARD', tokens)
+            card_as_n += n
         if tokens:
             all_tokens.append(tokens)
 
+    if card_as and card_as_n == 0:
+        sys.exit(f'embed-vocabs: --card-as: no guard on '
+                 f'{":".join(card_as[0])} in the stream')
+    if unguard:
+        print(f'  --unguard: {unguard_n} guards removed')
+    if card_as:
+        print(f'  --card-as: {card_as_n} guards on {":".join(card_as[0])} '
+              f'test for {":".join(card_as[1])}')
     combined = ' '.join(all_tokens)
 
     # Collapse multiple spaces

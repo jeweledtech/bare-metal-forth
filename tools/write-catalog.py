@@ -149,6 +149,53 @@ def load_raw_payloads(specs):
     return payloads
 
 
+def code_tokens(line):
+    """A line's words outside \\ and ( ) comments."""
+    out, skip = [], False
+    for t in line.split():
+        if skip:
+            skip = not t.endswith(')')
+            continue
+        if t == '\\':
+            break
+        if t == '(':
+            skip = True
+            continue
+        out.append(t)
+    return out
+
+
+def guard_in_one_block(lines, path):
+    """Refuse an EMBED-IF-CARD guard whose }EMBED is in another block.
+
+    Loaded from blocks, the kernel's WORD stops at the end of each
+    block, so a guard's skip (pci-enum.fth) would end there and the
+    rest of the dropped lines would be compiled. Line n of a source
+    is in its block (n-1) // 16 (write-block.py's source_to_blocks).
+    """
+    open_at = None
+    for n, line in enumerate(lines, 1):
+        toks = code_tokens(line)
+        for i, t in enumerate(toks):
+            named = i > 0 and toks[i - 1] == ':'
+            if t == 'EMBED-IF-CARD' and not named:
+                if open_at is not None:
+                    sys.exit(f'write-catalog: {path}:{n} EMBED-IF-CARD '
+                             f'before the }}EMBED of line {open_at}')
+                open_at = n
+            elif t == '}EMBED' and not named and open_at is not None:
+                if (open_at - 1) // LINES_PER_BLOCK != \
+                        (n - 1) // LINES_PER_BLOCK:
+                    sys.exit(f'write-catalog: {path}:{open_at} '
+                             f'EMBED-IF-CARD closes at line {n}, in the '
+                             f'next block: a block load would compile '
+                             f'what the guard drops')
+                open_at = None
+    if open_at is not None:
+        sys.exit(f'write-catalog: {path}:{open_at} EMBED-IF-CARD '
+                 f'never closed by }}EMBED')
+
+
 def place_vocab(next_block, num_blocks):
     """Start block for a vocab, skipping each reserved range in order.
 
@@ -286,6 +333,7 @@ def main():
         write_block_mod.runs_together(
             [(ln, n) for n, ln in enumerate(v['source'].splitlines(), 1)],
             v['filename'], 'write-catalog')
+        guard_in_one_block(v['source'].splitlines(), v['filename'])
 
     # Lint all vocabulary files before writing
     lint_errors = 0
