@@ -274,6 +274,7 @@ VOCAB_SOURCES := $(wildcard forth/dict/*.fth) \
 # Create blank 3.875MB blocks disk (3968 x 1K blocks; code store past block 2048, MIRROR 216-535; fonts):
 # on a UEFI boot the kernel places the image in the largest free type-1 run (forth.asm MB2-FIT; no 4 MB cap)
 BLOCKS_COUNT = 3968
+# (src/kernel/forth.asm BLK_IMAGE_BLOCKS bounds (BLK-WRITE-RAM) by it: change both)
 # The image depends on what it carries (private TASK_X64_FIRST_LEAF 16a, owner
 # 2026-12-03): every vocabulary source, the catalog writer and the raw
 # payloads, so `make $(BLOCKS)` remakes it after any of them changes instead

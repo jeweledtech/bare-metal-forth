@@ -188,6 +188,7 @@ BLK_HEADER_SIZE     equ 12
 BLK_BUF_FLAG_VALID  equ 1
 BLK_BUF_FLAG_DIRTY  equ 2
 BLOCK_SIZE          equ 1024        ; 1KB per Forth block
+BLK_IMAGE_BLOCKS    equ 3968        ; blocks in the image = Makefile BLOCKS_COUNT (change both)
 
 ; Kernel image size — single source of truth.
 ; Must match boot.asm KERNEL_SECTORS * 512 and the padding directive
@@ -5438,6 +5439,36 @@ DEFCODE "(BLK-WRITE-NONE)", BLKWRITENONE, 0
     pop eax
     pop eax
     push dword 1                ; ior = 1: no writer for this boot environment
+    NEXT
+
+; (BLK-WRITE-RAM) - ( buf-addr blk# -- ior ) Copy the block into the image's
+; RAM copy (BLK_IMAGE_BASE, memdisk and UEFI boots), where BLOCK reads it:
+; kept until reboot, never written to the medium. ior 1 with no RAM image or
+; blk# past the image's BLK_IMAGE_BLOCKS. Never bound at boot: the
+; fail-closed default (CARRIER-0b) stays, so a save never looks done when it
+; will vanish at reboot. NET-DICT's NET-RECV-BLOCKS binds it for one receive
+; and puts the writer it found back on every way out.
+DEFCODE "(BLK-WRITE-RAM)", BLKWRITERAM, 0
+    pop eax                     ; blk#
+    pop edx                     ; buf-addr
+    cmp dword [BLK_IMAGE_BASE], 0
+    je .fail
+    cmp eax, BLK_IMAGE_BLOCKS
+    jae .fail
+    shl eax, 10                 ; block# * 1024
+    add eax, COMBINED_HEADER_SIZE
+    add eax, [BLK_IMAGE_BASE]
+    mov edi, eax                ; destination: the block in the RAM image
+    mov ecx, esi                ; save the Forth IP
+    mov esi, edx                ; source: the buffer
+    mov edx, ecx
+    mov ecx, 256                ; 256 dwords = 1024 bytes
+    rep movsd
+    mov esi, edx                ; restore the Forth IP
+    push dword 0                ; ior = 0: in the RAM image
+    NEXT
+.fail:
+    push dword 1                ; ior = 1: no RAM image, or past its end
     NEXT
 
 ; BLK-WRITER! - ( xt -- ) Install a block writer (e.g. from the AHCI vocab)
