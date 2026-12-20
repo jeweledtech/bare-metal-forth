@@ -90,7 +90,9 @@ in the register 2026-10-12.
       map (MB2-MMAP) and the info block's range (`MB2: info block`) and
       finds the largest run of free 64 KB granules from 0x400000 (type 1,
       off the windows, the kernel, its stacks, the fixed rows, the info
-      block and the module); MB2-FIT answers that run's start for its
+      block, the module, and FB-WC's tables, WC-BASE to WC-BASE + 16 KB,
+      when the machine's WC-BASE is not 0: the boot placed them by REGION,
+      write-combining on (private TASK_FB_WC, owner ruling WE7)); MB2-FIT answers that run's start for its
       size, and 0 with `MB2: REFUSED: no type-1 run holds the module (size
       <s>)` for one granule more.  The boot's own two-instruction branch
       from a 0 to mb2_refuse is reviewed, not run: no firmware here can
@@ -739,7 +741,7 @@ try:
         keep = [(int(a, 16), int(b, 16)) for a, b in
                 re.findall(r'dd 0x([0-9A-Fa-f]+), 0x([0-9A-Fa-f]+)', rows.group(1) if rows else '')]
         keep += [(0x500, 0x80000), (0x100000, 0x400000), (ORG, ORG + KPS),
-                 (0x500, 0x7C00), (ORG + KPS, 0x28000), (mod_lo, mod_hi)]
+                 (0x500, 0x7000), (ORG + KPS, 0x28000), (mod_lo, mod_hi)]
         mi = re.search(r'MB2: info block ([0-9A-F]{8})-([0-9A-F]{8})', plain)
         if mi:
             keep.append((int(mi.group(1), 16), int(mi.group(2), 16)))
@@ -1077,13 +1079,16 @@ try:
         ents = [(int(a, 16), int(c, 16), int(t, 16)) for a, c, t in
                 re.findall(r'^([0-9A-F]+) ([0-9A-F]+) ([0-9A-F]+) *\r?$', b, re.M)]
         keep, read = fit_keepouts(plain, 0x900000, 0x900000 + BIG)
+        wcb = last_num(send(s, 'ONLY FORTH DEFINITIONS HEX WC-BASE @ U. DECIMAL', 30))
+        if wcb and wcb != '0':
+            keep.append((int(wcb, 16), int(wcb, 16) + 0x4000))  # WE7: FB-WC's tables
         start, size = largest_run(ents, keep)
         b1 = send(s, f'HEX {size:X} MB2-FIT U. DECIMAL', 30)
         b2 = send(s, f'HEX {size + 0x10000:X} MB2-FIT U. DECIMAL', 30)
         line = f'MB2: REFUSED: no type-1 run holds the module (size {size + 0x10000:08X})'
         ok21b = (bool(ents) and read and size > 0 and last_num(b1) == '%X' % start
                  and last_num(b2) == '0' and line in b2)
-        d21b = (f'(map {len(ents)} entries, keep-outs read {read}, largest run {start:08X}+{size:X}; '
+        d21b = (f'(map {len(ents)} entries, keep-outs read {read}, WC-BASE {wcb}, largest run {start:08X}+{size:X}; '
                 f'{b1.strip()[-60:]!r}; {b2.strip()[-120:]!r})')
         # AG3: REGION keeps off the module; MAP-BASE at its usual slot
         b = send(s, 'ONLY FORTH DEFINITIONS HEX 900000 10000 S" PROBE" REGION U. '

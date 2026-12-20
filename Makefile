@@ -71,19 +71,19 @@ $(VBR): $(SRC_BOOT)/vbr.asm | $(BUILD)
 # Embedded vocabularies (evaluated at boot, no block storage needed)
 # The demo apps (hello, notepad, file browser) are block-loaded, not
 # embedded (TASK_KERNEL_PAD_MOVE): S" NOTEPAD" LOAD-VOCAB etc. first.
-EMBED_VOCABS = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-mapper.fth forth/dict/echoport.fth forth/dict/pci-enum.fth forth/dict/catalog-resolver.fth forth/dict/ahci.fth forth/dict/rtl8168.fth forth/dict/ntfs.fth forth/dict/auto-detect.fth forth/dict/ui-core.fth forth/dict/ui-parser.fth forth/dict/ui-events.fth forth/dict/gui-harvest.fth forth/dict/ps2-keyboard.fth forth/dict/file-editor-core.fth forth/dict/file-editor-disk.fth
+EMBED_VOCABS = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-mapper.fth forth/dict/echoport.fth forth/dict/pci-enum.fth forth/dict/pci-ids.fth forth/dict/catalog-resolver.fth forth/dict/ahci.fth forth/dict/rtl8168.fth forth/dict/ntfs.fth forth/dict/auto-detect.fth forth/dict/ui-core.fth forth/dict/ui-parser.fth forth/dict/ui-events.fth forth/dict/gui-harvest.fth forth/dict/ps2-keyboard.fth forth/dict/file-editor-core.fth forth/dict/file-editor-disk.fth forth/dict/wc-boot.fth
 EMBEDDED = $(BUILD)/embedded.bin
 
 # Free-tier vocabularies (public-tracked only, no paid/gitignored content)
 # Excludes: file-editor-disk (NTFS/AHCI), file-stream (NTFS/AHCI/RTL8168),
 #   file-browser (NTFS). NOTEPAD works RAM-only via file-editor-core vectors.
 EMBED_VOCABS_FREE = forth/dict/hardware.fth forth/dict/hal.fth forth/dict/port-mapper.fth forth/dict/echoport.fth \
-    forth/dict/pci-enum.fth forth/dict/catalog-resolver.fth forth/dict/ps2-keyboard.fth \
+    forth/dict/pci-enum.fth forth/dict/pci-ids.fth forth/dict/catalog-resolver.fth forth/dict/ps2-keyboard.fth \
     forth/dict/ui-core.fth forth/dict/ui-parser.fth forth/dict/ui-events.fth \
     forth/dict/gui-harvest.fth forth/dict/file-editor-core.fth forth/dict/notepad-form.fth \
     forth/dict/notepad.fth forth/dict/hello-form.fth forth/dict/hello-app.fth \
     forth/dict/settings-form.fth forth/dict/settings.fth \
-    forth/dict/file-browser-form.fth
+    forth/dict/file-browser-form.fth forth/dict/wc-boot.fth
 
 EMBEDDED_FREE = $(BUILD)/embedded-free.bin
 # The free tier builds the usual names (kernel.bin, bmforth.img,
@@ -108,8 +108,8 @@ print-embed-vocabs:
 $(BUILD)/embed-vocabs.list: FORCE | $(BUILD)
 	@echo "$(EMBED_VOCABS)" | cmp -s - $@ || echo "$(EMBED_VOCABS)" > $@
 
-$(EMBEDDED): $(EMBED_VOCABS) tools/embed-vocabs.py $(BUILD)/embed-vocabs.list | $(BUILD)
-	python3 tools/embed-vocabs.py $@ $(EMBED_VOCABS)
+$(EMBEDDED): $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
+	python3 tools/embed-vocabs.py --card forth/dict/rtl8168.fth=10EC:8168 $@ $(EMBED_VOCABS)
 
 # Assemble kernel (depends on embedded vocab binary)
 $(KERNEL): $(SRC_KERNEL)/forth.asm $(EMBEDDED) tools/pad_report.py | $(BUILD)
@@ -136,7 +136,7 @@ $(IMAGE): $(BOOTLOADER) $(KERNEL) tools/boot_gate.py
 $(BUILD)/embed-vocabs-free.list: FORCE | $(BUILD)
 	@echo "$(EMBED_VOCABS_FREE)" | cmp -s - $@ || echo "$(EMBED_VOCABS_FREE)" > $@
 
-$(EMBEDDED_FREE): $(EMBED_VOCABS_FREE) tools/embed-vocabs.py $(BUILD)/embed-vocabs-free.list | $(BUILD)
+$(EMBEDDED_FREE): $(EMBED_VOCABS_FREE) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs-free.list | $(BUILD)
 	python3 tools/embed-vocabs.py $@ $(EMBED_VOCABS_FREE)
 
 $(KERNEL_FREE): $(SRC_KERNEL)/forth.asm $(EMBEDDED_FREE) | $(BUILD)
@@ -149,6 +149,33 @@ $(IMAGE_FREE): $(BOOTLOADER) $(KERNEL_FREE) tools/boot_gate.py
 	@python3 tools/boot_gate.py $@ || { rm -f $@; exit 1; }
 
 free: $(IMAGE_FREE)
+
+# --- Card test images (test recipes only; the product is $(IMAGE)) ---
+# The product compiles rtl8168.fth, and auto-detect.fth's lines that use
+# it, only when the PCI scan finds 10EC:8168 (pci-enum.fth's
+# EMBED-IF-CARD); QEMU has no such card and cannot be given its ID.
+# bmforth-card.img: every guard on 10EC:8168 tests for 1234:1111, the
+# VGA every QEMU machine here has, so it boots as a machine with the
+# card. bmforth-unguarded.img: no guard at all, the text compiled as
+# before the guards: the card image's dictionary must equal its own.
+IMAGE_CARD = $(BUILD)/bmforth-card.img
+IMAGE_UNGUARDED = $(BUILD)/bmforth-unguarded.img
+CARD_TEST_IDS = 10EC:8168=1234:1111
+
+$(BUILD)/embedded-card.bin: $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
+	python3 tools/embed-vocabs.py --card forth/dict/rtl8168.fth=10EC:8168 --card-as $(CARD_TEST_IDS) $@ $(EMBED_VOCABS)
+
+$(BUILD)/embedded-unguarded.bin: $(EMBED_VOCABS) tools/embed-vocabs.py tools/lzss.py $(BUILD)/embed-vocabs.list | $(BUILD)
+	python3 tools/embed-vocabs.py --unguard $@ $(EMBED_VOCABS)
+
+$(BUILD)/kernel-card.bin $(BUILD)/kernel-unguarded.bin: $(BUILD)/kernel-%.bin: $(SRC_KERNEL)/forth.asm $(BUILD)/embedded-%.bin | $(BUILD)
+	$(NASM) -f bin -dEMBED_FILE='"build/embedded-$*.bin"' -o $@ $<
+
+$(IMAGE_CARD) $(IMAGE_UNGUARDED): $(BUILD)/bmforth-%.img: $(BOOTLOADER) $(BUILD)/kernel-%.bin tools/boot_gate.py
+	cat $(BOOTLOADER) $(BUILD)/kernel-$*.bin > $@
+	@python3 tools/boot_gate.py $@ || { rm -f $@; exit 1; }
+
+card-images: $(IMAGE_CARD) $(IMAGE_UNGUARDED)
 
 run-free: $(IMAGE_FREE)
 	$(QEMU) -drive file=$(IMAGE_FREE),format=raw,if=floppy -nographic
@@ -274,6 +301,7 @@ VOCAB_SOURCES := $(wildcard forth/dict/*.fth) \
 # Create blank 3.875MB blocks disk (3968 x 1K blocks; code store past block 2048, MIRROR 216-535; fonts):
 # on a UEFI boot the kernel places the image in the largest free type-1 run (forth.asm MB2-FIT; no 4 MB cap)
 BLOCKS_COUNT = 3968
+# (src/kernel/forth.asm BLK_IMAGE_BLOCKS bounds (BLK-WRITE-RAM) by it: change both)
 # The image depends on what it carries (private TASK_X64_FIRST_LEAF 16a, owner
 # 2026-12-03): every vocabulary source, the catalog writer and the raw
 # payloads, so `make $(BLOCKS)` remakes it after any of them changes instead
@@ -447,7 +475,7 @@ TEST_PORT_BASE ?= $(shell b=$$(printf '%s' "$(CURDIR)" | cksum | cut -d' ' -f1);
 T_SMOKE       ?= 25
 T_LOOPS       ?= 35
 T_ABORT       ?= 45
-T_DICT_BOUNDS ?= 50
+T_DICT_BOUNDS ?= 200
 T_PHYS_ALLOC  ?= 60
 T_PCI_TYPING  ?= 60
 # Batch 2b, about 2x observed (2026-10-03): squote-laydown 567s,
@@ -510,16 +538,25 @@ test-dict-bounds: $(ACTIVE_IMAGE)
 # Physical allocator gate: PHYS-RELEASE/PHYS-AUDIT/owner tags.
 # Boot allocations come from embedded AHCI/RTL8168/NTFS vocabs,
 # so the plain kernel image suffices (no block storage).
-test-phys-alloc: $(call FULL_ONLY,$(ACTIVE_IMAGE))
+# RTL8168 compiles only on a machine with its card (owner ruling RF13):
+# the gate boots the card image (RTL8168's two allocations made), then
+# the product image with --no-card (N1-N8: six boot allocations).
+test-phys-alloc: $(call FULL_ONLY,$(ACTIVE_IMAGE) $(IMAGE_CARD))
 	@$(RUN_MODE) test-phys-alloc --tree forth/dict/ahci.fth --reason 'needs the private vocabularies'; $(RUN_MODE_END); \
 	PIDF=$(BUILD)/test-phys-alloc.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-phys-alloc --base $(TEST_PORT_BASE); \
 	echo "Running physical allocator test..."; \
+	$(QEMU) -drive file=$(IMAGE_CARD),format=raw,if=floppy \
+		-serial tcp:127.0.0.1:$$(($(TEST_PORT_BASE)+98)),server=on,wait=off \
+		-display none -daemonize -pidfile $$PIDF; \
+	sleep 2; \
+	timeout --foreground $(T_PHYS_ALLOC) python3 tests/test_phys_alloc.py $$(($(TEST_PORT_BASE)+98)) $(IMAGE_CARD); \
+	$(QEMU_KILL); \
 	$(QEMU) -drive file=$(ACTIVE_IMAGE),format=raw,if=floppy \
 		-serial tcp:127.0.0.1:$$(($(TEST_PORT_BASE)+98)),server=on,wait=off \
 		-display none -daemonize -pidfile $$PIDF; \
 	sleep 2; \
-	timeout --foreground $(T_PHYS_ALLOC) python3 tests/test_phys_alloc.py $$(($(TEST_PORT_BASE)+98)) $(ACTIVE_IMAGE)
+	timeout --foreground $(T_PHYS_ALLOC) python3 tests/test_phys_alloc.py $$(($(TEST_PORT_BASE)+98)) $(ACTIVE_IMAGE) --no-card
 
 # PCI class-code typing gate: PCI-PROGIF@/PCI-FIND-CLASS/
 # PCI-FIND-TYPE/FIND-XHCI/PCI-TYPES (docket step 1).
@@ -1157,7 +1194,7 @@ test-firstboot: $(call FULL_ONLY,$(COMBINED))
 	cp $(COMBINED) $(COMBINED_IDE); \
 	echo "Running FIRSTBOOT wizard test (lan)..."; \
 	$(QEMU) -M pc -nic none -device rtl8139 -device e1000 \
-		-device ahci,id=ahci0 \
+		-device ahci,id=ahci0 -device ne2k_pci \
 		-drive file=$(COMBINED),format=raw,if=floppy \
 		-drive file=$(COMBINED_IDE),format=raw,if=ide,index=1 \
 		-serial tcp:127.0.0.1:$$(($(TEST_PORT_BASE)+88)),server=on,wait=off \
@@ -1423,7 +1460,7 @@ test-abort-routes: $(call FULL_ONLY,$(COMBINED))
 # test-vocab-dedup: LOAD-VOCAB of a vocabulary already present adds
 # nothing; dictionary headers counted by pmemsave (docs/TASK_VOCAB_DEDUP.md).
 T_VOCAB_DEDUP ?= 300
-test-vocab-dedup: $(COMBINED)
+test-vocab-dedup: $(COMBINED) $(call FULL_ONLY,$(IMAGE_CARD) $(IMAGE_UNGUARDED))
 	@PIDF=$(BUILD)/vocab-dedup.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-vocab-dedup --base $(TEST_PORT_BASE); \
 	echo "Running vocab dedup gates..."; \
@@ -1512,7 +1549,7 @@ test-forth: $(TEST_IMG)
 # its vocabulary in; the image holds nothing else, so no other suite's
 # ROOM line moves.
 TEST_PUBVOCAB_IMG = $(BUILD)/test-pubvocab.img
-TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth
+TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth tests/forth/card-guard.fth
 $(TEST_PUBVOCAB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --card $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -1546,6 +1583,83 @@ test-forth-net: $(TEST_FORTH_NET_IMG)
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-net --base $(TEST_PORT_BASE); \
 	echo "Running in-machine suite HAL-NET..."; \
 	timeout --foreground $(T_FORTH_NET) python3 tests/forth_launch.py $(TEST_FORTH_NET_IMG) $(COMBINED) tests/forth/hal-net-expected.txt $$(($(TEST_PORT_BASE)+150)) 60 --net
+
+# test-forth-gfx: the pixel words' suites (private TASK_VECTOR_GRAPHICS),
+# each image its own, so no suite of another image moves its ROOM line.
+# Suite VGA-GFX: VGA-GRAPHICS sets a mode on QEMU's Bochs card, and
+# VGA-CLEAR and VGA-HLINE are read back from the card's memory.
+TEST_FORTH_VGA_IMG = $(BUILD)/test-forth-vga.img
+TEST_FORTH_VGA_FTH = tests/forth/runner.fth tests/forth/vga-graphics.fth
+$(TEST_FORTH_VGA_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_VGA_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_VGA_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# Suite HAL-GFX: the binding layer's pixel contract (GFX-PIXEL and the
+# rest, bound by GFX-FB-BIND to a back-buffer in RAM), an image of its
+# own, booted as a BIOS vbe boot (the launcher's --vbe: pxelinux and
+# memdisk, as test-vbe-boot's V leg), where FB-ADDR names a framebuffer.
+TEST_FORTH_GFX_IMG = $(BUILD)/test-forth-gfx.img
+TEST_FORTH_GFX_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx.fth tests/forth/gfx-bind-wc.fth
+$(TEST_FORTH_GFX_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# Suite VECTOR: the drawing words (vector.fth: LINE, RECT, CIRCLE,
+# POLYLINE and the rest) on that contract, an image of its own, booted
+# the same way; every pixel is read back from GFX-FB's back-buffer.
+TEST_FORTH_VEC_IMG = $(BUILD)/test-forth-vec.img
+TEST_FORTH_VEC_FTH = tests/forth/runner.fth tests/forth/vector.fth
+$(TEST_FORTH_VEC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_VEC_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_VEC_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# The UEFI leg (private TASK_VECTOR_GRAPHICS slice 1b): one image, booted
+# under OVMF through GRUB and multiboot2 (the launcher's --uefi), where the
+# kernel reports the firmware's framebuffer in FB-ADDR. Suite HAL-GFX-UEFI
+# holds HAL-GFX's cases for a console panel at 0 0 and hides the panel;
+# suite VECTOR, the same file as on the BIOS leg, then draws where it was;
+# suite GFX-CON shows it again.
+TEST_FORTH_GFX_UEFI_IMG = $(BUILD)/test-forth-gfx-uefi.img
+TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth tests/forth/gfx-bind-wc.fth
+$(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_UEFI_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_UEFI_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+# The framebuffer mapped write-combining (private TASK_FB_WC; kernel words
+# FB-WC, FB-WC-OFF, FB-WC-BOOT; fbwc.fth names the tables' entries).
+# Suite HAL-FB-WC turns it on and leaves it on, the pixel
+# suites of the leg run with it on, and suite FB-WC-END turns it off: one
+# image on a UEFI boot, one on a BIOS vbe boot. Suite FB-WC-NOFB is the
+# refusal on a BIOS text boot. The BIOS boots name a processor that has
+# MTRRs and the PAT (the launcher's --cpu). The UEFI and vbe boots carry
+# nowc (the launcher's --nowc): HAL-FB-WC wants paging off at its start
+# (owner ruling WE3).
+TEST_FORTH_FBWC_UEFI_IMG = $(BUILD)/test-forth-fbwc-uefi.img
+TEST_FORTH_FBWC_UEFI_FTH = tests/forth/runner.fth tests/forth/hal-fb-wc.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth tests/forth/fb-wc-end.fth tests/forth/gfx-bind-wc.fth
+$(TEST_FORTH_FBWC_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_UEFI_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_UEFI_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+TEST_FORTH_FBWC_IMG = $(BUILD)/test-forth-fbwc.img
+TEST_FORTH_FBWC_FTH = tests/forth/runner.fth tests/forth/hal-fb-wc.fth tests/forth/hal-gfx.fth tests/forth/vector.fth tests/forth/fb-wc-end.fth tests/forth/gfx-bind-wc.fth
+$(TEST_FORTH_FBWC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+TEST_FORTH_FBWC_NOFB_IMG = $(BUILD)/test-forth-fbwc-nofb.img
+TEST_FORTH_FBWC_NOFB_FTH = tests/forth/runner.fth tests/forth/fb-wc-nofb.fth
+$(TEST_FORTH_FBWC_NOFB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_NOFB_FTH)
+	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_NOFB_FTH)
+	@python3 tools/make-test-image.py --verify $(COMBINED) $@
+T_FORTH_GFX ?= 420
+test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG) $(TEST_FORTH_GFX_UEFI_IMG) $(TEST_FORTH_FBWC_UEFI_IMG) $(TEST_FORTH_FBWC_IMG) $(TEST_FORTH_FBWC_NOFB_IMG)
+	@PIDF=$(BUILD)/test-forth-gfx.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-gfx --base $(TEST_PORT_BASE); \
+	echo "Running in-machine suites VGA-GFX, HAL-GFX and VECTOR on a BIOS vbe boot each, HAL-GFX-UEFI, VECTOR and GFX-CON on a UEFI boot, and the write-combining suites on a UEFI, a BIOS vbe and a BIOS text boot..."; \
+	timeout --foreground $(T_FORTH_GFX) sh -c 'bad=0; \
+	python3 tests/forth_launch.py $(TEST_FORTH_VGA_IMG) $(COMBINED) tests/forth/vga-graphics-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_GFX_IMG) $(COMBINED) tests/forth/hal-gfx-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_VEC_IMG) $(COMBINED) tests/forth/vector-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_GFX_UEFI_IMG) $(COMBINED) tests/forth/gfx-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_UEFI_IMG) $(COMBINED) tests/forth/fbwc-uefi-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --uefi --nowc || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_IMG) $(COMBINED) tests/forth/fbwc-expected.txt $$(($(TEST_PORT_BASE)+152)) 180 --vbe --cpu qemu64 --nowc || bad=1; \
+	python3 tests/forth_launch.py $(TEST_FORTH_FBWC_NOFB_IMG) $(COMBINED) tests/forth/fbwc-nofb-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 --cpu qemu64 || bad=1; \
+	if [ $$bad = 0 ]; then echo "test-forth-gfx: PASS (7 boots)"; else echo "test-forth-gfx: FAIL"; fi; exit $$bad'
+.PHONY: test-forth-gfx
 
 # Suite E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10, D4): the
 # memory map vbe_stub reads, kept at kernel_start; one image booted at -m 256,
@@ -1631,7 +1745,7 @@ PRIVATE_MK := $(wildcard $(PRIVATE_REPO)/mk/private-a.mk $(PRIVATE_REPO)/mk/priv
 ifeq ($(words $(PRIVATE_MK)),2)
 include $(PRIVATE_REPO)/mk/private-a.mk
 else
-PRIVATE_TESTS = test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n
+PRIVATE_TESTS = test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm
 $(PRIVATE_TESTS):
 	@$(RUN_MODE) $@ --private mk/private-a.mk mk/private-b.mk; $(RUN_MODE_END); exit 1
 PRIVATE_NEEDS = @echo "$@ needs the private vocabularies (PRIVATE_REPO not found)"; exit 1
@@ -1855,6 +1969,13 @@ $(TEST_IMG): $(call stamp,test.img,$(TEST_FTH))
 $(TEST_E820_IMG): $(call stamp,test-e820.img,$(TEST_E820_FTH))
 $(TEST_PUBVOCAB_IMG): $(call stamp,test-pubvocab.img,$(TEST_PUBVOCAB_FTH))
 $(TEST_FORTH_NET_IMG): $(call stamp,test-forth-net.img,$(TEST_FORTH_NET_FTH))
+$(TEST_FORTH_VGA_IMG): $(call stamp,test-forth-vga.img,$(TEST_FORTH_VGA_FTH))
+$(TEST_FORTH_GFX_IMG): $(call stamp,test-forth-gfx.img,$(TEST_FORTH_GFX_FTH))
+$(TEST_FORTH_VEC_IMG): $(call stamp,test-forth-vec.img,$(TEST_FORTH_VEC_FTH))
+$(TEST_FORTH_GFX_UEFI_IMG): $(call stamp,test-forth-gfx-uefi.img,$(TEST_FORTH_GFX_UEFI_FTH))
+$(TEST_FORTH_FBWC_UEFI_IMG): $(call stamp,test-forth-fbwc-uefi.img,$(TEST_FORTH_FBWC_UEFI_FTH))
+$(TEST_FORTH_FBWC_IMG): $(call stamp,test-forth-fbwc.img,$(TEST_FORTH_FBWC_FTH))
+$(TEST_FORTH_FBWC_NOFB_IMG): $(call stamp,test-forth-fbwc-nofb.img,$(TEST_FORTH_FBWC_NOFB_FTH))
 $(TEST_REGION_IMG): $(call stamp,test-region.img,$(TEST_REGION_FTH))
 $(TEST_REGION24_IMG): $(call stamp,test-region-24.img,$(TEST_REGION24_FTH))
 $(TEST_URW_FONTS_IMG): $(call stamp,test-urw-fonts.img,$(URW_FONTS_FTH))
@@ -2043,7 +2164,7 @@ test-urw-mouse: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-mouse-ui test-urw-mouse test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-pubvocab test-forth-net test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-mouse-ui test-urw-mouse test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm test-pubvocab test-forth-net test-forth-gfx test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per

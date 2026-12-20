@@ -667,6 +667,45 @@ if BACKSTOP0:
     recover_state()
     unwind()
     check('interpreter alive after in-loop refusal', alive())
+    # The same guard against a LENT region's limit (the kernel's two
+    # bound cells, DICT-HOME; test_dict_bounds.py Test 6 has the other
+    # sites).  RGS is 128 bytes inside the dictionary: a guard still
+    # comparing with the assembled DICT_LIMIT would lay the 150
+    # characters through RGS's end and the cell after it.  One leg per
+    # string compiler; each refusal's ABORT gives the region back.
+    print("\nBackstop0: the in-loop guard reads the lent region's "
+          "limit (x3 words)")
+    for line in (
+            'HEX',
+            ': RG-LEND ( lo hi -- ) DICT-HOME >R LATEST @ R@ 0C + !',
+            'CURRENT @ DUP R@ 10 + ! @ R@ 14 + ! HERE @ R@ 8 + !',
+            'R@ 4 + ! DUP R> ! HERE ! ;',
+            'CREATE RGS 80 ALLOT  5A5A5A5A ,  RGS 80 + CONSTANT RGSE',
+            'DECIMAL'):
+        send(line, 1.0)
+    hl, _ = here()
+    ll, _ = val('LATEST @')
+    for word in ('S"', '."', 'ABORT"'):
+        r = send(f'DECIMAL RGS RGSE RG-LEND : RG-S {word} '
+                 f'{"x" * 150}" ;', 2.0)
+        b = body_of(r)
+        check(f'{word} in a lent region: in-loop guard refused with '
+              f'DICT FULL', 'DICT FULL' in b, repr(b.strip()[-90:]))
+        recover_state()
+        lent, _ = val('HEX 280DC @ DECIMAL')
+        past, _ = val('RGSE @')
+        hh, _ = here()
+        l2, _ = val('LATEST @')
+        lo, _ = val('DICT-HOME @')
+        hi, _ = val('DICT-HOME 4 + @')
+        check(f'{word}: the cell past the region untouched, the region '
+              f'given back, HERE, LATEST and bounds as before',
+              past == 0x5A5A5A5A and lent == 0 and hh == hl and
+              l2 == ll and lo == 0x30000 and hi == CEILING,
+              f'past={hx(past)} lent={lent!r} HERE={hx(hh)} want '
+              f'{hx(hl)} LATEST={hx(l2)} want {hx(ll)} '
+              f'bounds={hx(lo)},{hx(hi)}')
+    check('interpreter alive after the lent-region legs', alive())
     print(f'\nPassed: {PASS}/{PASS + FAIL}')
     s.close()
     sys.exit(0 if FAIL == 0 else 1)

@@ -6,7 +6,9 @@ image booted by BIOS (floppy + IDE blocks), two boots.
 
   Boot A, ne2k_pci (mac 52:54:00:12:34:56) on a dgram netdev, QEMU's
   filter-dump writing every frame to a pcap:
-  A0  NE2000 block-loads; HAL-LIST before init: NET-SEND -> unbound.
+  A0  NE2000 and RTL8168 block-load (RTL8168 is compiled at boot only
+      with its card, which QEMU has not); HAL-LIST before init:
+      NET-SEND -> unbound.
   A1  NE2K-INIT prints `NET-SEND -> NE2K-NET-SEND`; HAL-LIST shows its XT.
   A2  a 64-byte frame (broadcast, the card's MAC, type 88B5, bytes 0E-3F)
       through NET-SEND: ior 0; the pcap holds exactly those 64 bytes.
@@ -119,6 +121,9 @@ s, pf, p = boot('nic', ['-netdev', f'dgram,id=u1,local.type=inet,local.host=127.
 iors = {}
 try:
     b0 = send(s, 'S" NE2000" LOAD-VOCAB', 90)
+    # RTL8168 is compiled at boot only on a machine with its card
+    # (owner ruling RF13); QEMU has none, so A5 loads it from blocks.
+    b0 += send(s, 'S" RTL8168" LOAD-VOCAB', 90)
     hb = send(s, 'ONLY FORTH DEFINITIONS ALSO HAL HAL-LIST')
     check('A0 NE2000 block-loads; NET-SEND -> unbound before init',
           not re.search(r'\S+ \?', b0) and hal_rows(hb).get('NET-SEND') == 'unbound',
@@ -162,6 +167,7 @@ try:
     h1 = send(s, 'ONLY FORTH DEFINITIONS ALSO HAL HAL-LIST')
     check('N1 no NIC: NET-SEND -> unbound', hal_rows(h1).get('NET-SEND') == 'unbound', f'({hal_rows(h1)})')
     send(s, 'S" NE2000" LOAD-VOCAB', 90)
+    send(s, 'S" RTL8168" LOAD-VOCAB', 90)     # as in boot A (RF13)
     bn = send(s, 'ONLY FORTH DEFINITIONS ALSO HAL ALSO NE2000 NE2K-INIT', 30)
     br = send(s, 'ALSO RTL8168 RTL8168-INIT PREVIOUS', 30)
     h2 = send(s, 'HAL-LIST')

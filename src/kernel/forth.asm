@@ -21,7 +21,8 @@
 ;
 ; Memory Map:
 ;   0x00000500 - Free conventional memory (data stack grows into here)
-;   0x00007C00 - Data stack top (grows down into free memory)
+;   0x00007000 - Data stack top (grows down into free memory)
+;   0x00007C00 - Boot sector (its real-mode stack below it, before the kernel)
 ;   0x00007E00 - Kernel start (loaded by bootloader, 64KB)
 ;   0x00017E00 - Kernel end
 ;   0x00020000 - Return stack (grows down)
@@ -45,7 +46,14 @@ KERNEL_ORG          equ 0x7E00
 ; ============================================================================
 
 ; Stack locations
-DATA_STACK_TOP      equ 0x7C00      ; Below kernel, in free conventional memory
+; The data stack is empty at 0x7000, a page boundary: its first push lands
+; in the 4 KB page below the one that holds the boot sector (0x7C00) and the
+; kernel's first 512 bytes.  It was 0x7C00 to 2026-12-18: QEMU's software
+; emulator takes its slow path for every store into a page that holds code
+; it has translated, so every push paid (private TASK_SHA256_SPEED: SHA256
+; of 64 KB 633 ticks, 13 with only this changed).  0x7000-0x7BFF is unused
+; after boot.  marker-check.fth's stack scan holds the same number.
+DATA_STACK_TOP      equ 0x7000
 ; Return stack region: padded-kernel-end..RETURN_STACK_TOP
 ; (0x23E00-0x28000, 16.5KB).  The floor is ORG + KERNEL_PADDED_SIZE
 ; -- one fact, not restated as a second constant.  (The previous
@@ -130,6 +138,25 @@ VAR_BLOCK_LOADING   equ 0x2804C     ; Flag: 1 = LOAD just set up a block (skip f
 ; The cap is derived from WHERE VAR_TIB points (inside the block
 ; buffer pool = BLOCK_SIZE, anywhere else = effectively unbounded),
 ; which cannot be punned.
+; Compile into a given region.  Every bound check on HERE reads two
+; cells, the floor and the limit (exclusive): DICT_START and DICT_LIMIT
+; unless a region is lent.  The seven cells from VAR_DICT_LO (DICT-HOME
+; leaves their address):
+;   +0 floor  +4 limit
+;   +8 HERE as it was when the region was lent; 0 = none lent
+;   +12 LATEST then, +16 the current vocabulary's cell, +20 its value
+;   +24 ESI when a lent region was last given back.  When a bound
+;       refusal's abort gave it back, that is the refusal's message in
+;       this image (dict_full_msg, dict_under_msg, string_unterm_msg):
+;       dict_refuse_ and abort_common keep ESI up to dict_home_.  After
+;       any other abort, or DICT-HOME, it is no such address
+; To lend [lo, hi): DICT-HOME, store +12, +16 and +20, then +8, then the
+; bounds, then lo to HERE.  To give it back: DICT-HOME.  ABORT gives it
+; back too.  While one is lent MARKER refuses, and so does a marker
+; that is run (MARKER-CHECK).
+VAR_DICT_LO         equ 0x280D4
+VAR_DICT_HI         equ 0x280D8
+VAR_DICT_HERE0      equ 0x280DC
 VAR_STR_CAP         equ 0x28050     ; Source cap for one string parse (BLOCK_SIZE or 0x7FFFFFFF)
 
 ; Block buffer management
@@ -161,6 +188,7 @@ BLK_HEADER_SIZE     equ 12
 BLK_BUF_FLAG_VALID  equ 1
 BLK_BUF_FLAG_DIRTY  equ 2
 BLOCK_SIZE          equ 1024        ; 1KB per Forth block
+BLK_IMAGE_BLOCKS    equ 3968        ; blocks in the image = Makefile BLOCKS_COUNT (change both)
 
 ; Kernel image size — single source of truth.
 ; Must match boot.asm KERNEL_SECTORS * 512 and the padding directive
@@ -387,7 +415,8 @@ KERNEL_DATA_SEL equ 0x10
 ; BIOS offers at 8/15/16/24/32 bpp (VBE-DEPTHS) -- what to report when
 ; no usable mode exists.
 ; VBE-STATUS: 0 not requested, 1 set, 2 4F00h failed, 3 no suitable mode,
-;             4 4F02h failed.
+;             4 4F02h failed, 5 no VBE call: a multiboot2 boot whose
+;             firmware framebuffer is in the FB- cells (fb_report).
 VBE_CELLS        equ 0x280BC
 VBE_CELLS_SEG    equ 0x2800              ; real-mode segment for the cells
 VBE_SCRATCH_SEG  equ 0x2820              ; 0x28200 VbeInfoBlock, 0x28400 ModeInfoBlock
@@ -397,6 +426,7 @@ VBE_ST_SET       equ 1
 VBE_ST_NOINFO    equ 2
 VBE_ST_NOMODE    equ 3
 VBE_ST_SETFAIL   equ 4
+VBE_ST_FIRMWARE  equ 5               ; multiboot2: the firmware's framebuffer, no VBE call
 ; E820 (private TASK_X64_FIRST_LEAF 67, owner 2026-12-10): vbe_stub reads the
 ; BIOS memory map into the block buffers past its own scratch, framed as a
 ; multiboot2 memory map tag (type 6, size, entry_size 24, version 0; an
@@ -479,6 +509,33 @@ vbe_stub:
     cmp dword [es:si], 0x5446426D         ; "mBFT"
     jne .done
     les di, [es:si + 52]                  ; mdi cmdline (far pointer)
+    push es
+    push di
+    mov cx, 256
+    mov dl, ' '
+.nscan:                                   ; the word nowc: boot_nowc
+    mov al, [es:di]
+    test al, al
+    jz .ndone
+    cmp dl, ' '
+    jne .nnext
+    cmp dword [es:di], 'nowc'
+    jne .nnext
+    mov ah, [es:di + 4]
+    test ah, ah
+    jz .nw
+    cmp ah, ' '
+    jne .nnext
+.nw:
+    mov byte [boot_nowc], 1
+    jmp .ndone
+.nnext:
+    mov dl, al
+    inc di
+    loop .nscan
+.ndone:
+    pop di
+    pop es
     mov cx, 256                           ; scan bound
     mov dl, ' '                           ; previous character
 .scan:
@@ -651,6 +708,7 @@ VBE_NPREFS equ ($ - vbe_prefs) / 4
 vbe_fresh:  db 0                          ; 1 = this boot's stub wrote VBE_CELLS
 e820_fresh: db 0                          ; 1 = this boot's stub read an E820 map
 vbe_nmodes: db 0                          ; usable modes recorded in vbe_modes
+boot_nowc:  db 0                          ; 1 = the command line said nowc
 vbe_depth_bpp: db 8, 15, 16, 24, 32
 vbe_depths: db 0, 0, 0, 0, 0              ; LFB graphics modes offered per depth
     align 4
@@ -696,6 +754,7 @@ kernel_start:
     cld
     rep stosd
 .vbe_fresh:
+    call fb_report                  ; multiboot2: the firmware's framebuffer
 
     ; Initialize serial port (COM1) for debugging
     call init_serial
@@ -732,6 +791,8 @@ kernel_start:
     mov dword [VAR_ABORT_HOOK], 0
     mov dword [VAR_ABORT_BUSY], 0
     mov dword [VAR_DEF_HERE], 0
+    mov ebx, VAR_DICT_LO
+    call dict_home_.bounds
     ; Block read vector: persistent reads (PBLK-READ) mirror the write
     ; vector. Disk boot: ATA reader. Memdisk boot: loud-fail stub — a
     ; persistent read must NOT fall back to the RAM copy (silent-stale
@@ -840,7 +901,7 @@ kernel_start:
     ; Push return frame on Forth return stack (LIFO order matching block_exhausted pop)
     ; block_exhausted pops: TIB, TOIN, BLK, ESI
     sub ebp, 4
-    mov dword [ebp], cold_start     ; ESI: return to interactive loop after eval
+    mov dword [ebp], embed_end_thread ; ESI: the stream's end (embed_end), then the interactive loop
     sub ebp, 4
     mov dword [ebp], 0              ; BLK: restore to 0 (interactive mode)
     sub ebp, 4
@@ -849,7 +910,8 @@ kernel_start:
     mov dword [ebp], TIB_START      ; TIB: restore to serial input buffer
 
     ; Redirect interpreter to embedded source
-    mov dword [VAR_TIB], embed_data
+    call embed_expand               ; the stream, unpacked at the dictionary's top; VAR_TIB at it
+    times 5 nop                     ; with the call, the 10 bytes of the instruction that was here
     mov dword [VAR_TOIN], 0
     mov dword [VAR_BLK], 1          ; Nonzero: prevents interactive read_line
     mov dword [VAR_BLOCK_LOADING], 1 ; Skip first exhaustion check
@@ -1070,6 +1132,13 @@ mb2_entry:
     pop edi
 .tag_more:
     mov eax, [esi]
+    cmp eax, 1                          ; the command line
+    jne .not_cmd
+    push esi
+    add esi, 8
+    call wc_cmd
+    pop esi
+.not_cmd:
     cmp eax, 3
     jne .next
     cmp dword [mb2_mod_end], 0
@@ -1226,6 +1295,26 @@ fb_setup:
     call mb2_hex
     mov esi, mb2_msg_close
     jmp .say
+
+; fb_report (private TASK_VECTOR_GRAPHICS slice 1b, ruling V2a), from
+; kernel_start after it has zeroed the cells: GRUB's framebuffer (tag 8:
+; 32 bpp, direct RGB, below 4 GiB) into the cells FB-ADDR FB-PITCH FB-W
+; FB-H FB-BPP read.  fb_addr is 0 here on every BIOS boot (fb_vbe_setup
+; runs later).  VBE-STATUS is VBE_ST_FIRMWARE, never VBE_ST_SET:
+; fb_vbe_setup starts the BIOS console panel on FB-BPP 32 with
+; VBE_ST_SET.  VBE-MODE, VBE-OFFERED and VBE-VERSION stay 0: no VBE call
+; was made.
+fb_report:
+    cmp dword [fb_addr], 0
+    je .ret
+    mov esi, fb_addr                    ; fb_addr fb_pitch fb_width fb_height,
+    mov edi, VBE_CELLS + 4              ; in FB-ADDR FB-PITCH FB-W FB-H order
+    mov ecx, 4
+    cld
+    rep movsd
+    mov word [VBE_CELLS + 20], 32 | VBE_ST_FIRMWARE << 8
+.ret:
+    ret
 
 ; mb2_copy: ESI -> a tag, EDX = the payload's offset in it; copy at most
 ; ECX bytes of the payload to EDI.  Returns ECX = bytes copied.  Keeps ESI
@@ -2014,6 +2103,16 @@ DEFCODE "2-", DECR2, 0
     sub dword [esp], 2
     NEXT
 
+; 2* ( n -- n*2 )  2/ ( n -- n/2 ) Forth-83: 2/ is an arithmetic shift,
+; so it floors (-1 2/ is -1)
+DEFCODE "2*", TWOSTAR, 0
+    shl dword [esp], 1
+    NEXT
+
+DEFCODE "2/", TWOSLASH, 0
+    sar dword [esp], 1
+    NEXT
+
 DEFCODE "4+", INCR4, 0
     add dword [esp], 4
     NEXT
@@ -2245,6 +2344,137 @@ DEFCODE "CMOVE", CMOVE, 0   ; ( src dst count -- )
     rep movsb
     POPRSP esi              ; Restore Forth IP
     NEXT
+
+; SHA256-BLOCK - ( h blk -- ) one SHA-256 compression (FIPS 180-4 6.2.2):
+; h is 8 cells of state, blk 64 message bytes (big-endian words, read in
+; place, any alignment). The state gains the block. The schedule W (64
+; cells) and the working words a..h (8 cells) are a 288-byte frame on the
+; data stack, given back before NEXT. EBP is a working register here: no
+; interrupt handler uses the return stack. (private TASK_SHA256_SPEED:
+; the vocabulary SHA256's compression, forth/dict/sha256.fth.)
+DEFCODE "SHA256-BLOCK", SHA256_BLOCK, 0
+    pop ebx                 ; blk
+    pop edx                 ; h
+    push esi                ; Forth IP
+    push ebp                ; return stack pointer
+    push edx                ; h, read again at the end
+    sub esp, 288
+    mov edi, esp            ; W at edi+0, a..h at edi+256
+    xor ecx, ecx
+.load:
+    mov eax, [ebx+ecx*4]
+    bswap eax
+    mov [edi+ecx*4], eax
+    inc ecx
+    cmp ecx, 16
+    jb .load
+.sched:                     ; W[i] = s1(W[i-2]) + W[i-7] + s0(W[i-15]) + W[i-16]
+    mov eax, [edi+ecx*4-8]
+    mov edx, eax
+    ror eax, 17
+    mov esi, edx
+    ror esi, 19
+    xor eax, esi
+    shr edx, 10
+    xor eax, edx
+    add eax, [edi+ecx*4-28]
+    mov edx, [edi+ecx*4-60]
+    mov esi, edx
+    ror esi, 7
+    mov ebp, edx
+    ror ebp, 18
+    xor esi, ebp
+    shr edx, 3
+    xor esi, edx
+    add eax, esi
+    add eax, [edi+ecx*4-64]
+    mov [edi+ecx*4], eax
+    inc ecx
+    cmp ecx, 64
+    jb .sched
+    mov edx, [esp+288]      ; h
+    xor ecx, ecx
+.init:
+    mov eax, [edx+ecx*4]
+    mov [edi+256+ecx*4], eax
+    inc ecx
+    cmp ecx, 8
+    jb .init
+    xor ecx, ecx
+.round:                     ; T1 in edx, T2 in esi
+    mov eax, [edi+272]      ; e
+    mov edx, eax
+    ror edx, 6
+    mov esi, eax
+    ror esi, 11
+    xor edx, esi
+    ror esi, 14             ; e ror 25
+    xor edx, esi            ; S1(e)
+    mov esi, [edi+276]
+    xor esi, [edi+280]
+    and esi, eax
+    xor esi, [edi+280]      ; Ch(e,f,g)
+    add edx, esi
+    add edx, [edi+284]      ; + h
+    add edx, [sha256_k+ecx*4]
+    add edx, [edi+ecx*4]    ; T1
+    mov eax, [edi+256]      ; a
+    mov esi, eax
+    ror esi, 2
+    mov ebp, eax
+    ror ebp, 13
+    xor esi, ebp
+    ror ebp, 9              ; a ror 22
+    xor esi, ebp            ; S0(a)
+    mov ebp, eax
+    or ebp, [edi+260]
+    and ebp, [edi+264]
+    mov ebx, eax
+    and ebx, [edi+260]
+    or ebp, ebx             ; Maj(a,b,c)
+    add esi, ebp            ; T2
+    mov eax, [edi+280]
+    mov [edi+284], eax      ; h = g
+    mov eax, [edi+276]
+    mov [edi+280], eax      ; g = f
+    mov eax, [edi+272]
+    mov [edi+276], eax      ; f = e
+    mov eax, [edi+268]
+    add eax, edx
+    mov [edi+272], eax      ; e = d + T1
+    mov eax, [edi+264]
+    mov [edi+268], eax      ; d = c
+    mov eax, [edi+260]
+    mov [edi+264], eax      ; c = b
+    mov eax, [edi+256]
+    mov [edi+260], eax      ; b = a
+    add edx, esi
+    mov [edi+256], edx      ; a = T1 + T2
+    inc ecx
+    cmp ecx, 64
+    jb .round
+    mov edx, [esp+288]
+    xor ecx, ecx
+.add:
+    mov eax, [edi+256+ecx*4]
+    add [edx+ecx*4], eax
+    inc ecx
+    cmp ecx, 8
+    jb .add
+    add esp, 292            ; frame and h
+    pop ebp
+    pop esi
+    NEXT
+    align 4
+sha256_k:                   ; FIPS 180-4 4.2.2
+    dd 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+    dd 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+    dd 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+    dd 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+    dd 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+    dd 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+    dd 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+    dd 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
 
 DEFCODE "CMOVE>", CMOVEUP, 0  ; Move from high addresses down
     PUSHRSP esi             ; Save Forth IP
@@ -2533,10 +2763,10 @@ DEFCODE "C,", CCOMMA, 0     ; ( c -- ) Compile byte
     ; below DICT_START -- C, only advances, so its own arithmetic
     ; cannot breach the floor), then ceiling; both BEFORE the
     ; store.
-    cmp edi, DICT_START
+    cmp edi, [VAR_DICT_LO]
     jb dict_under_
-    cmp edi, DICT_LIMIT - 1 ; byte must land below the exclusive
-    ja dict_full_           ; ceiling
+    cmp edi, [VAR_DICT_HI]  ; byte must land below the exclusive
+    jae dict_full_          ; ceiling
     stosb
     mov [VAR_HERE], edi
     NEXT
@@ -2580,13 +2810,13 @@ DEFCODE "ALLOT", ALLOT, 0   ; ( n -- ) Allocate n bytes
     add edx, eax
     test eax, eax
     js .neg
-    cmp edx, DICT_LIMIT
+    cmp edx, [VAR_DICT_HI]
     ja dict_full_
     jmp .store
 .neg:
     cmp edx, [VAR_HERE]     ; a legal dealloc lands BELOW here;
     ja dict_under_          ; above = wrapped past zero
-    cmp edx, DICT_START
+    cmp edx, [VAR_DICT_LO]
     jb dict_under_          ; below the floor
 .store:
     mov [VAR_HERE], edx
@@ -2698,7 +2928,9 @@ DEFCODE "INTERPRET", INTERPRET, 0
     ; recovery-scope statement).
     cmp dword [VAR_STATE], 0
     je .no_dict_backstop
-    cmp dword [VAR_HERE], DICT_LIMIT - DICT_BACKSTOP
+    mov eax, [VAR_HERE]
+    add eax, DICT_BACKSTOP
+    cmp eax, [VAR_DICT_HI]
     ja dict_full_
 .no_dict_backstop:
 
@@ -3563,9 +3795,10 @@ DEFCODE "BOOT-MODE", BOOT_MODE, 0
     push eax
     NEXT
 
-; ---- BIOS VBE framebuffer (vbe_stub; 0 unless a `vbe` boot set a mode) ----
+; ---- The framebuffer: a BIOS `vbe` boot's mode (vbe_stub), or the
+; firmware's on a multiboot2 boot (fb_report); 0 without one ----
 ; FB-ADDR FB-PITCH FB-W FB-H FB-BPP ( -- n ), VBE-MODE ( -- mode ),
-; VBE-STATUS ( -- 0..4 ), VBE-VERSION ( -- major ),
+; VBE-STATUS ( -- 0..5 ), VBE-VERSION ( -- major ),
 ; VBE-MODES ( -- addr n ) the usable modes, 8 bytes each: mode w h (u16),
 ; bpp model (u8); VBE-OFFERED ( -- n ) how many modes the BIOS listed;
 ; VBE-DEPTHS ( -- addr ) 5 counts: LFB graphics modes at 8/15/16/24/32 bpp.
@@ -3752,6 +3985,7 @@ DEFCODE "HAL-HEAD", HAL_HEAD, 0
 ; (MARKER-CHECK), bound at 'MARKER; with none bound MARKER makes nothing.
 marker_hook:    dd 0
 msg_no_marker:  db 'MARKER: load MARKER-CHECK first', 13, 10, 0
+msg_marker_lent: db 'MARKER: region lent', 13, 10, 0
 
 code_DOMARK:                        ; EAX = the marker's XT
     lea ecx, [eax + 4]
@@ -3765,11 +3999,14 @@ code_DOMARK:                        ; EAX = the marker's XT
     jmp [eax]
 .none:                              ; the check was unbound: refuse
     mov esi, msg_no_marker
+.say:
     call print_string
     jmp abort_common
 
 DEFCODE "MARKER", MARKER, 0
     call word_
+    cmp dword [VAR_DICT_HERE0], 0
+    jne .lent
     cmp dword [marker_hook], 0
     jne .make
     push esi
@@ -3819,9 +4056,11 @@ DEFCODE "MARKER", MARKER, 0
     shr edi, 3
     mov [eax + 8], edi              ; n
     NEXT
+.lent:                              ; a region is lent: refuse
+    mov esi, msg_marker_lent
+    jmp code_DOMARK.say
 .pair:                              ; EAX = a cell: it and its value
-    cmp edi, DICT_LIMIT - 8
-    ja dict_full_
+    call dict_pair_
     mov [edi], eax
     mov eax, [eax]
     cmp eax, ebx                    ; the marker's own header:
@@ -3851,6 +4090,13 @@ DEFCODE "UNMARK", UNMARK, 0
     NEXT
 
 DEFVAR "'MARKER", MARKER_HOOK, marker_hook
+
+; DICT-HOME - ( -- a ) give back a lent region, if one is lent; a: the
+; cells of the dictionary's bounds (see VAR_DICT_LO)
+DEFCODE "DICT-HOME", DICT_HOME, 0
+    call dict_home_
+    push ebx
+    NEXT
 DEFCONST "DOMARK", DOMARK_CONST, code_DOMARK
 
 ; HAL phase 0 (docs/TASK_HAL_DISCOVERY.md): read-only discovery.
@@ -3965,6 +4211,7 @@ DEFCODE "MB2-MMAP", MB2_MMAP, 0
 fixed_rows:
     dd 0x00210000, 0x00220000
     dd 0x00220000, 0x0022C000
+    dd 0x0022C000, 0x00240000
     dd 0x00240000, 0x00300000
     dd 0x00300000, 0x00400000
 fixed_rows_end:
@@ -4590,8 +4837,7 @@ DEFCODE 'S"', SQUOTE, F_IMMEDIATE
     ; DICT_LIMIT guard that XT lands up to 4 bytes past the limit.
     ; Minimal reservation is 4; 8 = one spare cell, kept uniform
     ; across all three sites (S" itself lays no trailing XT).
-    cmp edi, DICT_LIMIT - 8
-    jae dict_full_
+    call dict_str_
     stosb
     inc ecx
     mov eax, [VAR_TIB]
@@ -4715,8 +4961,7 @@ DEFCODE '."', DOTQUOTE, F_IMMEDIATE
     ; compile loop, same reasons (see the comment there) -- this loop
     ; bypasses comma_/C, and their guards, and in block mode the
     ; source is a 1KB block buffer, not a NUL-terminated TIB line.
-    cmp edi, DICT_LIMIT - 8
-    jae dict_full_
+    call dict_str_
     stosb
     inc ecx
     mov eax, [VAR_TIB]
@@ -4819,8 +5064,7 @@ DEFCODE 'ABORT"', ABORTQUOTE, F_IMMEDIATE
     ; compile loop, same reasons (see the comment there) -- this loop
     ; bypasses comma_/C, and their guards, and in block mode the
     ; source is a 1KB block buffer, not a NUL-terminated TIB line.
-    cmp edi, DICT_LIMIT - 8
-    jae dict_full_
+    call dict_str_
     stosb
     inc ecx
     mov eax, [VAR_TIB]
@@ -5195,6 +5439,36 @@ DEFCODE "(BLK-WRITE-NONE)", BLKWRITENONE, 0
     pop eax
     pop eax
     push dword 1                ; ior = 1: no writer for this boot environment
+    NEXT
+
+; (BLK-WRITE-RAM) - ( buf-addr blk# -- ior ) Copy the block into the image's
+; RAM copy (BLK_IMAGE_BASE, memdisk and UEFI boots), where BLOCK reads it:
+; kept until reboot, never written to the medium. ior 1 with no RAM image or
+; blk# past the image's BLK_IMAGE_BLOCKS. Never bound at boot: the
+; fail-closed default (CARRIER-0b) stays, so a save never looks done when it
+; will vanish at reboot. NET-DICT's NET-RECV-BLOCKS binds it for one receive
+; and puts the writer it found back on every way out.
+DEFCODE "(BLK-WRITE-RAM)", BLKWRITERAM, 0
+    pop eax                     ; blk#
+    pop edx                     ; buf-addr
+    cmp dword [BLK_IMAGE_BASE], 0
+    je .fail
+    cmp eax, BLK_IMAGE_BLOCKS
+    jae .fail
+    shl eax, 10                 ; block# * 1024
+    add eax, COMBINED_HEADER_SIZE
+    add eax, [BLK_IMAGE_BASE]
+    mov edi, eax                ; destination: the block in the RAM image
+    mov ecx, esi                ; save the Forth IP
+    mov esi, edx                ; source: the buffer
+    mov edx, ecx
+    mov ecx, 256                ; 256 dwords = 1024 bytes
+    rep movsd
+    mov esi, edx                ; restore the Forth IP
+    push dword 0                ; ior = 0: in the RAM image
+    NEXT
+.fail:
+    push dword 1                ; ior = 1: no RAM image, or past its end
     NEXT
 
 ; BLK-WRITER! - ( xt -- ) Install a block writer (e.g. from the AHCI vocab)
@@ -5813,6 +6087,489 @@ DEFCONST "ADDR-EMBED-SIZE", ADDR_EMBED_SIZE, embed_size
 DEFCONST "ADDR-TIB", ADDR_TIB, VAR_TIB
 DEFCONST "ADDR-TOIN", ADDR_TOIN, VAR_TOIN
 DEFCONST "ADDR-STRING-BUF", ADDR_STRING_BUF, string_buffer
+; ---------------------------------------------------------------------------
+; The framebuffer mapped write-combining (private TASK_FB_WC, owner rulings
+; FW3 to FW7, WE2 to WE6).  Paging on with an identity map of 4 GB (4 MB
+; pages, the first 4 MB in 4 KB pages), the framebuffer's pages through PAT
+; entry 1 set to WC; the MTRRs are read, never written.  Intel SDM vol. 3A
+; (253668): 11.5.2.2 table 11-7, 11.11.8, 11.11.9, 11.12.3, 11.12.4.
+; FB-WC-BOOT, the boot stream's last word, turns it on unless the command
+; line said nowc (wc_cmd; vbe_stub's scan); FB-WC-OFF undoes only what
+; FB-WC set (WE4).  forth/dict/fbwc.fth names the tables' slot and entries.
+; No word here leaves protected mode; one that does must run FB-WC-OFF first.
+; ---------------------------------------------------------------------------
+    align 4
+wc_on_c:    dd 0                ; WC-ON: -1 between FB-WC and FB-WC-OFF
+wc_base_c:  dd 0                ; WC-BASE: the tables, 0 = not placed
+wc_p0_c:    dd 0                ; WC-P0: first page number
+wc_p1:      dd 0
+wc_nt:      dd 0
+wc_pl:      dd 0                ; the PAT's low half as found
+wc_c3:      dd 0                ; CR3 as found
+wc_c4:      dd 0                ; CR4 as found
+wc_name:    db 'FB-WC'
+
+DEFCODE "WC-CR0@", WC_CR0, 0
+    mov eax, cr0
+    push eax
+    NEXT
+DEFCODE "WC-CR3@", WC_CR3, 0
+    mov eax, cr3
+    push eax
+    NEXT
+DEFCODE "WC-CR4@", WC_CR4, 0
+    mov eax, cr4
+    push eax
+    NEXT
+DEFCODE "WC-MSR@", WC_MSR, 0    ; ( msr -- lo hi )
+    pop ecx
+    rdmsr
+    push eax
+    push edx
+    NEXT
+DEFCONST "WC-ON", WC_ON_A, wc_on_c
+DEFCONST "WC-BASE", WC_BASE_A, wc_base_c
+DEFCONST "WC-P0", WC_P0_A, wc_p0_c
+DEFCONST "WC-C3", WC_C3_A, wc_c3
+DEFCONST "WC-C4", WC_C4_A, wc_c4
+DEFCODE "FB-WC?", FB_WC_Q, 0
+    push dword [wc_on_c]
+    NEXT
+DEFCODE "BOOT-NOWC", BOOT_NOWC, 0
+    movzx eax, byte [boot_nowc]
+    neg eax
+    push eax
+    NEXT
+
+; predicates: EAX in, EAX out (-1/0; PG: 1/0)
+wc_cpu: and eax, 0x10028
+        cmp eax, 0x10028
+        jmp wc_eq
+wc_pae: and eax, 0x20
+        jmp wc_ne
+wc_lme: and eax, 0x100
+        jmp wc_ne
+wc_low: test eax, 0xFFC00000
+wc_eq:  sete al
+        jmp wc_flag
+wc_ne:  test eax, eax
+        setnz al
+wc_flag: movzx eax, al
+        neg eax
+        ret
+; wc_small: EBX basehi, ECX masklo, EDX maskhi -> EAX
+wc_small:
+        xor eax, eax
+        test ebx, edx
+        jnz .r
+        test ecx, 0x800
+        jz .r
+        mov eax, ecx
+        and eax, 0x3FF000
+        jmp wc_ne
+.r:     ret
+; wc_efer -> EAX: EFER's low half, or 0 where not reported
+wc_efer:
+        push ebx
+        mov eax, 0x80000000
+        cpuid
+        xor edx, edx
+        cmp eax, 0x80000001
+        jb .z
+        mov eax, 0x80000001
+        cpuid
+        test edx, 0x20100800
+        mov edx, 0
+        jz .z
+        mov ecx, 0xC0000080
+        rdmsr
+        mov edx, eax
+.z:     mov eax, edx
+        pop ebx
+        ret
+; wc_id -> EAX: CPUID.01h EDX
+wc_id:  push ebx
+        mov eax, 1
+        cpuid
+        mov eax, edx
+        pop ebx
+        ret
+; wc_mtrr -> EAX: -1 if a valid pair below 4 GiB covers under 4 MB
+wc_mtrr:
+        push ebx
+        push esi
+        push edi
+        xor edi, edi
+        call wc_id
+        test eax, 0x1000
+        jz .r
+        mov ecx, 0xFE
+        rdmsr
+        movzx esi, al
+        mov ecx, 0x200
+.l:     test esi, esi
+        jz .r
+        rdmsr
+        mov ebx, edx            ; base, high half
+        inc ecx
+        rdmsr
+        push ecx
+        mov ecx, eax
+        call wc_small
+        pop ecx
+        or edi, eax
+        inc ecx
+        dec esi
+        jmp .l
+.r:     mov eax, edi
+        pop edi
+        pop esi
+        pop ebx
+        ret
+; wc_pages -> EAX: the framebuffer's 4 KB pages
+wc_pages:
+        mov eax, [VBE_CELLS + 8]
+        imul eax, [VBE_CELLS + 16]
+        mov edx, [VBE_CELLS + 4]
+        and edx, 0xFFF
+        add eax, edx
+        add eax, 0xFFF
+        shr eax, 12
+        ret
+
+DEFCODE "WC-CPU?", WC_CPU_Q, 0
+    mov edx, wc_cpu
+    jmp wc_pred
+DEFCODE "WC-PAE?", WC_PAE_Q, 0
+    mov edx, wc_pae
+    jmp wc_pred
+DEFCODE "WC-LME?", WC_LME_Q, 0
+    mov edx, wc_lme
+    jmp wc_pred
+DEFCODE "WC-LOW?", WC_LOW_Q, 0
+    mov edx, wc_low
+wc_pred:
+    pop eax
+    call edx
+    push eax
+    NEXT
+DEFCODE "WC-PG?", WC_PG_Q, 0
+    pop eax
+    shr eax, 31
+    push eax
+    NEXT
+DEFCODE "WC-SMALL?", WC_SMALL_Q, 0  ; ( basehi masklo maskhi -- f )
+    pop edx
+    pop ecx
+    pop ebx
+    call wc_small
+    push eax
+    NEXT
+DEFCODE "WC-EFER", WC_EFER, 0
+    call wc_efer
+    push eax
+    NEXT
+DEFCODE "WC-MTRR?", WC_MTRR_Q, 0
+    call wc_mtrr
+    push eax
+    NEXT
+DEFCODE "WC-PAGES", WC_PAGES, 0
+    call wc_pages
+    push eax
+    NEXT
+
+; wc_in: EAX page -> CF clear if in [p0, p1)
+wc_in:  cmp eax, [wc_p0_c]
+        jb .no
+        cmp eax, [wc_p1]
+        cmc
+        ret
+.no:    stc
+        ret
+
+; WC-BUILD ( fb pages -- ) the tables at WC-BASE; paging not touched
+DEFCODE "WC-BUILD", WC_BUILD, 0
+    pop ecx
+    pop eax
+    call wc_build
+    NEXT
+; wc_build: EAX fb, ECX pages
+wc_build:
+    pushad
+    shr eax, 12
+    mov [wc_p0_c], eax
+    add eax, ecx
+    mov [wc_p1], eax
+    mov dword [wc_nt], 1
+    mov edi, [wc_base_c]
+    mov eax, 0x83                       ; the directory: 4 MB pages
+    xor ecx, ecx
+.d: mov [edi + ecx * 4], eax
+    add eax, 0x400000
+    inc ecx
+    cmp ecx, 0x400
+    jb .d
+    lea eax, [edi + 0x1000]
+    xor edx, edx                        ; directory entry 0: the first table
+    call wc_tab
+    mov eax, [wc_p0_c]
+    shr eax, 10
+    mov ebp, eax                        ; d
+.w: mov eax, [wc_p1]
+    dec eax
+    shr eax, 10
+    cmp ebp, eax
+    ja .x
+    mov eax, ebp
+    shl eax, 10
+    call wc_in
+    jc .t
+    add eax, 0x3FF
+    call wc_in
+    jc .t
+    or byte [edi + ebp * 4], 8          ; whole: PWT on the 4 MB page
+    jmp .n
+.t: inc dword [wc_nt]
+    mov eax, [wc_nt]
+    shl eax, 12
+    add eax, edi
+    mov edx, ebp
+    call wc_tab
+.n: inc ebp
+    jmp .w
+.x: popad
+    ret
+; wc_tab: EAX a 4 KB table, EDX the 4 MB page it maps; EDI the directory
+wc_tab:
+    lea ebx, [eax + 3]
+    mov [edi + edx * 4], ebx
+    shl edx, 10                         ; first page number
+    xor ecx, ecx
+.l: lea ebx, [edx + ecx]
+    push eax
+    mov eax, ebx
+    call wc_in
+    pop eax
+    mov esi, 3
+    jc .p
+    mov esi, 0x0B
+.p: shl ebx, 12
+    or ebx, esi
+    mov [eax + ecx * 4], ebx
+    inc ecx
+    cmp ecx, 0x400
+    jb .l
+    ret
+
+; wc_on_seq: EAX patlo, EDX pathi, EDI cr4, EBX cr3 (11.11.8)
+wc_on_seq:
+    pushfd
+    cli
+    call wc_cd
+    mov ecx, 0x277
+    wrmsr
+    mov cr4, edi
+    mov cr3, ebx
+    mov eax, cr0
+    or eax, 0x80000000
+    mov cr0, eax
+    jmp $+2
+    jmp wc_nc
+; wc_off_seq: the same registers, undone in reverse order
+wc_off_seq:
+    pushfd
+    cli
+    push eax
+    call wc_cd
+    mov eax, cr0
+    and eax, 0x7FFFFFFF
+    mov cr0, eax
+    jmp $+2
+    mov cr3, ebx
+    mov cr4, edi
+    pop eax
+    mov ecx, 0x277
+    wrmsr
+wc_nc:
+    wbinvd
+    mov eax, cr3
+    mov cr3, eax
+    mov eax, cr0
+    and eax, 0x9FFFFFFF
+    mov cr0, eax
+    popfd
+    ret
+wc_cd:                                  ; CD 1, NW 0; WBINVD (keeps EAX)
+    push eax
+    mov eax, cr0
+    or eax, 0x40000000
+    and eax, 0xDFFFFFFF
+    mov cr0, eax
+    wbinvd
+    pop eax
+    ret
+
+; (WC-PRE) ( -- f ) FB-WC's refusals, each a line
+DEFCODE "(WC-PRE)", WC_PRE, 0
+    push esi
+    mov esi, wc_m_on
+    cmp dword [wc_on_c], 0
+    jne .no
+    mov esi, wc_m_fb
+    cmp dword [VBE_CELLS + 4], 0
+    je .no
+    cmp byte [VBE_CELLS + 20], 32
+    jne .no
+    mov esi, wc_m_low
+    mov eax, [VBE_CELLS + 4]
+    call wc_low
+    test eax, eax
+    jnz .no
+    mov esi, wc_m_cpu
+    call wc_id
+    call wc_cpu
+    test eax, eax
+    jz .no
+    mov esi, wc_m_pg
+    mov eax, cr0
+    test eax, eax
+    js .no
+    mov esi, wc_m_pae
+    mov eax, cr4
+    test al, 0x20
+    jnz .no
+    call wc_efer
+    test ah, 1
+    jnz .no
+    mov esi, wc_m_mtrr
+    call wc_mtrr
+    test eax, eax
+    jnz .no
+    pop esi
+    push dword -1
+    NEXT
+.no:
+    call wc_say
+    pop esi
+    push dword 0
+    NEXT
+wc_say:                                 ; ESI -> a line, then CR LF
+    call print_string
+    mov esi, msg_crlf_ram
+    jmp print_string
+
+; (WC-GO) ( base -- f ) the tables built at base, then the change
+DEFCODE "(WC-GO)", WC_GO, 0
+    pop eax
+    test eax, eax
+    jz .no                              ; REGION said why
+    mov [wc_base_c], eax
+    push esi
+    call wc_pages
+    mov ecx, eax
+    mov eax, [VBE_CELLS + 4]
+    call wc_build
+    mov ecx, 0x277
+    rdmsr
+    mov [wc_pl], eax
+    mov ebx, cr3
+    mov [wc_c3], ebx
+    and eax, 0xFFFF00FF
+    or eax, 0x100                       ; PAT entry 1: WC
+    mov edi, cr4
+    mov [wc_c4], edi
+    or edi, 0x10                        ; PSE
+    mov ebx, [wc_base_c]
+    call wc_on_seq
+    mov dword [wc_on_c], -1
+    pop esi
+    push dword -1
+    NEXT
+.no:
+    push eax
+    NEXT
+
+DEFWORD "FB-WC", FB_WC, 0
+    dd WC_PRE, ZBRANCH
+    dd .no - $
+    dd LIT, 0x27F0000, LIT, 0x4000, LIT, wc_name, LIT, 5, RGN, WC_GO, EXIT
+.no:
+    dd LIT, 0, EXIT
+
+; FB-WC-OFF ( -- f ) paging off; PSE cleared and PAT entry 1 put back,
+; the rest of CR4 and the PAT as they are now; CR3 as found
+DEFCODE "FB-WC-OFF", FB_WC_OFF, 0
+    cmp dword [wc_on_c], 0
+    jne .on
+    push esi
+    mov esi, wc_m_off
+    call wc_say
+    pop esi
+    push dword 0
+    NEXT
+.on:
+    mov ecx, 0x277
+    rdmsr
+    and eax, 0xFFFF00FF
+    mov ecx, [wc_pl]
+    and ecx, 0xFF00
+    or eax, ecx
+    mov edi, cr4
+    and edi, ~0x10
+    mov ebx, [wc_c3]
+    call wc_off_seq
+    mov dword [wc_on_c], 0
+    push dword -1
+    NEXT
+
+; FB-WC-BOOT ( -- ) the boot stream's last word: FB-WC on a 32-bpp
+; framebuffer unless the command line said nowc; silent without one
+DEFWORD "FB-WC-BOOT", FB_WC_BOOT, 0
+    dd FB_ADDR, ZBRANCH
+    dd .x - $
+    dd FB_BPP, LIT, 32, EQU, ZBRANCH
+    dd .x - $
+    dd BOOT_NOWC, ZEQU, ZBRANCH
+    dd .x - $
+    dd FB_WC, DROP
+.x:
+    dd EXIT
+
+wc_m_on:   db 'FB-WC: on already', 0
+wc_m_fb:   db 'FB-WC: no 32-bpp framebuffer', 0
+wc_m_low:  db 'FB-WC: framebuffer below 4 MB', 0
+wc_m_cpu:  db 'FB-WC: no PAT or no 4 MB pages', 0
+wc_m_pg:   db 'FB-WC: paging is on', 0
+wc_m_pae:  db 'FB-WC: PAE or long mode is set', 0
+wc_m_mtrr: db 'FB-WC: an MTRR range under 4 MB', 0
+wc_m_off:  db 'FB-WC-OFF: not on', 0
+
+
+; wc_cmd: ESI -> GRUB's command line (multiboot2 tag 1); the word nowc
+; sets boot_nowc
+wc_cmd:
+    pushad
+    mov dl, ' '
+.l: mov al, [esi]
+    test al, al
+    jz .r
+    cmp dl, ' '
+    jne .n
+    cmp dword [esi], 'nowc'
+    jne .n
+    mov ah, [esi + 4]
+    test ah, ah
+    jz .y
+    cmp ah, ' '
+    jne .n
+.y: mov byte [boot_nowc], 1
+    jmp .r
+.n: mov dl, al
+    inc esi
+    jmp .l
+.r: popad
+    ret
+
 DEFCONST "BLOCKS-LBA-BASE", BLOCKS_LBA_BASE_CONST, BLOCKS_LBA_BASE
 
 ; ============================================================================
@@ -7816,7 +8573,8 @@ string_unterm_:
 dict_full_:                     ; MUST remain immediately above
     mov esi, dict_full_msg      ; dict_refuse_ -- fallthrough is
 dict_refuse_:                   ; load-bearing
-    call print_string
+    call print_string           ; keeps ESI: abort_common's dict_home_
+                                ; leaves it as a lent region's reason
     jmp code_ABORT
 
 dict_full_msg  db 13, 10, "DICT FULL", 13, 10, 0
@@ -7826,6 +8584,48 @@ string_unterm_msg db 13, 10, "UNTERMINATED STRING", 13, 10, 0
 ; ----------------------------------------------------------------------------
 ; comma_ - Compile cell in EAX to dictionary
 ; ----------------------------------------------------------------------------
+; The ceiling for a store at EDI, one entry per size; each keeps every
+; register and leaves through dict_full_ when the store would not fit.
+; dict_cell_: a cell (EDI + 4 may equal the limit).  dict_pair_: two
+; cells.  dict_str_: the string compilers' byte, refused from limit - 8
+; on (the 8: see S").
+dict_cell_:
+    push eax
+    lea eax, [edi + 4]
+    jmp dict_str_.cmp
+dict_pair_:
+    push eax
+    lea eax, [edi + 8]
+    jmp dict_str_.cmp
+dict_str_:
+    push eax
+    lea eax, [edi + 9]
+.cmp:
+    cmp eax, [VAR_DICT_HI]
+    pop eax
+    ja dict_full_
+    ret
+
+; dict_home_ - a lent region given back: HERE, LATEST and the current
+; vocabulary's cell as they were, the bounds the dictionary's own.
+; With none lent, only the bounds.  Leaves EBX the cells' address;
+; uses EAX and EDX.
+dict_home_:
+    mov ebx, VAR_DICT_LO
+    mov eax, [ebx + 8]
+    test eax, eax
+    jz .bounds
+    mov [VAR_HERE], eax
+    mov [ebx + 24], esi             ; after a bound refusal: its message
+    mov eax, [ebx + 12]
+    mov [VAR_LATEST], eax
+    mov edx, [ebx + 16]
+    mov eax, [ebx + 20]
+    mov [edx], eax
+.bounds:
+    jmp dict_home_bounds            ; the limit is a cell now (dict_top)
+    times 13 int3                   ; with the jmp, the 18 bytes of the code that was here
+
 comma_:
     push edi
     mov edi, [VAR_HERE]
@@ -7835,11 +8635,10 @@ comma_:
     ; a bug outside the guard) would otherwise be written through
     ; without complaint -- defense in depth against a corrupt
     ; pointer, not against this routine's math.
-    cmp edi, DICT_START
+    cmp edi, [VAR_DICT_LO]
     jb dict_under_
-    cmp edi, DICT_LIMIT - 4     ; cell must fit entirely below the
-    ja dict_full_               ; ceiling; check BEFORE the store
-    stosd
+    call dict_cell_             ; cell must fit entirely below the
+    stosd                       ; ceiling; check BEFORE the store
     mov [VAR_HERE], edi
     pop edi
     ret
@@ -7861,7 +8660,13 @@ create_:
     ; corrupted chain.  Placed before the register pushes: reads
     ; memory only, needs no scratch register, and dict_full_
     ; discards the stack anyway.
-    cmp dword [VAR_HERE], DICT_LIMIT - 72
+    push eax
+    mov eax, [VAR_HERE]
+    cmp eax, [VAR_DICT_LO]
+    jb dict_under_
+    add eax, 72
+    cmp eax, [VAR_DICT_HI]
+    pop eax
     ja dict_full_
     ; Floor (same placement discipline: ahead of the first store
     ; AND the register pushes).  create_ only advances HERE; this
@@ -7869,8 +8674,6 @@ create_:
     ; below DICT_START would land in the sysvar/TIB/block-buffer
     ; region -- defense in depth against a corrupt pointer, not
     ; against this routine's math.
-    cmp dword [VAR_HERE], DICT_START
-    jb dict_under_
 
     push eax
     push ebx
@@ -8306,7 +9109,8 @@ abort_undefined:
     mov esi, msg_undefined
     call print_string
 abort_common:                       ; HAL: an unbound vector joins here
-    cmp dword [VAR_TIB], embed_data ; every route says when it stops the boot
+    call embed_abort                ; ZF: this abort stops the boot's stream (every route says so)
+    times 5 nop                     ; with the call, the 10 bytes of the compare that was here
     jne .not_embed
     mov esi, msg_embed_aborted
     call print_string
@@ -8328,6 +9132,7 @@ abort_common:                       ; HAL: an unbound vector joins here
     mov eax, [VAR_DEF_CELLV]
     mov [ebx], eax
 .no_def:
+    call dict_home_                 ; a lent region: given back
     mov dword [VAR_DEF_HERE], 0
     mov dword [leave_chain], 0
     mov dword [VAR_STATE], 0
@@ -8807,18 +9612,166 @@ trace_buf:          times (TRACE_BUF_SIZE * TRACE_ENTRY_SZ) db 0
 ; Embedded Vocabularies (evaluated at boot, no block storage needed)
 ; ============================================================================
 ; Built by: python3 tools/embed-vocabs.py build/embedded.bin <files...>
-; Contains comment-stripped Forth source as a NUL-terminated token stream.
-; The kernel evaluates this at boot before entering the interactive prompt.
+; Contains comment-stripped Forth source as a NUL-terminated token stream,
+; packed (tools/lzss.py; build/embedded.lzs).  At boot the kernel unpacks it
+; at the top of the dictionary, evaluates it before the interactive prompt,
+; and zeroes the area again.
 
 %ifndef EMBED_FILE
   %define EMBED_FILE "build/embedded.bin"
 %endif
+; The kernel carries the packed stream, <name>.lzs, which the tool writes
+; beside EMBED_FILE's <name>.bin.
+%strlen EMBED_FILE_LEN EMBED_FILE
+%substr EMBED_FILE_EXT EMBED_FILE EMBED_FILE_LEN - 3, 4
+%ifnidn EMBED_FILE_EXT, ".bin"
+  %error EMBED_FILE must be named *.bin
+%endif
+%substr EMBED_FILE_STEM EMBED_FILE 1, EMBED_FILE_LEN - 4
+%strcat EMBED_LZS EMBED_FILE_STEM, ".lzs"
+%ifndef EMBED_FILL
+  %define EMBED_FILL 0              ; what the stream's area is filled with when it is given back
+%endif
 
-embed_data:
-    incbin EMBED_FILE
+; The dictionary's limit (exclusive), as dict_home_ gives it: DICT_LIMIT,
+; but the base of the unpacked stream while the boot reads it, so a boot
+; that outgrows the room under the stream gets DICT FULL.  Other than
+; DICT_LIMIT: the stream is in memory.
+dict_top:       dd DICT_LIMIT
+msg_embed_sum:  db 'EMBED CHECKSUM BAD', 13, 10, 0
+
+; dict_home_'s bounds (it jumps here): the dictionary's own.
+dict_home_bounds:
+    mov dword [ebx], DICT_START
+    mov eax, [dict_top]
+    mov [ebx + 4], eax
+    and dword [ebx + 8], 0
+    ret
+
+; embed_expand - unpack the stream into [DICT_LIMIT - its size rounded up
+; to 4 KB, DICT_LIMIT), lower the dictionary's limit to that base and point
+; VAR_TIB at it.  A stream whose sum is wrong is said and zeroed: it ends
+; at its first byte, nothing loaded.  Called once, from kernel_start, with
+; no region lent; keeps EBP.  The format: tools/lzss.py.
+embed_expand:
+    mov ecx, [embed_size]
+    lea eax, [ecx + 0xFFF]
+    and eax, 0xFFFFF000
+    mov edi, DICT_LIMIT
+    sub edi, eax
+    mov [dict_top], edi
+    mov [VAR_DICT_HI], edi
+    mov [VAR_TIB], edi
+    lea ebx, [edi + ecx]            ; the stream's end
+    mov esi, embed_items
+    xor edx, edx
+    inc edx                         ; flags: none left (a 1 above the last)
+    cld
+.item:
+    cmp edi, ebx
+    jae .unpacked
+    shr edx, 1
+    jnz .flag
+    lodsb                           ; the next eight flags
+    mov dl, al
+    inc dh
+    shr edx, 1
+.flag:
+    jnc .copy
+    movsb
+    jmp .item
+.copy:
+    xor eax, eax
+    lodsw
+    mov ecx, eax
+    shr ecx, 12
+    add ecx, 3
+    and ah, 0x0F
+    not eax                         ; -(bytes back)
+    push esi
+    lea esi, [edi + eax]
+    rep movsb
+    pop esi
+    jmp .item
+.unpacked:
+    mov esi, [dict_top]
+    mov ecx, [embed_size]
+    xor eax, eax
+    xor edx, edx
+.sum:
+    lodsb
+    rol edx, 1
+    add edx, eax
+    loop .sum
+    cmp edx, [embed_sum]
+    je .done
+    mov esi, msg_embed_sum
+    call print_string
+    call embed_fill.zero
+.done:
+    ret
+
+; embed_fill - the stream's area filled (zeroed) and the dictionary's limit
+; DICT_LIMIT again; a lent region's limit is left alone (dict_home_ gives
+; DICT_LIMIT when the region is given back).  Keeps every register and the
+; flags.  .zero: the area zeroed only, the limit left low.
+embed_fill:
+    pushfd
+    pushad
+    mov al, EMBED_FILL
+    call .area
+    mov dword [dict_top], DICT_LIMIT
+    cmp dword [VAR_DICT_HERE0], 0
+    jne .lent
+    mov dword [VAR_DICT_HI], DICT_LIMIT
+.lent:
+    popad
+    popfd
+    ret
+.zero:
+    xor eax, eax
+.area:
+    mov edi, [dict_top]
+    mov ecx, DICT_LIMIT
+    sub ecx, edi
+    cld
+    rep stosb
+    ret
+
+; embed_abort - for abort_common.  ZF set: the abort stops the boot's
+; stream itself (VAR_TIB is at its base), which abort_common then says.
+; Any abort while the stream is in memory gives its area back: the abort
+; empties the return stack, so embed_end will not run.  Keeps every
+; register.
+embed_abort:
+    push eax
+    mov eax, [dict_top]
+    cmp eax, DICT_LIMIT
+    je .none
+    cmp [VAR_TIB], eax
+    call embed_fill
+    pop eax
+    ret
+.none:
+    pop eax
+    test esp, esp                   ; ZF clear
+    ret
+
+; The stream's end: INTERPRET's block-exhausted pop comes here.
+embed_end_thread:
+    dd embed_end
 embed_end:
+    dd $ + 4
+    call embed_fill
+    mov esi, cold_start
+    NEXT
 
-embed_size: dd (embed_end - embed_data)
+; ADDR-EMBED-SIZE: the raw stream's size, the packed file's first cell
+; (0: no stream, the boot goes straight to the prompt).
+embed_size:
+    incbin EMBED_LZS
+embed_sum   equ embed_size + 4
+embed_items equ embed_size + 8
 
 ; ============================================================================
 ; End of Kernel
@@ -8864,7 +9817,9 @@ times ((KERNEL_PADDED_SIZE - ($ - $$)) < KERNEL_PAD_FLOOR) * -1 db 0
 ; An equ emits no bytes.
 ; Lowered from 4096 (owner ruling TM24, 2026-12-14): MARKER left 3762 B
 ; free; the warning is to fire only when room actually gets tight.
-KERNEL_PAD_WARN     equ 3584
+; Raised to 8192 (owner ruling KR9, 2026-12-17): the embedded stream is
+; carried packed, so the pad is tens of KB and the line can sit higher.
+KERNEL_PAD_WARN     equ 8192
 
 ; Pad kernel to match bootloader's KERNEL_SECTORS (KERNEL_PADDED_SIZE bytes)
 times KERNEL_PADDED_SIZE - ($ - $$) db 0

@@ -27,6 +27,7 @@ make                    # builds build/bmforth.img in <1 second
 Output:
 - `build/boot.bin` — bootloader (512 bytes)
 - `build/embedded.bin` — compiled vocabularies (~92KB)
+- `build/embedded.lzs` — the same stream packed by `tools/lzss.py` (~27KB); the kernel carries this one
 - `build/kernel.bin` — Forth kernel (112KB padded, includes embedded vocabs)
 - `build/bmforth.img` — combined bootable image (~113KB)
 

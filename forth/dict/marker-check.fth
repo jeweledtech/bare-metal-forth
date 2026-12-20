@@ -45,6 +45,15 @@
 \ this check's own cell; the block
 \ reader's and writer's cells).
 \
+\ While a region is lent for compiling
+\ (the kernel's DICT-HOME; 280DC holds
+\ HERE as it was) a marker refuses and
+\ changes nothing: HERE is not the
+\ dictionary's. The cells the kernel
+\ keeps of a region, 280DC to 280EF,
+\ are not read: with none lent they
+\ hold what the last one left.
+\
 \ On any hit the marker refuses and
 \ changes nothing. Each hit is a line:
 \ the cell's address, the word whose body
@@ -164,19 +173,26 @@ VARIABLE MK-O
 \ here with the marker's body and the
 \ caller's two stack pointers
 : MK-RUN ( body sp rp -- )
+    280DC @ IF
+        2DROP @ ." MARKER "
+        RL-NAMEOF TYPE
+        ."  refused, nothing changed:"
+        ."  a region is lent" CR EXIT
+    THEN
     BASE @ >R HEX
     MK-G @ MK-F ! 0 MK-G !
     ROT DUP MK-B ! @ RL-LO !
     HERE @ RL-HI !
     0 MK-N ! 0 MK-H ! 0 RL-WA !
     28000 3 MK-SCAN
-    7C00 2 MK-SCAN
+    7000 2 MK-SCAN
     28000 28020 1 MK-SCAN
     28020 DUP 28040 @ 4 * + 1 MK-SCAN
     28040 280A8 1 MK-SCAN
     280A8 DUP @ IF 280B8 ELSE DUP THEN
     1 MK-SCAN
-    280B8 28100 1 MK-SCAN
+    280B8 280DC 1 MK-SCAN
+    280F0 28100 1 MK-SCAN
     30000 RL-LO @ 0 MK-SCAN
     RL-VECTORS
     FOCUS-HOOK @ S" FOCUS-HOOK" RL-CHK

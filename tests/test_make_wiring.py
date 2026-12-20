@@ -420,6 +420,40 @@ check('embed-vocabs.py refuses unclosed ( with named diagnostic',
       f'rc={proc.returncode} stderr={proc.stderr.strip()!r} -- '
       f'the refusal branch is gone or no longer names its evidence')
 
+# write-catalog.py's card guard rule (owner ruling RF19, 2026-12-19):
+# loaded from blocks, WORD stops at each block's end, so a guard
+# (pci-enum.fth's EMBED-IF-CARD ... }EMBED) that opens in one block and
+# closes in the next would compile what it drops. A planted file whose
+# guard opens on line 15 (block 0) and closes on line 17 (block 1) is
+# refused, by name, before the image is written; the control, closed on
+# line 16, is not refused for it.
+def _planted(close_line):
+    lines = ['\\ planted'] * 14 + ['0 0 EMBED-IF-CARD']
+    lines += ['1 DROP'] * (close_line - 16) + ['}EMBED', 'DECIMAL']
+    return '\n'.join(lines) + '\n'
+_wc = os.path.join(ROOT, 'tools', 'write-catalog.py')
+_wc_out = {}
+for _tag, _close in (('crosses', 17), ('control', 16)):
+    with tempfile.TemporaryDirectory() as _td:
+        os.makedirs(os.path.join(_td, 'dict'))
+        with open(os.path.join(_td, 'dict', 'planted.fth'), 'w') as _f:
+            _f.write(_planted(_close))
+        _img = os.path.join(_td, 'blocks.img')
+        with open(_img, 'wb') as _f:
+            _f.write(bytes(1 << 20))
+        _p = subprocess.run([sys.executable, _wc, _img, os.path.join(_td, 'dict')],
+                            capture_output=True, text=True)
+        with open(_img, 'rb') as _f:
+            _same = _f.read() == bytes(1 << 20)
+        _wc_out[_tag] = (_p.returncode, _p.stdout + _p.stderr, _same)
+_rc, _txt, _same = _wc_out['crosses']
+check('write-catalog.py refuses a guard that crosses a block, by name, before the image',
+      _rc != 0 and 'planted.fth:15 EMBED-IF-CARD closes at line 17, in the next block' in _txt
+      and _same
+      and 'in the next block' not in _wc_out['control'][1],
+      f'crosses: rc={_rc} image unchanged={_same} {_txt.strip()[-160:]!r}; '
+      f'control: {_wc_out["control"][1].strip()[-160:]!r}')
+
 # The snapshot's timing table (owner 2026-12-02, private TASK_X64_FIRST_LEAF
 # 8g): a target with no entry is named with the default it is costed at,
 # not costed silently; a passing run writes the measured seconds back.
@@ -647,6 +681,23 @@ check('every generated test input lists the corpus files it reads',
 no_gate = [t for t in ('build/bmforth.img', 'build/bmforth-free.img')
            if 'tools/boot_gate.py' not in _prereqs(rules, t)[0]]
 check('the two boot images list the boot gate', not no_gate, f'missing: {no_gate}')
+
+# The card guard's IDs (owner ruling RF14, 2026-12-19): the product's
+# stream guards rtl8168.fth on exactly 10EC:8168; the planted ID 1234:1111
+# (QEMU's VGA) is in the card test image's recipe and nowhere else.
+def _expand(rec):
+    return re.sub(r'\$\((\w+)\)', lambda m: ' '.join(_var(m.group(1))), ' '.join(rec))
+prod = _expand(_prereqs(rules, 'build/embedded.bin')[1])
+card = _expand(_prereqs(rules, 'build/embedded-card.bin')[1])
+planted = [ln for ln in open(os.path.join(ROOT_DIR, 'Makefile')).read().splitlines()
+           if '1234:1111' in ln and not ln.lstrip().startswith('#')]
+check('the product stream guards rtl8168.fth on exactly 10EC:8168; 1234:1111 only in '
+      'the card test image\'s recipe',
+      re.findall(r'--card (\S+)', prod) == ['forth/dict/rtl8168.fth=10EC:8168']
+      and '--card-as' not in prod and '--unguard' not in prod and '1234:1111' not in prod
+      and '--card-as 10EC:8168=1234:1111' in card
+      and planted == ['CARD_TEST_IDS = 10EC:8168=1234:1111'],
+      f'product {prod!r}; card {card!r}; Makefile lines {planted}')
 
 # A stopped run removes its temporary clone (owner 2026-12-03, private
 # TASK_X64_FIRST_LEAF 17b): 16f's limit stopped test_public_clone and left
@@ -972,6 +1023,10 @@ check('test-x64s is in test:', 'test-x64s' in wired)
 # test-x64h's and test-x64s's, so that their time and ROOM stay as they are).
 print('\ntest-x64n')
 check('test-x64n is in test:', 'test-x64n' in wired)
+# test-x64sm (the same; a private image and target of its own beside
+# test-x64s's, so that one's time and ROOM stay as they are).
+print('\ntest-x64sm')
+check('test-x64sm is in test:', 'test-x64sm' in wired)
 # R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
 # PRELOAD line is the whole image's, so their suites are test-x64h's, and
 # test-forth's image, whose suites' ROOM lines would move, holds none.
@@ -987,10 +1042,14 @@ check('test-forth\'s image holds none of the three vocabularies\' suites',
 # suites no room.)
 print('\ntest-pubvocab')
 check('test-pubvocab is in test:', 'test-pubvocab' in wired)
-check('test-pubvocab\'s image holds the runner and the three vocabularies\' suites',
+# card-guard.fth added 2026-12-19 (owner ruling RF9): pci-enum.fth's
+# EMBED-IF-CARD, in the product kernel's image, public; was the four files.
+check('test-pubvocab\'s image holds the runner, the three vocabularies\' suites '
+      'and the card guard\'s',
       _var('TEST_PUBVOCAB_FTH') ==
       ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
-       'tests/forth/machine.fth'], ' '.join(_var('TEST_PUBVOCAB_FTH')))
+       'tests/forth/machine.fth', 'tests/forth/card-guard.fth'],
+      ' '.join(_var('TEST_PUBVOCAB_FTH')))
 _prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
 check('test-pubvocab starts the launcher three times, on its own image, expected file '
       'and port: by its start line, then twice by the card\'s line typed on the keyboard, '
@@ -1163,7 +1222,7 @@ check('the reading itself: a new -HOOK, a new -VEC, a cell with no word and a va
 # tests/test_make_wiring_private.py, run here in this script's names when
 # the private repo is there (tests/run_mode.py). Without it the last line
 # says how many were not run.
-PRIVATE_CHECKS = 27
+PRIVATE_CHECKS = 28
 STAMP_EVIDENCE = []
 sys.path.insert(0, os.path.join(ROOT_DIR, 'tests'))
 import run_mode

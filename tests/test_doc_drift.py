@@ -99,7 +99,7 @@ MODE = run_mode.resolve(ROOT, private=PRIVATE_DOCS)
 DOCS_TO_SCAN = [(rel, os.path.join(ROOT, rel)) for rel in PUBLIC_DOCS]
 if MODE.private:
     DOCS_TO_SCAN += [(rel, os.path.join(MODE.repo, rel)) for rel in PRIVATE_DOCS]
-TOTAL = 73 if MODE.private else 59
+TOTAL = 75 if MODE.private else 61
 PRIVATE_CHECKS = 14
 
 MENUENTRY_RE = re.compile(
@@ -691,23 +691,31 @@ def gate_d():
 # RAM-USABLE checks each against the machine's map. A row added to one and
 # not the other must fail here: E2 and E3 plant one on each side and must
 # see the compare fail.
+# The tags (E4, E5) are checked up to MAP_TOP, the top of the map's highest
+# row: GFX-FB's back-buffer, 0x3400000 to 0x3BFFFFF, [placed] by gfx.fth
+# (private TASK_VECTOR_GRAPHICS, owner ruling VG4). E6 holds that row to
+# gfx.fth's own GFB-USUAL and GFB-MAX; E7 plants another size and must see
+# E6's compare fail. fixed_rows stays the rows below ROWS_TOP: no fixed row
+# lies above it.
 # ---------------------------------------------------------------------------
 ARCH_DOC = 'docs/ARCHITECTURE.md'
 ROWS_LO, ROWS_TOP = 0x100000, 0x3400000
+MAP_TOP = 0x3C00000
+GFX_FTH = 'forth/dict/gfx.fth'
 DOC_ROW = re.compile(r'^(0x[0-9A-Fa-f]+) - (0x[0-9A-Fa-f]+)\s', re.M)
 
 
 ROW_TAG = re.compile(r'\[(fixed|placed)\]')
 
 
-def doc_rows_tagged(text):
-    """([lo, hi), tag) of each map row from ROWS_LO to ROWS_TOP (the doc's
+def doc_rows_tagged(text, top=ROWS_TOP):
+    """([lo, hi), tag) of each map row from ROWS_LO to top (the doc's
     hi is the last byte); tag is 'fixed', 'placed' or None, the first
     [fixed] or [placed] on the row's own line (private FUTURE-TODO 59, G2)."""
     out = []
     for m in DOC_ROW.finditer(text):
         lo, hi = int(m.group(1), 16), int(m.group(2), 16) + 1
-        if lo >= ROWS_LO and hi <= ROWS_TOP:
+        if lo >= ROWS_LO and hi <= top:
             eol = text.find('\n', m.end())
             t = ROW_TAG.search(text, m.end(), eol if eol >= 0 else len(text))
             out.append(((lo, hi), t.group(1) if t else None))
@@ -727,6 +735,25 @@ def asm_rows(text):
         return None
     return sorted((int(a, 16), int(b, 16)) for a, b in
                   re.findall(r'^\s*dd\s+(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+)\s*$', m.group(1), re.M))
+
+
+def gfx_row(fth):
+    """[lo, hi) gfx.fth asks REGION for: GFB-USUAL and GFB-MAX, both hex
+    constants; None when either is not found."""
+    c = dict((n, int(v, 16)) for v, n in
+             re.findall(r'^([0-9A-Fa-f]+) CONSTANT (GFB-USUAL|GFB-MAX)\s*$', fth, re.M))
+    if len(c) != 2:
+        return None
+    return (c['GFB-USUAL'], c['GFB-USUAL'] + c['GFB-MAX'])
+
+
+def gfx_row_agrees(doc, fth):
+    """True when the map has gfx.fth's row, tagged [placed], and it is the
+    map's highest row, ending at MAP_TOP."""
+    want = gfx_row(fth)
+    rows = doc_rows_tagged(doc, MAP_TOP)
+    return (want is not None and (want, 'placed') in rows
+            and want[1] == MAP_TOP and max(r for r, _ in rows) == want), want
 
 
 def rows_agree(doc, asm):
@@ -749,12 +776,19 @@ def gate_e():
     planted_asm = asm.replace('\nfixed_rows_end:', '\n    dd 0x0022C000, 0x00230000\nfixed_rows_end:', 1)
     check('E3 planted: a row added to fixed_rows only fails the compare',
           planted_asm != asm and not rows_agree(doc, planted_asm)[0])
-    untagged = lambda text: [f'{lo:X}-{hi:X}' for (lo, hi), t in doc_rows_tagged(text) if t is None]
+    untagged = lambda text: [f'{lo:X}-{hi:X}' for (lo, hi), t in doc_rows_tagged(text, MAP_TOP) if t is None]
     u = untagged(doc)
-    check('E4 every map row from 1 MB to 0x3400000 is tagged [fixed] or [placed]', not u,
+    check('E4 every map row from 1 MB to 0x3C00000 is tagged [fixed] or [placed]', not u,
           f'untagged: {u}')
     planted_u = doc.replace('\n0x1000000 - ', '\n0x22C000 - 0x22FFFF    16 KB       planted\n0x1000000 - ', 1)
     check('E5 planted: an untagged row fails E4', planted_u != doc and len(untagged(planted_u)) > len(u))
+    fth = read(GFX_FTH)
+    ok6, want = gfx_row_agrees(doc, fth)
+    check("E6 the map's highest row is gfx.fth's GFB-USUAL and GFB-MAX, tagged [placed]", ok6,
+          'gfx.fth asks for ' + (f'{want[0]:X}-{want[1]:X}' if want else 'nothing found'))
+    planted_fth = fth.replace('\n800000 CONSTANT GFB-MAX', '\n400000 CONSTANT GFB-MAX', 1)
+    check('E7 planted: another GFB-MAX in gfx.fth fails E6',
+          planted_fth != fth and not gfx_row_agrees(doc, planted_fth)[0])
 
 
 # Gate F (private FUTURE-TODO 59, owner ruling R1): the application region

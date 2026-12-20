@@ -135,6 +135,13 @@ kernel_constants.check_pool_bounds()
 kernel_constants.check_phys_table()
 
 IMG = sys.argv[2] if len(sys.argv) > 2 else 'build/bmforth.img'
+# --no-card (third argument): the product image under QEMU, no RTL8168
+# (owner ruling RF13, 2026-12-19). rtl8168.fth compiles at boot only
+# when the PCI scan finds 10EC:8168 (pci-enum.fth's EMBED-IF-CARD), so
+# its two boot allocations are not made: N1-N8 below, and nothing else.
+# Without it the image is build/bmforth-card.img (the card planted,
+# Makefile's card images) and every check below is as before.
+NO_CARD = sys.argv[3:4] == ['--no-card']
 with open(IMG, 'rb') as f:
     print(f'input sha256 {hashlib.sha256(f.read()).hexdigest()}  {IMG}')
 
@@ -269,6 +276,44 @@ check('CURRENT kernel word exists', '?' not in body_of(raw),
 check('CURRENT @ at prompt is FORTH cell (28048)',
       '28048' in body_of(raw),
       f'got: {body_of(raw)!r}')
+
+if NO_CARD:
+    # Pre-registered 2026-12-19 before the first run (RF13): the six
+    # boot allocations without RTL8168's TX-DESC and TX-BUF; NTFS's
+    # two move down two pages, the pool's sum is the same.
+    print('\n=== No card: boot-state allocations (pre-registered) ===')
+    send('ONLY FORTH DEFINITIONS')
+    send('ALSO AHCI')
+    for name, addr in [('CL-BUF', 0x103000), ('FIS-BUF', 0x104000),
+                       ('CT-BUF', 0x105000), ('SEC-BUF', 0x106000)]:
+        v, raw = val(name)
+        check(f'N1 {name} at 0x{addr:X}, as with the card', v == addr,
+              f'got {v if v is None else hex(v)}')
+    send('ONLY FORTH DEFINITIONS')
+    raw = send('ALSO RTL8168')
+    check('N2 no RTL8168 vocabulary: ALSO RTL8168 is refused',
+          'RTL8168 ?' in body_of(raw), f'got: {body_of(raw)!r}')
+    send('ONLY FORTH DEFINITIONS')
+    send('ALSO NTFS')
+    v, raw = val('MFT-BUF')
+    check('N3 MFT-BUF at 0x107000 (TX-DESC\'s page with the card)',
+          v == 0x107000, f'got {v if v is None else hex(v)}')
+    v, raw = val('MFT-CACHE')
+    check('N4 MFT-CACHE at 0x108000', v == 0x108000,
+          f'got {v if v is None else hex(v)}')
+    send('ONLY FORTH DEFINITIONS')
+    send('ALSO HARDWARE')
+    a = audit()
+    check('N5 boot audit: live 6', a['live'] == 6, f'got {a["live"]}')
+    check('N6 boot audit: unattributed 0', a['unat'] == 0,
+          f'got {a["unat"]}')
+    check('N7 boot audit sum closes to 100000', a['total'] == 0x100000
+          and not a['mismatch'], f'total={a["total"]}')
+    raw = send('HEX 1000 PHYS-ALLOC U. DECIMAL')
+    check('N8 first prompt-side allocation at 109000',
+          '109000' in body_of(raw), f'got: {body_of(raw)!r}')
+    print(f'\nPassed: {PASS}/{PASS + FAIL} (no card)')
+    sys.exit(0 if FAIL == 0 else 1)
 
 print('\n=== Phase 1: boot-state allocations (pre-registered) ===')
 send('ONLY FORTH DEFINITIONS')

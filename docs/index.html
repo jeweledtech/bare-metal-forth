@@ -546,6 +546,14 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   .hero > *, .cursor { animation: none; }
 }
+/* ── LEGACY MACHINE SERVICE ── */
+.svc-photo { margin: 0 0 2rem; border: 1px solid var(--border); background: var(--bg2); }
+.svc-photo img { display: block; width: 100%; height: auto; }
+.svc-photo figcaption { font-family: var(--sans); font-size: 13px; color: var(--muted); padding: .75rem 1rem; border-top: 1px solid var(--border); }
+.svc-photo code { color: var(--accent2); font-size: 12px; }
+.svc-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.svc-cta { margin-top: 2rem; padding: 1.5rem; border: 1px solid var(--border2); background: var(--bg2); }
+.svc-cta p { font-family: var(--sans); color: var(--muted); margin-bottom: 1.25rem; max-width: 620px; }
 </style>
 </head>
 <body>
@@ -555,6 +563,7 @@ footer {
   <div class="wrap">
     <a class="nav-logo" href="#">FORTH<span>OS</span></a>
     <div class="nav-links">
+      <a href="#service">Service</a>
       <a href="#diagrams">Diagrams</a>
       <a href="#tiers">Packs</a>
       <a href="#install">Install</a>
@@ -580,16 +589,20 @@ footer {
     </p>
     <div class="hero-stats">
       <div class="stat">
-        <span class="stat-val">225</span>
+        <span class="stat-val">222</span>
         <span class="stat-label">kernel words</span>
       </div>
       <div class="stat">
-        <span class="stat-val">98 KB</span>
+        <span class="stat-val">115 KB</span>
         <span class="stat-label">bootable kernel</span>
       </div>
       <div class="stat">
-        <span class="stat-val">258</span>
-        <span class="stat-label">tests passing</span>
+        <span class="stat-val">270</span>
+        <span class="stat-label">translator tests</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val">3</span>
+        <span class="stat-label">Windows programs run translated</span>
       </div>
       <div class="stat">
         <span class="stat-val">18</span>
@@ -602,6 +615,7 @@ footer {
     </div>
     <div class="hero-actions">
       <a href="https://github.com/jeweledtech/bare-metal-forth" target="_blank" class="btn-primary">GET FREE KERNEL</a>
+      <a href="#service" class="btn-secondary">LEGACY MACHINE SERVICE →</a>
       <a href="#tiers" class="btn-secondary">VIEW PAID PACKS →</a>
       <a href="#diagrams" class="btn-secondary">EXPLORE DOCS →</a>
     </div>
@@ -626,6 +640,44 @@ footer {
 <span class="prompt">NTFS-INIT  </span><span class="out">GPT found · NTFS partition @ LBA 2048  </span><span class="ok">ok</span>
 <span class="prompt">S" i8042prt.sys" FILE-FIND . </span><span class="hi">74031</span> <span class="ok">ok</span>
 <span class="prompt"><span class="cursor"></span></span>
+    </div>
+  </div>
+</section>
+
+<!-- LEGACY MACHINE SERVICE -->
+<section class="section" id="service">
+  <div class="wrap">
+    <div class="section-id">// service — legacy machines</div>
+    <div class="section-title">The machine your business can't lose</div>
+    <p class="section-sub">Almost every small business has one: the PC running the old accounting package, the shop-floor controller, the design tool whose vendor is gone. Everyone knows not to touch it. But the operating system underneath it changes every month, and when an update goes wrong the official fix can be to reinstall Windows.</p>
+
+    <figure class="svc-photo">
+      <img src="img/hp-sort-translated.jpg" alt="An HP laptop screen running ForthOS: translated sort.exe wrote 21042 bytes, matching the Windows reference with no difference, 54 of 54 checks passed" loading="lazy">
+      <figcaption>Windows <code>sort.exe</code>, translated and running on ForthOS on an HP laptop. It sorted a 21 KB file and the output matches Windows byte for byte (<code>WROTE 21042 REF 21042 DIFF 0</code>). Same result booted under UEFI and under BIOS.</figcaption>
+    </figure>
+
+    <div class="phi-grid svc-grid">
+      <div class="phi-item">
+        <div class="phi-label">Boots beside Windows</div>
+        <div class="phi-text">ForthOS boots on the same machine, under UEFI or BIOS, <strong>without modifying the Windows install.</strong> It reads the Windows NTFS disk directly.</div>
+      </div>
+      <div class="phi-item">
+        <div class="phi-label">Runs Windows programs translated</div>
+        <div class="phi-text">Real Windows programs translated to native ForthOS code: <strong>hostname, sort, notepad's time/date command, and a Windows DLL called as a module.</strong> Each matches Windows' output exactly on real hardware. These are small programs today; larger ones are next.</div>
+      </div>
+      <div class="phi-item">
+        <div class="phi-label">Step 1 · Look before you leap</div>
+        <div class="phi-text">Before a risky update or reinstall, we boot ForthOS beside Windows and <strong>record what's on the machine:</strong> the programs, where they live, and fingerprints of their files.</div>
+      </div>
+      <div class="phi-item">
+        <div class="phi-label">Step 2 · Move the program that matters</div>
+        <div class="phi-text">We translate the one program the business depends on so it runs on ForthOS, <strong>where next month's Windows update can't break it.</strong></div>
+      </div>
+    </div>
+
+    <div class="svc-cta">
+      <p>The survey and translation are a paid service from Jolly Genius Inc., not part of the free kernel. Tell us what the machine runs and what it would cost the business if it went down.</p>
+      <a href="mailto:admin@jeweledtech.com?subject=ForthOS%20legacy%20machine" class="btn-primary">TELL US ABOUT YOUR MACHINE</a>
     </div>
   </div>
 </section>
@@ -826,11 +878,11 @@ footer {
         <div class="step-num">01</div>
         <div class="step-content">
           <div class="step-title">Clone and build</div>
-          <div class="step-desc">Clone the public repo and build the 66 KB kernel image.</div>
+          <div class="step-desc">Clone the public repo and build the 115 KB kernel image.</div>
           <div class="code-block">git clone https://github.com/jeweledtech/bare-metal-forth
 cd bare-metal-forth
 make all
-<span style="color:var(--muted)"># → build/forth.img (98,816 bytes)</span></div>
+<span style="color:var(--muted)"># → build/forth.img (115,200 bytes)</span></div>
         </div>
       </div>
       <div class="step">
@@ -839,7 +891,7 @@ make all
           <div class="step-title">Run in QEMU</div>
           <div class="step-desc">Boot ForthOS in QEMU and see the Forth prompt.</div>
           <div class="code-block">make run
-<span style="color:var(--muted)"># → ForthOS boots, 225 words loaded</span>
+<span style="color:var(--muted)"># → ForthOS boots, 222 words loaded</span>
 <span style="color:var(--accent2)">3 4 + .  </span><span style="color:var(--text)">7 ok</span></div>
         </div>
       </div>

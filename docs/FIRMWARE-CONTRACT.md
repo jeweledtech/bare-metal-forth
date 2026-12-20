@@ -112,7 +112,7 @@ configuration. `USING <platform>` loads it. There is nothing else.
   SHUTDOWN work. FADT/DSDT reached from RSDP; `_S5_` parsed from AML.
 - **Debug channel:** QEMU TCP serial; HP UDP network console.
 - **Standing assertions:** kernel footprint vs. `KERNEL_PADDED_SIZE`
-  (0x1C000) and the `DATA_STACK_TOP` (0x7C00) boundary — the queued
+  (0x1C000) and the `DATA_STACK_TOP` (0x7000) boundary — the queued
   embed-boundary HERE-delta assertion is part of this contract.
 
 ### x86, UEFI

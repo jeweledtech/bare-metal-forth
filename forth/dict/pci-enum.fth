@@ -462,5 +462,34 @@ VARIABLE BR-F
 \ Auto-scan on vocabulary load
 PCI-SCAN
 
+
 FORTH DEFINITIONS
+ALSO PCI-ENUM
+\ ---- A driver compiled only for its card ----
+\ In the boot stream only (tools/embed-vocabs.py --card): a
+\ file wrapped as  vendor device EMBED-IF-CARD ... }EMBED
+\ is compiled when the scan above found that card; with no
+\ such card its words up to }EMBED are read and dropped,
+\ and the dictionary pays nothing for it. Both words are
+\ IMMEDIATE, so a guard also works inside a definition
+\ ([ 10EC 8168 ] EMBED-IF-CARD ... }EMBED) and compiles
+\ nothing of its own. Loaded from blocks, a guard must open
+\ and close in one block (write-catalog.py refuses others).
+: }EMBED ( -- ) ; IMMEDIATE
+: EMBED-END? ( a -- f )
+    S" }EMBED" 0 DO
+        OVER I + C@ OVER I + C@ <> IF
+            2DROP 0 UNLOOP EXIT
+        THEN
+    LOOP
+    DROP 6 + C@ 0=
+;
+: EMBED-IF-CARD ( vendor device -- )
+    PCI-FIND IF DROP DROP DROP EXIT THEN
+    BEGIN
+        WORD DUP 0= IF DROP EXIT THEN
+        EMBED-END?
+    UNTIL
+; IMMEDIATE
+PREVIOUS
 DECIMAL

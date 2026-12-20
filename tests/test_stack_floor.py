@@ -4,9 +4,11 @@ F0-F8, over four fresh boots.
 
   python3 tests/test_stack_floor.py <serial-port>     (cwd: tree root)
 
-A pop on an empty stack reads the dword at 0x7C00 (DATA_STACK_TOP: the boot
-sector's first four bytes, -1900006918) and, without the guard, leaves ESP
-above the top: DEPTH reads 1073741823 and later pushes are miscounted. With
+A pop on an empty stack reads the dword at DATA_STACK_TOP (boot A plants
+123456789 there first, at SP@ of the empty stack, so the check holds
+wherever the top is; to 2026-12-18 it was the boot sector's first four
+bytes at 0x7C00, -1900006918) and, without the guard, leaves ESP above the
+top: DEPTH reads 1073741823 and later pushes are miscounted. With
 the guard, INTERPRET prints STACK UNDERFLOW, empties the stack and drops
 the rest of the line. Expected values are the task doc's, written before
 any code.
@@ -25,7 +27,7 @@ os.makedirs(OUT, exist_ok=True)
 PF = os.path.join(OUT, 'qemu.pid')
 IDE = os.path.join(OUT, 'combined-ide.img')
 MSG = 'STACK UNDERFLOW'
-BOOT_DWORD = '-1900006918'          # bytes FA 31 C0 8E at 0x7C00
+TOP_DWORD = '123456789'             # planted at DATA_STACK_TOP by boot A
 
 PASS = FAIL = 0
 
@@ -76,10 +78,11 @@ try:
     send = sender(s)
     b = send('DECIMAL DEPTH .')
     check('F0 boot A, DEPTH 0', toks(b)[-2:] == ['0', 'ok'], repr(b))
+    send(f'DECIMAL {TOP_DWORD} SP@ 4 + !')
     b = send('HEX 28098 @ . DECIMAL .')
     t = toks(b)
-    check(f'F1a the second . prints {BOOT_DWORD} (the dword at 0x7C00)', BOOT_DWORD in t, repr(b))
-    after = t[t.index(BOOT_DWORD) + 1:] if BOOT_DWORD in t else []
+    check(f'F1a the second . prints {TOP_DWORD} (the dword planted at the top)', TOP_DWORD in t, repr(b))
+    after = t[t.index(TOP_DWORD) + 1:] if TOP_DWORD in t else []
     check(f'F1b {MSG} follows it', ' '.join(after[:2]) == MSG, repr(b))
     b = send('DECIMAL DEPTH .')
     check('F2 DEPTH . then reads 0', toks(b)[-2:] == ['0', 'ok'], repr(b))

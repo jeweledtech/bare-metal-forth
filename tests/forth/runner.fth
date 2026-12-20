@@ -57,6 +57,14 @@ VARIABLE T-MH  VARIABLE T-ML  VARIABLE T-MF
 \ 59: xl-block64.fth's hook put back).
 VARIABLE T-INSUITE  0 T-INSUITE !
 VARIABLE T-ENDXT  0 T-ENDXT !
+\ T-HI: the highest HERE seen since the last suite ended.
+\ T-PK samples it: at SUITE, T{, }T and END-SUITE, and from
+\ any word that gives dictionary back, before it does (the
+\ overlay's OV-ENTER). PEAK, printed under ROOM: DICT_LIMIT
+\ less T-HI, the lowest free dictionary of the suite and of
+\ the files read before it.
+VARIABLE T-HI  HERE @ T-HI !
+: T-PK ( -- ) HERE @ T-HI @ MAX T-HI ! ;
 : T-ABORTED ( -- ) 0 T-INSUITE !
   T-OLDHK @ ABORT-HOOK ! CR ." RESULT "
   T-SNM T-TYPEZ ."  ABORT case " T-LBL T-TYPEZ CR ;
@@ -64,14 +72,15 @@ VARIABLE T-ENDXT  0 T-ENDXT !
   0 T# ! 0 T-FAIL ! 0 T-SKIP ! 0 T-DEF ! 0 T-DRT ! 0 T-LBL C!
   0 T-BSE ! ABORT-HOOK @ T-OLDHK ! ['] T-ABORTED ABORT-HOOK !
   HERE @ T-MH !  LATEST @ T-ML !  T-SFL @ T-MF !
-  -1 T-INSUITE ! ;
+  -1 T-INSUITE ! T-PK ;
 : DEFINES ( -- ) 1 T-DEF ! ;
 : DIRTIES ( -- ) 1 T-DRT ! ;
 : BASES ( -- ) 1 T-BSE ! ;
 : T{ ( "label" -- ) WORD T-LBL 11 CMOVE 0 T-LBL 11 + C!
   1 T# +! T-SKIP @ IF T-PAST}T EXIT THEN T-LBL T-TYPEZ SPACE
   DEPTH T-D0 ! RP@ T-RP ! HERE @ T-H ! LATEST @ T-L !
-  T-SDEP @ T-SO ! T-SCUR @ T-CUR ! BASE @ T-B0 ! 0 T-WIDE ! ;
+  T-SDEP @ T-SO ! T-SCUR @ T-CUR ! BASE @ T-B0 ! 0 T-WIDE !
+  T-PK ;
 : T-DROP ( -- ) BEGIN DEPTH T-D0 @ > WHILE DROP REPEAT ;
 : -> ( i*x -- ) BASE @ T-B1 ! T-B0 @ BASE !
   DEPTH T-D0 @ - DUP T-D1 ! DUP 0 > IF
@@ -101,7 +110,7 @@ VARIABLE T-ENDXT  0 T-ENDXT !
   T-SDEP @ T-SO @ - . CR THEN T-SCUR @ T-CUR @ <> IF T-HDR
   ."   CURRENT moved" CR THEN T-BSE @ 0= T-B1 @ T-B0 @ <>
   AND IF T-HDR ."   BASE " T-B1 @ T-N. CR THEN ;
-: }T ( j*x -- ) RP@ T-RP2 ! 0 T-BAD ! T-CMP T-STATE
+: }T ( j*x -- ) T-PK RP@ T-RP2 ! 0 T-BAD ! T-CMP T-STATE
   0 T-DEF ! 0 T-DRT ! 0 T-BSE ! T-BAD @ IF 1 T-SKIP ! THEN
   ; IMMEDIATE
 \ T-KEEP? true: CURRENT is not FORTH, or an order entry is
@@ -117,10 +126,13 @@ VARIABLE T-ENDXT  0 T-ENDXT !
 \ at the suite's end, before anything is reclaimed and before
 \ T-ENDXT's word runs. Printed for every suite, in decimal
 \ (owner 2026-12-11: "ROOM <suite> <bytes>", one line).
+\ The floor (T-MARGIN) is on PEAK, the suite's lowest free
+\ dictionary, which is never above ROOM: case DICT.
 8192 CONSTANT T-MARGIN  524288 CONSTANT T-DLIM
 : T-DEC. ( n -- ) BASE @ >R DECIMAL . R> BASE ! ;
-: T-ROOM ( -- ) T-DLIM HERE @ -
-  CR ." ROOM " T-SNM T-TYPEZ SPACE DUP T-DEC. CR
+: T-ROOM ( -- ) T-PK T-DLIM HERE @ -
+  CR ." ROOM " T-SNM T-TYPEZ SPACE T-DEC. CR
+  ." PEAK " T-SNM T-TYPEZ SPACE T-DLIM T-HI @ - DUP T-DEC. CR
   DUP T-MARGIN < IF
   CR ." FAIL " T-SNM T-TYPEZ ."  case DICT: " T-DEC.
   ." bytes free, under " T-MARGIN T-DEC. CR
@@ -129,7 +141,7 @@ VARIABLE T-ENDXT  0 T-ENDXT !
   ELSE DROP THEN ;
 : END-SUITE ( -- ) T-OLDHK @ ABORT-HOOK ! T-ROOM
   T-ENDXT @ ?DUP IF T-MH @ SWAP EXECUTE THEN T-RECLAIM
-  0 T-INSUITE !
+  HERE @ T-HI ! 0 T-INSUITE !
   CR ." RESULT "
   T-SNM T-TYPEZ T-FAIL @ IF ."  FAIL case " T-FLBL T-TYPEZ
   SPACE T-FAIL @ T-N. ELSE ."  PASS " T# @ T-N. THEN ." /"

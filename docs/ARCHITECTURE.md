@@ -18,7 +18,7 @@ Bare-Metal Forth is a direct-threaded Forth-83 system that boots from bare metal
 
 ### Stage 2: Kernel Initialization
 
-1. Set up data stack at `0x7C00` (grows down into conventional memory)
+1. Set up data stack at `0x7000` (grows down into conventional memory)
 2. Set up return stack at `0x28000` (grows down)
 3. Initialize dictionary pointer at `0x30000`
 4. Set up IDT at `0x29400` (256 entries) and remap PIC (IRQs 0x20-0x2F)
@@ -33,7 +33,11 @@ Bare-Metal Forth is a direct-threaded Forth-83 system that boots from bare metal
 Address Range           Size        Purpose
 ────────────────────────────────────────────────────────────────
 0x00000 - 0x004FF       1.25 KB     IVT + BIOS Data Area
-0x00500 - 0x07BFF       ~30 KB      Data stack (grows DOWN from 0x7C00)
+0x00500 - 0x06FFF       ~27 KB      Data stack (grows DOWN from 0x7000; from 0x7C00 to 2026-12-18)
+0x07000 - 0x07BFF       3 KB        Unused after boot: the boot sector's real-mode stack runs
+                                    here before the kernel. The data stack's top is a page
+                                    boundary, so no push lands in the page that holds the boot
+                                    sector and the kernel's first 512 bytes
 0x07C00 - 0x07DFF       512 B       Boot sector
 0x07E00 - 0x0C0B3       ~17 KB      Kernel code
 0x0C0B4 - 0x21DFF       ~83 KB      Embedded vocabulary blob (NUL-terminated)
@@ -42,6 +46,12 @@ Address Range           Size        Purpose
 0x28060 - 0x28097       56 B        Block buffer headers (4 x 12 bytes)
 0x28100 - 0x281FF       256 B       Terminal Input Buffer (TIB)
 0x280BC - 0x280D3       24 B        BIOS VBE result cells (vbe_stub; FB-ADDR, FB-PITCH, FB-W, FB-H, ...)
+0x280D4 - 0x280EF       28 B        The dictionary's bounds and a region lent for compiling (DICT-HOME
+                                    leaves the address): floor, limit, then HERE, LATEST and the
+                                    current vocabulary's cell and value as they were when a region
+                                    was lent (HERE 0: none lent), and, after a bound refusal's
+                                    abort gave one back, that refusal's message. Every bound check on HERE reads the first two; ABORT
+                                    gives a lent region back
 0x28200 - 0x291FF       4 KB        Block buffers (4 x 1 KB); 0x28200-0x284FF is vbe_stub's
                                     real-mode scratch before kernel_start (VbeInfo + ModeInfo);
                                     0x28500-0x291FF its E820 map, kept by kernel_start (MB2-MMAP)
@@ -61,7 +71,13 @@ Address Range           Size        Purpose
                                     without the text). Checked by tests/forth/mem-map.fth
 0x220000 - 0x22BFFF    48 KB       [fixed] The translated programs' directory (private
                                     TASK_X64_FIRST_LEAF 64); x64 test images only.
-                                    0x22C000-0x23FFFF free
+0x22C000 - 0x23FFFF    80 KB       [fixed] One row, two parts; x64 test images only.
+                                    0x22C000-0x22FFFF (16 KB): the call observer's count table
+                                    (private TASK_X64_FIRST_LEAF 92).
+                                    0x230000-0x23FFFF (64 KB): the compile window (private
+                                    TASK_X64_FIRST_LEAF 91): a translated unit compiles here, in a
+                                    region lent through the kernel's DICT-HOME cells, not in the
+                                    dictionary
 0x240000 - 0x2FFFFF    768 KB      [fixed] The overlay's store (private TASK_X64_FIRST_LEAF 66, owner
                                     2026-12-09); x64 test images only
 0x300000 - 0x3FFFFF    1 MB max    [fixed] The overlay area (private TASK_X64_FIRST_LEAF 66); x64 test
@@ -79,10 +95,21 @@ Address Range           Size        Purpose
                                     Free under OVMF (900000-1E93F000 type 1) and in the HP's UEFI
                                     map (100000-741DA000 type 1); QEMU's runs have 256 MB
 0x2500000 - 0x270BFFF   2 MB+48 KB  [placed] The twin (private TASK_X64_FIRST_LEAF 65, owner 2026-12-09):
-                                    a compare area of four test images only.
-                                    0x270C000-0x27FFFFF free
+                                    a compare area of four test images only
+0x270C000 - 0x271FFFF   80 KB       [placed] SHA256 suite scratch, test images only (tests/forth/sha256.fth,
+                                    T-R: 65,607 bytes of a pattern, hashed; private TASK_SHA256_SPEED,
+                                    owner 2026-12-18, SP18). Written when the suite runs; nothing is
+                                    kept there. 0x2720000-0x27EFFFF free
+0x27F0000 - 0x27F3FFF   16 KB       [placed] FB-WC's page tables (kernel words; private TASK_FB_WC, owner
+                                    2026-12-17, FW6, and 2026-12-18, WE6): the directory, the first
+                                    4 MB's table and two more. Placed at boot by FB-WC-BOOT on a 32-bpp
+                                    framebuffer, unless the command line says nowc; else when FB-WC runs.
+                                    0x27F4000-0x27FFFFF free
 0x2800000 - 0x33FFFFF   12 MB       [placed] Application region, APP-BASE: Unicorn and Rainbows Writer (private;
                                     canvas back-buffer at 0x2800000, 5 MB; memory plan v4)
+0x3400000 - 0x3BFFFFF   8 MB        [placed] GFX-FB's back-buffer (gfx.fth; private TASK_VECTOR_GRAPHICS,
+                                    owner 2026-12-16, V3): 32 bpp, so a mode of up to 8 MB (1920 by
+                                    1080 fits). Placed when GFX-FB-BIND runs, not when gfx.fth loads
 VBE LFB (PhysBasePtr)               BIOS VBE framebuffer when a `vbe` boot set a mode (MMIO)
 ```
 
@@ -100,7 +127,7 @@ vocabulary loads (private FUTURE-TODO 59): the same name again gives the same
 base (RELOAD-VOCAB); else the usual slot when it lies wholly in type-1 memory
 and overlaps no fixed row and no placed region; else first fit from 0x800000 on
 64 KB boundaries; else "RAM too small for <name> size <s> largest gap <g>".
-So on any machine of 52 MB or more every placed row is at its usual slot,
+So on any machine of 60 MB or more every placed row is at its usual slot,
 whatever the load order. `REGION-FIXED` takes the usual slot or faults
 "<name> region taken" (the twin, "TW"). Up to 8 regions, names of 1-15
 characters; `REGION?` and `REGIONS` read the table. With no memory map

@@ -434,6 +434,190 @@ check('post-restore definition runs (BT-REC = 10)', v == 10,
       f'got {v!r} from {raw.strip()[-90:]!r}')
 check('interpreter alive at end', alive())
 
+# ---------------------------------------------------------------
+print("\nTest 6: a region lent for compiling -- every bound site "
+      "reads the two cells")
+# The bounds are two kernel cells (DICT-HOME leaves their address:
+# +0 floor, +4 limit, +8 HERE as it was when a region was lent, 0 =
+# none, +12 LATEST, +16 the current vocabulary's cell, +20 its value,
+# +24 after a bound refusal's abort gave a region back: that refusal's
+# message).  RG is a region of
+# 4096 bytes INSIDE the dictionary: a site still comparing with the
+# assembled DICT_START / DICT_LIMIT would not refuse at RG's floor or
+# limit, so each refusal below is red for such a site.  One case per
+# kind of site: C, / comma_ / ALLOT (both signs) / create_ / the
+# compile backstop / MARKER's pairs.  The string compilers' in-loop
+# guard is reached only with the backstop defeated: its case is in
+# test_squote_laydown.py --backstop0.
+RGN = 4096
+for line in (
+        'HEX',
+        ': RG-LEND ( lo hi -- ) DICT-HOME >R LATEST @ R@ 0C + !',
+        'CURRENT @ DUP R@ 10 + ! @ R@ 14 + ! HERE @ R@ 8 + !',
+        'R@ 4 + ! DUP R> ! HERE ! ;',
+        'CREATE RG 1000 ALLOT  5A5A5A5A ,  RG 1000 + CONSTANT RGE',
+        'CREATE RGB 10 ALLOT',
+        ': RG-L ( -- ) RG RGE RG-LEND ;',
+        ': RG? ( -- f ) 280DC @ 0<> ;',
+        ': RG-W ( -- n ) DICT-HOME 18 + @ DUP 2 + @ 54434944 <> IF',
+        'DROP 0 EXIT THEN 6 + @ DUP 4C554620 = IF DROP 1 EXIT THEN',
+        '444E5520 = IF 2 ELSE 0 THEN ;',
+        'DECIMAL'):
+    r = send(line, 1.0)
+    if '?' in body_of(r):
+        check('region helpers compile', False, repr(body_of(r)[-90:]))
+rg, _ = val('RG')
+rge, _ = val('RGE')
+check('region laid out (RGE = RG + 4096)',
+      isinstance(rg, int) and rge == rg + RGN,
+      f'RG={hx(rg)} RGE={hx(rge)}')
+h6, _ = here()
+l6, _ = val('LATEST @')
+c6, _ = val('CURRENT @ @')
+
+
+def bounds():
+    lo, _ = val('DICT-HOME @')
+    hi, _ = val('DICT-HOME 4 + @')
+    lent, _ = val('DICT-HOME 8 + @')
+    return lo, hi, lent
+
+
+def home_ok(what):
+    """After a refusal or an abort: nothing lent, HERE, LATEST, the
+    current vocabulary's newest word and both bounds as before."""
+    lent, _ = val('RG?')                 # before DICT-HOME can give back
+    hh, _ = here()
+    ll, _ = val('LATEST @')
+    cc, _ = val('CURRENT @ @')
+    lo, hi, _l = bounds()
+    s5, _ = val('RGE @')
+    check(f'{what}: region given back, HERE, LATEST and bounds as '
+          f'before, the cell past the region untouched',
+          lent == 0 and hh == h6 and ll == l6 and cc == l6 and
+          lo == 0x30000 and hi == 0x80000 and s5 == 0x5A5A5A5A,
+          f'lent={lent!r} HERE={hx(hh)} want {hx(h6)} LATEST={hx(ll)} '
+          f'want {hx(l6)} cell={hx(cc)} bounds={hx(lo)},{hx(hi)} '
+          f'past={hx(s5)}')
+
+
+check('at rest: bounds 0x30000 and 0x80000, nothing lent',
+      bounds() == (0x30000, 0x80000, 0), repr(bounds()))
+check('current vocabulary\'s newest word is LATEST (premise)',
+      c6 == l6, f'{hx(c6)} / {hx(l6)}')
+
+# 6a: lend, compile, give back with DICT-HOME
+r = send('RG-L 17 , 34 C, HERE @ RG - RG? DICT-HOME DROP . .', 1.5)
+check('lent: , and C, land in the region (5 bytes, lent flag set)',
+      re.search(r'-1 5\b', body_of(r)) is not None,
+      repr(body_of(r).strip()[-60:]))
+v, _ = val('RG @')
+w, _ = val('RG-W')
+check('DICT-HOME gave back: the cell is in the region, +24 names no '
+      'refusal', v == 17 and w == 0, f'RG @={v!r} why={w!r}')
+home_ok('DICT-HOME')
+
+LEGS6 = [
+    ('C, at the limit', 'RG-L RGE HERE ! 1 C,', 'DICT FULL'),
+    ('C, below the floor', 'RG-L RG 4 - HERE ! 1 C,', 'DICT UNDERFLOW'),
+    (', at the limit', 'RG-L RGE 2 - HERE ! 1 ,', 'DICT FULL'),
+    (', below the floor', 'RG-L RG 4 - HERE ! 1 ,', 'DICT UNDERFLOW'),
+    ('ALLOT past the limit', f'RG-L {RGN + 1} ALLOT', 'DICT FULL'),
+    ('ALLOT below the floor', 'RG-L -4 ALLOT', 'DICT UNDERFLOW'),
+    ('CREATE 64 bytes under the limit',
+     'RG-L RGE 64 - HERE ! CREATE RG-X', 'DICT FULL'),
+    ('CREATE below the floor', 'RG-L RG 4 - HERE ! CREATE RG-X',
+     'DICT UNDERFLOW'),
+    ('compile backstop (a definition in the last '
+     f'{BACKSTOP_MARGIN} bytes)',
+     f'RG-L RGE {BACKSTOP_MARGIN - 8} - HERE ! : RG-Y 1 2 3 ;',
+     'DICT FULL'),
+]
+for name, cmd, want in LEGS6:
+    r = send('DECIMAL ' + cmd, 1.5)
+    b = body_of(r)
+    check(f'{name}: {want}', want in b, repr(b.strip()[-90:]))
+    send('DECIMAL', 0.5)
+    w, _ = val('RG-W')
+    check(f'{name}: +24 holds that message and no other',
+          w == (1 if want == 'DICT FULL' else 2), f'why={w!r}')
+    home_ok(name)
+for w in ('RG-X', 'RG-Y'):
+    r = send(f"' {w}", 1.0)
+    check(f'{w} is not in the dictionary', '?' in body_of(r),
+          repr(body_of(r).strip()[-60:]))
+    send('DECIMAL', 0.5)
+
+# 6b: the whole region is usable: 4096 ALLOT fits exactly
+r = send(f'DECIMAL RG-L {RGN} ALLOT HERE @ RGE = DICT-HOME DROP .', 1.5)
+check('ALLOT of the whole region fits (HERE = limit)',
+      re.search(r'-1\b', body_of(r)) is not None and
+      'DICT' not in body_of(r), repr(body_of(r).strip()[-60:]))
+home_ok('whole-region ALLOT')
+
+# 6c: ABORT, and an abort inside a definition (an undefined word)
+# Each follows a DICT FULL in the region, so a +24 the abort left
+# alone would still name that refusal.
+send(f'DECIMAL RG-L {RGN + 1} ALLOT', 1.5)
+send('DECIMAL', 0.5)
+w0, _ = val('RG-W')
+r = send('DECIMAL RG-L 1 , ABORT', 1.5)
+w, _ = val('RG-W')
+check('ABORT while lent: +24 names no refusal (it named DICT FULL '
+      'before)', w0 == 1 and w == 0, f'before={w0!r} after={w!r}')
+home_ok('ABORT while lent')
+send(f'DECIMAL RG-L {RGN + 1} ALLOT', 1.5)
+send('DECIMAL', 0.5)
+r = send('DECIMAL RG-L : RG-Q 1 NO-SUCH-WORD-6C ;', 1.5)
+check('undefined word inside a definition in the region aborts',
+      '?' in body_of(r), repr(body_of(r).strip()[-60:]))
+send('DECIMAL', 0.5)
+w, _ = val('RG-W')
+check('abort inside a definition while lent: +24 names no refusal',
+      w == 0, f'why={w!r}')
+home_ok('abort inside a definition while lent')
+r = send("' RG-Q", 1.0)
+check('RG-Q is not in the dictionary', '?' in body_of(r),
+      repr(body_of(r).strip()[-60:]))
+send('DECIMAL', 0.5)
+
+# 6d: MARKER refuses while a region is lent (before it looks for its
+# check: the bare image has none bound)
+r = send('DECIMAL RG-L MARKER RG-M', 1.5)
+check('MARKER refused by name while a region is lent',
+      'MARKER: region lent' in body_of(r),
+      repr(body_of(r).strip()[-90:]))
+home_ok('MARKER while lent')
+r = send("' RG-M", 1.0)
+check('RG-M is not in the dictionary', '?' in body_of(r),
+      repr(body_of(r).strip()[-60:]))
+send('DECIMAL', 0.5)
+
+# 6e: MARKER's pairs read the limit cell.  Nothing lent; the limit
+# cell alone is set to HERE + 72, so create_ passes and the pairs
+# (LATEST, the vector chain, FORTH's newest, then one per vocabulary)
+# run into it.  The refusal's ABORT puts the bounds back; the header
+# create_ made is taken out by hand (LATEST and the vocabulary's cell).
+send("DECIMAL ' DUP 'MARKER !", 1.0)
+r = send('DECIMAL HERE @ 72 + DICT-HOME 4 + ! MARKER RG-N', 1.5)
+b = body_of(r)
+check('MARKER pairs at the limit cell: DICT FULL', 'DICT FULL' in b,
+      repr(b.strip()[-90:]))
+send(f'DECIMAL {l6} DUP LATEST ! CURRENT @ ! {h6} HERE ! '
+     f"0 'MARKER !", 1.0)
+home_ok('MARKER pairs')
+
+# 6f: a region outside the dictionary (the count table's part of the map's
+# row at 0x22C000, unused in this image): a site comparing with the
+# constants refuses every store
+r = send('HEX 22C000 22D000 RG-LEND 1234 , 56 C, DICT-HOME DROP '
+         '22C000 @ . 22C004 C@ . DECIMAL', 1.5)
+check('region outside the dictionary: , and C, land in it',
+      re.search(r'1234 56\b', body_of(r)) is not None and
+      'DICT' not in body_of(r), repr(body_of(r).strip()[-90:]))
+home_ok('outside region')
+check('interpreter alive after the region cases', alive())
+
 print(f'\nPassed: {PASS}/{PASS + FAIL}')
 s.close()
 sys.exit(0 if FAIL == 0 else 1)

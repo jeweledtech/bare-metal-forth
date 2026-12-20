@@ -9,8 +9,9 @@ make combined has no private sources), build/bmforth-free.img + build/blocks.img
 (make free blocks write-catalog) concatenated into the same combined layout.
 Images are copied into build/vocab-dedup.d first (never booted in place).
 Public cases (always): PCI-ENUM again (embedded), FIRSTBOOT (block-loaded
-in both the full and the free build; REQUIRES four vocabularies embedded in
-both, one per line), FIRSTBOOT again. Private cases (private mode, below): AHCI again, SURVEYOR (REQUIRES AHCI
+in both the full and the free build; REQUIRES five vocabularies, one per line,
+each embedded in both tiers: PCI-IDS since card detection slice 1, owner
+rulings CD10 and CD11, the free tier embedding it too), FIRSTBOOT again. Private cases (private mode, below): AHCI again, SURVEYOR (REQUIRES AHCI
 NTFS FAT32 HARDWARE, surveyor.fth:6; AHCI, NTFS and HARDWARE embedded, FAT32
 block-loaded since 2026-11-11, so FAT32 loads and its own REQUIRES: AHCI
 HARDWARE, fat32.fth:6, resolves too: five skip lines, AHCI and HARDWARE twice),
@@ -28,14 +29,26 @@ PRIVATE_REPO and PRIVATE_REPO_ORIGIN come from the recipe (make's value
 and $(origin PRIVATE_REPO)); run by hand, ../forthos-vocabularies beside
 the tree, origin "file" (the Makefile:139 default).
   private: PRIVATE_REPO/forth/dict exists, and ahci.fth and surveyor.fth
-           are there and in this tree's forth/dict. 15 checks.
+           are there and in this tree's forth/dict. 17 checks.
   public:  PRIVATE_REPO/forth/dict absent, origin "file" (the default).
-           7 checks; the 8 private checks not run.
+           7 checks; the 10 private checks not run.
   FAIL (exit 1, no QEMU): absent but set explicitly, or present without
            its vocabularies. Never a fallback to public mode.
 The final line names the mode and pins its total:
-  Passed: N/15 (private mode: PRIVATE_REPO <path>)
-  Passed: N/7 (public mode: 8 private checks not run, PRIVATE_REPO absent)
+  Passed: N/17 (private mode: PRIVATE_REPO <path>)
+  Passed: N/7 (public mode: 10 private checks not run, PRIVATE_REPO absent)
+
+Card guard (owner rulings RF9, RF12, 2026-12-19; private: rtl8168.fth's
+names), pre-registered before the first run. rtl8168.fth, and
+auto-detect.fth's lines that use it, compile at boot only when the PCI
+scan finds 10EC:8168 (pci-enum.fth's EMBED-IF-CARD); QEMU has no such card.
+  V1  the product image, at boot: not one header of a name rtl8168.fth
+      defines (names another embedded file defines too left out).
+  V2  build/bmforth-card.img (every guard on 10EC:8168 tests for 1234:1111,
+      QEMU's VGA) and build/bmforth-unguarded.img (no guard: the text as
+      before the guards), each booted alone: the same HERE, the same bytes
+      from 0x30000 to HERE, and the card image has the RTL8168 and
+      RTL8168-INIT headers. With the card, the dictionary is what it was.
 
 Pin history:
 - 2026-10-30, a miss (private TASK_VOCAB_DEDUP_WIRE): the SURVEYOR check
@@ -86,14 +99,17 @@ IDE = os.path.join(D, 'ide.img')
 PF = os.path.join(D, 'qemu.pid')
 MON = os.path.join(D, 'monitor.sock')
 DUMP = os.path.join(D, 'dict.bin')
+CARD_IMG = os.path.join(B, 'bmforth-card.img')            # Makefile's card images
+UNGUARDED_IMG = os.path.join(B, 'bmforth-unguarded.img')
 PRIV_VOCABS = ('ahci.fth', 'surveyor.fth')
 _PV = tuple('forth/dict/' + f for f in PRIV_VOCABS)
 _MODE = run_mode.resolve(ROOT, private=_PV, tree=_PV)
 PRIVATE, PRIV_REPO = _MODE.private, _MODE.repo
-TOTAL = 15 if PRIVATE else 7
+TOTAL = 17 if PRIVATE else 7
 DICT_START, DICT_LIMIT = 0x30000, 0x80000
 NAMES = ['AHCI-INIT', 'AHCI', 'PCI-ENUM', 'HARDWARE', 'NTFS', 'FAT32', 'SURVEYOR', 'INSTALL',
-         'FIRSTBOOT', 'UI-CORE', 'UI-PARSER', 'UI-EVENTS', 'GUI-HARVEST', 'CATALOG-RESOLVER']
+         'FIRSTBOOT', 'UI-CORE', 'UI-PARSER', 'UI-EVENTS', 'GUI-HARVEST', 'CATALOG-RESOLVER',
+         'PCI-IDS']
 # One word unique to each vocabulary: which vocabularies were actually compiled.
 WORDS = ['PCI-ADDR', 'CALIBRATE-DELAY', 'PARTITION-MAP', 'FREE-EXTENT']
 KERNEL_CODE = (0x7E00, 0x7E00 + 0x1C000)      # code fields point into the kernel (DOCOL, DOVOC, ...)
@@ -124,18 +140,23 @@ def mon(cmd):
     s.close()
 
 
-def headers():
-    """Count dictionary headers per name in DICT_START..DICT_LIMIT."""
+def dump(n=DICT_LIMIT - DICT_START):
+    """The guest's memory from DICT_START, n bytes (QEMU monitor pmemsave)."""
     if os.path.exists(DUMP):
         os.remove(DUMP)
-    mon(f'pmemsave {DICT_START:#x} {DICT_LIMIT - DICT_START:#x} "{DUMP}"')
+    mon(f'pmemsave {DICT_START:#x} {n:#x} "{DUMP}"')
     for _ in range(50):
-        if os.path.exists(DUMP) and os.path.getsize(DUMP) == DICT_LIMIT - DICT_START:
+        if os.path.exists(DUMP) and os.path.getsize(DUMP) == n:
             break
         time.sleep(0.1)
-    mem = open(DUMP, 'rb').read()
+    return open(DUMP, 'rb').read()
+
+
+def headers(names=None):
+    """Count dictionary headers per name in DICT_START..DICT_LIMIT."""
+    mem = dump()
     out = {}
-    for name in NAMES + WORDS:
+    for name in names or NAMES + WORDS:
         nb, n, i = name.encode(), 0, 0
         while True:
             i = mem.find(nb, i)
@@ -211,6 +232,22 @@ check('boot: the embedded vocabularies checked here have one header each'
                                'CATALOG-RESOLVER') + (('AHCI', 'AHCI-INIT', 'NTFS') if PRIVATE else ()))
       and (c0['FAT32'] == 0 if PRIVATE else True),
       f'{c0}')
+if PRIVATE:
+    def defined(path):
+        t = re.sub(r'(?m)\\ .*$', '', open(path).read())
+        t = re.sub(r'\( [^)]*\)', '', t)
+        w = t.split()
+        return {w[i + 1] for i in range(len(w) - 1) if w[i] in (
+            ':', 'VARIABLE', 'CONSTANT', 'CREATE', 'VALUE', 'VOCABULARY', '2VARIABLE')}
+    embedded = subprocess.run(['make', '-s', '--no-print-directory', 'print-embed-vocabs'],
+                              cwd=ROOT, capture_output=True, text=True).stdout.split()
+    others = set().union(*(defined(os.path.join(ROOT, f)) for f in embedded
+                           if not f.endswith('/rtl8168.fth')))
+    RTL_NAMES = sorted(defined(os.path.join(ROOT, 'forth', 'dict', 'rtl8168.fth')) - others)
+    cv = headers(RTL_NAMES)
+    check(f'V1 no card: none of rtl8168.fth\'s {len(RTL_NAMES)} names has a header',
+          len(RTL_NAMES) > 50 and 'RTL8168' in RTL_NAMES and not any(cv.values()),
+          f'{ {k: v for k, v in cv.items() if v} }')
 
 print('-- public cases')
 h1, c1, r1 = step(s, 'S" PCI-ENUM" LOAD-VOCAB', 'S" PCI-ENUM" LOAD-VOCAB')
@@ -218,7 +255,9 @@ check('PCI-ENUM (embedded) again: HERE unchanged', h1 == h0, f'+{h1 - h0} bytes'
 check('PCI-ENUM again: one skip line, one PCI-ENUM, one PCI-ADDR',
       skips(r1) == {'PCI-ENUM': 1} and (c1['PCI-ENUM'], c1['PCI-ADDR']) == (1, 1), f'{skips(r1)} {c1}')
 h2, c2, r2 = step(s, 'S" FIRSTBOOT" LOAD-VOCAB', 'S" FIRSTBOOT" LOAD-VOCAB')
-emb = ('UI-CORE', 'UI-EVENTS', 'PCI-ENUM', 'CATALOG-RESOLVER')
+# PCI-IDS: firstboot.fth REQUIRES it since card detection slice 1 (owner
+# ruling CD10, 2026-12-19): five skip lines, was four.
+emb = ('UI-CORE', 'UI-EVENTS', 'PCI-ENUM', 'PCI-IDS', 'CATALOG-RESOLVER')
 check('FIRSTBOOT loads once', c2['FIRSTBOOT'] == 1, f'{c2}')
 check('FIRSTBOOT: each REQUIRES resolved exactly once (one skip line each), none recompiled',
       skips(r2) == {k: 1 for k in emb} and all(c2[k] == 1 for k in emb), f'{skips(r2)} {c2}')
@@ -226,7 +265,7 @@ h3, c3, r3 = step(s, 'S" FIRSTBOOT" LOAD-VOCAB again', 'S" FIRSTBOOT" LOAD-VOCAB
 check('FIRSTBOOT (previously loaded) again: HERE unchanged, one skip line',
       h3 == h2 and skips(r3) == {'FIRSTBOOT': 1} and c3['FIRSTBOOT'] == 1, f'+{h3 - h2} bytes {skips(r3)}')
 
-PRIV_CHECKS = 8
+PRIV_CHECKS = 10
 if not PRIVATE:
     print(f'  SKIPPED: public mode (PRIVATE_REPO absent): AHCI, SURVEYOR, INSTALL cases, '
           f'{PRIV_CHECKS} private checks not run', flush=True)
@@ -262,5 +301,37 @@ n = re.findall(r'-?\d+', send(s, 'DECIMAL DEPTH .'))
 check('DEPTH 0', n[-1:] == ['0'], f'{n}')
 print(f'  HERE: boot {h0:#x}, after all loads {h7:#x}; headroom below 0x7F800: {0x7F800 - h7}', flush=True)
 qemu_pid.kill_pidfile(PF)
+
+
+def boot_alone(img):
+    """Boot img (a kernel image, no blocks); (HERE, dictionary bytes, headers)."""
+    subprocess.run(['cp', img, IMG], check=True)
+    qemu_pid.kill_pidfile(PF)
+    r = subprocess.run(['qemu-system-i386', '-drive', f'file={IMG},format=raw,if=floppy',
+                        '-serial', f'tcp:127.0.0.1:{PORT},server=on,wait=off',
+                        '-monitor', f'unix:{MON},server=on,wait=off',
+                        '-display', 'none', '-daemonize', '-pidfile', PF], capture_output=True)
+    qemu_pid.check_launch(r, PF, PORT, 'vocab-dedup-card')
+    c = ser.connect_and_sync(PORT, budget=60)
+    h = here(c)
+    mem, hd = dump(h - DICT_START), headers(['RTL8168', 'RTL8168-INIT'])
+    c.close()
+    qemu_pid.kill_pidfile(PF)
+    return h, mem, hd
+
+
+if PRIVATE:
+    print('-- card guard: the card image against the unguarded image')
+    for p in (CARD_IMG, UNGUARDED_IMG):
+        print(f'  {hashlib.sha256(open(p, "rb").read()).hexdigest()}  {p}')
+    hc, mc, kc = boot_alone(CARD_IMG)
+    hu, mu, ku = boot_alone(UNGUARDED_IMG)
+    diff = next((i for i in range(min(len(mc), len(mu))) if mc[i] != mu[i]), None)
+    print(f'  HERE card {hc:#x}, unguarded {hu:#x}; first differing byte '
+          f'{diff if diff is None else hex(DICT_START + diff)}; card headers {kc}', flush=True)
+    check('V2 card image = unguarded image: HERE and every dictionary byte; RTL8168 and '
+          'RTL8168-INIT one header each',
+          hc == hu and mc == mu and kc == {'RTL8168': 1, 'RTL8168-INIT': 1},
+          f'HERE {hc:#x} {hu:#x}, first diff {diff}, {kc}')
 print('\n' + _MODE.line(PASS, TOTAL, _MODE.not_run(PRIV_CHECKS)))
 sys.exit(0 if FAIL == 0 and PASS == TOTAL else 1)

@@ -13,6 +13,7 @@ import time
 import sys
 import subprocess
 
+import serial  # tests/serial.py: prompt sync
 import qemu_pid  # tests/qemu_pid.py: pidfile-based QEMU cleanup
 import os
 
@@ -107,38 +108,37 @@ def start_qemu_pair(zero_range=None):
 
 
 def connect(port):
-    """Connect to QEMU serial port."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(10)
-    for attempt in range(20):
-        try:
-            s.connect(('127.0.0.1', port))
-            break
-        except (ConnectionRefusedError, OSError):
-            time.sleep(0.5)
-    else:
-        return None
-    time.sleep(2)
+    """Connect to QEMU serial port and sync on the `ok` prompt."""
     try:
-        while True:
-            s.recv(4096)
-    except Exception:
-        pass
-    return s
+        return serial.connect_and_sync(port, budget=30)
+    except TimeoutError as e:
+        print(f'  connect {port}: {e}')
+        return None
 
 
-def send(sock, cmd, wait=1.0):
+def send(sock, cmd, wait=1.0, budget=None):
+    """Send cmd; read until the guest's prompt (`ok ` ending the reply
+    after the echo) and a short quiet confirms it. `wait` is kept for
+    call-site compatibility; the budget is a cap, never a fixed cost."""
+    if budget is None:
+        budget = max(15.0, 6 * wait)
+    deadline = time.time() + budget
     sock.sendall((cmd + '\r').encode())
-    time.sleep(wait)
-    sock.settimeout(2)
     resp = b''
-    while True:
+    sock.settimeout(0.1)
+    while time.time() < deadline:
         try:
             d = sock.recv(4096)
             if not d:
                 break
             resp += d
+            continue
+        except socket.timeout:
+            pass
         except Exception:
+            break
+        body = resp.split(b'\n', 1)[1] if b'\n' in resp else b''
+        if body.endswith(b'ok '):
             break
     return resp.decode('ascii', errors='replace')
 
@@ -222,13 +222,15 @@ if not alive(sa) or not alive(sb):
 pci_s, pci_e = get_vocab_blocks('PCI-ENUM')
 ne_s, ne_e = get_vocab_blocks('NE2000')
 nd_s, nd_e = get_vocab_blocks('NET-DICT')
+rx_s, rx_e = get_vocab_blocks('NE2K-RX')
 # pit_s, pit_e already retrieved above (for zeroing)
 
-if None in (pci_s, ne_s, nd_s, pit_s):
+if None in (pci_s, ne_s, nd_s, rx_s, pit_s):
     print("FAIL: Could not find required vocab blocks")
     print(f"  PCI-ENUM: {pci_s}-{pci_e}")
     print(f"  NE2000: {ne_s}-{ne_e}")
     print(f"  NET-DICT: {nd_s}-{nd_e}")
+    print(f"  NE2K-RX: {rx_s}-{rx_e}")
     print(f"  PIT-TIMER: {pit_s}-{pit_e}")
     cleanup()
     sys.exit(1)
@@ -237,6 +239,7 @@ print(f"\nVocab blocks:")
 print(f"  PCI-ENUM: {pci_s}-{pci_e}")
 print(f"  NE2000: {ne_s}-{ne_e}")
 print(f"  NET-DICT: {nd_s}-{nd_e}")
+print(f"  NE2K-RX: {rx_s}-{rx_e}")
 print(f"  PIT-TIMER: {pit_s}-{pit_e}")
 
 # Load vocabs on both instances
@@ -268,13 +271,20 @@ for label, sock in [('A', sa), ('B', sb)]:
 
 # Init NIC on both
 # Need NE2000 in search order for NE2K-INIT
-# and NET-DICT for BLOCK-SEND/RECV
+# and NET-DICT for BLOCK-SEND/RECV. NET-DICT runs on the HAL's NET-SEND,
+# NET-RECV and NET-MAC: NE2K-INIT binds NET-SEND and NET-MAC, NE2K-RX
+# (loaded with the card up) binds NET-RECV.
 print("\nInitializing NICs...")
 for label, sock in [('A', sa), ('B', sb)]:
     send(sock, 'ALSO NE2000', 2)
     r = send(sock, 'NE2K-INIT', 3)
-    ok = 'NE2000 at' in r
-    check(f'Instance {label}: NE2K-INIT', ok,
+    ok = ('NE2000 at' in r and 'NET-SEND -> NE2K-NET-SEND' in r
+          and 'NET-MAC -> NE-MAC' in r)
+    check(f'Instance {label}: NE2K-INIT binds NET-SEND and NET-MAC', ok,
+          f'{r.strip()[:120]!r}')
+    r = send(sock, f'{rx_s} {rx_e} THRU', 10)
+    check(f'Instance {label}: NE2K-RX loads and binds NET-RECV',
+          'NET-RECV -> NE2K-NET-RECV' in r and alive(sock),
           f'{r.strip()[:80]!r}')
     send(sock, 'ALSO NET-DICT', 2)
 
@@ -317,14 +327,13 @@ check('A: BLOCK-SEND 900 completes', ok_a,
       f'{r.strip()[:120]!r}')
 
 # Receive on B (poll with retries)
-time.sleep(2)
 got_900 = False
-for attempt in range(10):
+for attempt in range(50):
     r = send(sb, 'BLOCK-RECV DECIMAL . HEX', 2)
     if '900' in r:
         got_900 = True
         break
-    time.sleep(0.5)
+    time.sleep(0.2)
 check('B: BLOCK-RECV returns 900',
       got_900,
       f'{r.strip()[:120]!r}')
@@ -348,7 +357,6 @@ if got_900:
           f'{r.strip()[:80]!r}')
 
 # Flush block caches on B before consecutive test
-time.sleep(1)
 r = send(sb, 'SAVE-BUFFERS EMPTY-BUFFERS', 3)
 check('B: flush before the consecutive test not refused',
       'BLOCK WRITE FAIL' not in r, f'{r.strip()[:80]!r}')
@@ -383,16 +391,15 @@ for blk_num, fill_byte in [(902, 170), (903, 187),
     if not ok_s:
         consec_ok = False
         break
-    time.sleep(2)
     # Receive on B (poll with retries)
     got_blk = False
-    for attempt in range(10):
+    for attempt in range(50):
         r = send(sb,
                  'BLOCK-RECV DECIMAL . HEX', 3)
         if str(blk_num) in r:
             got_blk = True
             break
-        time.sleep(0.5)
+        time.sleep(0.2)
     check(f'B: received block {blk_num}',
           got_blk, f'{r.strip()[:80]!r}')
     if not got_blk:
@@ -436,15 +443,14 @@ for i in range(pit_count):
     if not ok:
         recv_ok = False
         break
-    time.sleep(2)
     got = False
-    for attempt in range(10):
+    for attempt in range(50):
         r = send(sb,
                  'BLOCK-RECV DECIMAL . HEX', 3)
         if str(blk) in r:
             got = True
             break
-        time.sleep(0.5)
+        time.sleep(0.2)
     check(f'B: received block {blk}',
           got, f'{r.strip()[:80]!r}')
     if not got:
