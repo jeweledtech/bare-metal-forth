@@ -420,6 +420,40 @@ check('embed-vocabs.py refuses unclosed ( with named diagnostic',
       f'rc={proc.returncode} stderr={proc.stderr.strip()!r} -- '
       f'the refusal branch is gone or no longer names its evidence')
 
+# write-catalog.py's card guard rule (owner ruling RF19, 2026-12-19):
+# loaded from blocks, WORD stops at each block's end, so a guard
+# (pci-enum.fth's EMBED-IF-CARD ... }EMBED) that opens in one block and
+# closes in the next would compile what it drops. A planted file whose
+# guard opens on line 15 (block 0) and closes on line 17 (block 1) is
+# refused, by name, before the image is written; the control, closed on
+# line 16, is not refused for it.
+def _planted(close_line):
+    lines = ['\\ planted'] * 14 + ['0 0 EMBED-IF-CARD']
+    lines += ['1 DROP'] * (close_line - 16) + ['}EMBED', 'DECIMAL']
+    return '\n'.join(lines) + '\n'
+_wc = os.path.join(ROOT, 'tools', 'write-catalog.py')
+_wc_out = {}
+for _tag, _close in (('crosses', 17), ('control', 16)):
+    with tempfile.TemporaryDirectory() as _td:
+        os.makedirs(os.path.join(_td, 'dict'))
+        with open(os.path.join(_td, 'dict', 'planted.fth'), 'w') as _f:
+            _f.write(_planted(_close))
+        _img = os.path.join(_td, 'blocks.img')
+        with open(_img, 'wb') as _f:
+            _f.write(bytes(1 << 20))
+        _p = subprocess.run([sys.executable, _wc, _img, os.path.join(_td, 'dict')],
+                            capture_output=True, text=True)
+        with open(_img, 'rb') as _f:
+            _same = _f.read() == bytes(1 << 20)
+        _wc_out[_tag] = (_p.returncode, _p.stdout + _p.stderr, _same)
+_rc, _txt, _same = _wc_out['crosses']
+check('write-catalog.py refuses a guard that crosses a block, by name, before the image',
+      _rc != 0 and 'planted.fth:15 EMBED-IF-CARD closes at line 17, in the next block' in _txt
+      and _same
+      and 'in the next block' not in _wc_out['control'][1],
+      f'crosses: rc={_rc} image unchanged={_same} {_txt.strip()[-160:]!r}; '
+      f'control: {_wc_out["control"][1].strip()[-160:]!r}')
+
 # The snapshot's timing table (owner 2026-12-02, private TASK_X64_FIRST_LEAF
 # 8g): a target with no entry is named with the default it is costed at,
 # not costed silently; a passing run writes the measured seconds back.
