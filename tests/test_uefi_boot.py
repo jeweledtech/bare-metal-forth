@@ -396,7 +396,9 @@ passed = 0
 # A check that did not run counts as not passed.
 # T1-T3 (the timer's rate set by the kernel on every boot path): 3 per
 # leg, in common(): 21 per leg, U 27, L 21.
-EXPECTED = 1 + 4 + 10 + 27 + 1 + 21 + 3
+# U22 (DICT-CEIL A0000) and U15a (0x80000 refused by window 1; private
+# TASK_DICT_CEILING, rulings FC12, FC13): OVMF only, 2: U 29.
+EXPECTED = 1 + 4 + 10 + 29 + 1 + 21 + 3
 
 
 def check(label, cond, detail=''):
