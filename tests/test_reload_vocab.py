@@ -26,7 +26,9 @@ B = os.path.join(ROOT, 'build')
 D = os.path.join(B, 'reload-vocab.d')
 IMG, IDE = os.path.join(D, 'image.img'), os.path.join(D, 'ide.img')
 PF, MON, DUMP = os.path.join(D, 'qemu.pid'), os.path.join(D, 'monitor.sock'), os.path.join(D, 'dict.bin')
-DICT_START, DICT_LIMIT = 0x30000, 0x80000
+# The dump runs to the boot's ceiling, DICT-CEIL, read once the guest answers
+# (private TASK_DICT_CEILING, rulings FC11, FC12).
+DICT_START, DICT_LIMIT = 0x30000, None
 KERNEL_CODE = (0x7E00, 0x7E00 + 0x1C000)
 BLOCKS_LBA_BASE = 225                  # combined layout: block N at LBA 225 + 2N
 NAMES = ['RV-FIX', 'RV', 'RELOAD-VOCAB', 'RV-VEC', 'RV-W']
@@ -165,6 +167,12 @@ r = subprocess.run(['qemu-system-i386', '-drive', f'file={IMG},format=raw,if=flo
                     '-display', 'none', '-daemonize', '-pidfile', PF], capture_output=True)
 qemu_pid.check_launch(r, PF, PORT, 'reload-vocab')
 s = ser.connect_and_sync(PORT, budget=60)
+DICT_LIMIT = num(s, 'DICT-CEIL .')
+if not DICT_LIMIT or DICT_LIMIT < 0x80000:
+    print(f'FAIL: DICT-CEIL not read ({DICT_LIMIT!r})', flush=True)
+    qemu_pid.kill_pidfile(PF)
+    sys.exit(1)
+print(f'the ceiling: DICT-CEIL {DICT_LIMIT:#x}', flush=True)
 
 # ---- 1. first load
 send(s, 'S" RV-FIX" LOAD-VOCAB', 120)
