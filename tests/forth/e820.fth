@@ -25,6 +25,9 @@
 \ (measured 2026-12-20). Window 1 runs to it, so 80000h is
 \ ForthOS memory (window 1) and FW-FOLLOW? refuses it. Both run
 \ before E7, which ends the suite at -m 4.
+\ E10 (private TASK_DICT_HOLE, FUTURE-TODO 107, ruling DH1): the
+\ type-1 entry holding 30000h runs past the floor (80000h), so
+\ the dictionary has no hole to step over. Also before E7.
 \ All values hex.
 \ PRELOAD: FWMEM
 ONLY FORTH DEFINITIONS ALSO FWMEM HEX
@@ -43,6 +46,7 @@ T{ E5 100000 MB2-MEMTYPE T-END 1- MB2-MEMTYPE T-END MB2-MEMTYPE
 T{ E6 RAM-TYPE1 -> E820-ALL }T
 T{ E8 DICT-CEIL -> 9F000 }T
 T{ E9 80000 S" E9" FW-FOLLOW? 80000 1 MB2-OWNED-IN -> 0 1 }T
+T{ E10 DICT-HOLE -> 0 0 }T
 T{ E7 RAM-USABLE -> E820-ALL }T
 END-SUITE
 ONLY FORTH DEFINITIONS DECIMAL

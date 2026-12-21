@@ -133,6 +133,16 @@
    }
   ]
  },
+ "test-dict-hole": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 153,
+    "source": "tests/forth_launch.py:355"
+   }
+  ]
+ },
  "test-dlg2form": {
   "-": [
    {

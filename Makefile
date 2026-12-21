@@ -1014,6 +1014,29 @@ $(BACKSTOP0_IMAGE): $(BOOTLOADER) $(BACKSTOP0_KERNEL)
 backstop0: $(BACKSTOP0_IMAGE)
 	@echo "Defeated-backstop image: $(BACKSTOP0_IMAGE) ($$(stat -c%s $(BACKSTOP0_IMAGE)) bytes)"
 
+# --- Planted-gap test build (private TASK_DICT_HOLE, ruling DH8) ---
+# DICT_HOLE_PLANT / DICT_HOLE_END via -D: the kernel splits its kept map
+# into the HP's UEFI low memory (type 1 to 58000h, one reserved page,
+# type 1 59000h-88000h, the rest reserved) and fills the page with AAh,
+# so QEMU boots the map the dictionary steps over. A build flag, never a
+# source edit, and never shipped: only test-dict-hole boots it.
+DICT_HOLE_KERNEL = $(BUILD)/kernel-hole.bin
+DICT_HOLE_COMBINED = $(BUILD)/combined-hole.img
+$(DICT_HOLE_KERNEL): $(SRC_KERNEL)/forth.asm $(EMBEDDED) | $(BUILD)
+	$(NASM) -f bin -DDICT_HOLE_PLANT=0x58000 -DDICT_HOLE_END=0x88000 -o $@ $<
+$(DICT_HOLE_COMBINED): $(BOOTLOADER) $(DICT_HOLE_KERNEL) $(BUILD)/.catalog.stamp
+	cat $(BOOTLOADER) $(DICT_HOLE_KERNEL) $(BLOCKS) > $@
+TEST_DICTHOLE_IMG = $(BUILD)/test-dict-hole.img
+TEST_DICTHOLE_FTH = tests/forth/runner.fth tests/forth/dict-hole.fth
+$(TEST_DICTHOLE_IMG): $(DICT_HOLE_COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_DICTHOLE_FTH)
+	@python3 tools/make-test-image.py $(DICT_HOLE_COMBINED) $@ $(TEST_DICTHOLE_FTH)
+	@python3 tools/make-test-image.py --verify $(DICT_HOLE_COMBINED) $@
+TEST_DICTHOLEB_IMG = $(BUILD)/test-dict-hole-b.img
+TEST_DICTHOLEB_FTH = tests/forth/runner.fth tests/forth/dict-hole-b.fth
+$(TEST_DICTHOLEB_IMG): $(DICT_HOLE_COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_DICTHOLEB_FTH)
+	@python3 tools/make-test-image.py $(DICT_HOLE_COMBINED) $@ $(TEST_DICTHOLEB_FTH)
+	@python3 tools/make-test-image.py --verify $(DICT_HOLE_COMBINED) $@
+
 # Block-cache reload gate (Bug #34): a cache HIT must not corrupt
 # the neighbouring slot's cached block.  The script stages its own
 # blocks into scratch copies of $(COMBINED) and launches QEMU
@@ -1755,7 +1778,7 @@ PRIVATE_MK := $(wildcard $(PRIVATE_REPO)/mk/private-a.mk $(PRIVATE_REPO)/mk/priv
 ifeq ($(words $(PRIVATE_MK)),2)
 include $(PRIVATE_REPO)/mk/private-a.mk
 else
-PRIVATE_TESTS = test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm
+PRIVATE_TESTS = test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm test-dict-hole
 $(PRIVATE_TESTS):
 	@$(RUN_MODE) $@ --private mk/private-a.mk mk/private-b.mk; $(RUN_MODE_END); exit 1
 PRIVATE_NEEDS = @echo "$@ needs the private vocabularies (PRIVATE_REPO not found)"; exit 1
@@ -2174,7 +2197,7 @@ test-urw-mouse: $(call FULL_ONLY,$(COMBINED))
 #     its output as evidence, and it never gates a build.  If it must ever
 #     gate something, the gate goes on a deterministic artefact derived from
 #     it and pinned -- the treatment the Ghidra oracle already has.
-test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-mouse-ui test-urw-mouse test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm test-pubvocab test-forth-net test-forth-gfx test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
+test: lint check-coverage test-smoke test-loops test-abort test-dict-bounds test-phys-alloc test-pci-typing test-xhci test-pci-bar test-firstboot test-block-reload test-blk-evict test-block-read-error test-squote-laydown test-install test-log-harness test-log-harness-nic test-log-restore test-log-validation test-log-decode-layout test-log-send test-lic-observe test-lic-imports test-dlg2form test-rtl8168-cksum test-stack-floor test-vga-wrap test-reload-vocab test-load-vocab test-resolve-deps test-vbr test-grub-cfg test-capture-boot-path test-pxe-label test-nasm-pin test-net-receive-replace test-vbe-boot test-vbe-nostub test-urw-canvas test-uefi-boot test-fat32-read test-port-stop test-uefi-netboot test-uefi2-gdt test-carrier-write-safe test-memdisk test-doc-drift test-make-wiring test-port-inventory test-kill-traps test-g6 test-mirror test-interp-abort test-pad-move test-hal test-hal-net test-hal-match test-hal-match-hp test-network test-vocabs test-gui test-integration test-file-stream test-survey test-translator test-pipeline test-pipeline-e2e test-net-flush-lf test-console-band test-free-boot test-search-order test-abort-routes test-vocab-dedup test-phys-refuse test-window-forms test-mouse-ui test-urw-mouse test-read-flags test-double-cell test-forth83 test-forth test-e820 test-ntfs-read test-x64 test-x64b test-x64c test-x64t test-x64bt test-x64ct test-x64mt test-x64h test-x64s test-x64n test-x64sm test-dict-hole test-pubvocab test-forth-net test-forth-gfx test-urw-fonts test-public-clone test-sync-copies test-check-sync check-sync
 	@echo "All tests passed!"
 
 # test-timed: run every target on the test: line in order, one make per

@@ -11,6 +11,8 @@
 \ the ceiling itself is not ForthOS's.
 \ C3: so FW-FOLLOW? refuses 80000h (FC13, the memdisk leg).
 \ C4: at the prompt the dictionary's limit is the ceiling.
+\ C5 (private TASK_DICT_HOLE, FUTURE-TODO 107, ruling DH1): the
+\ entry holding 30000h runs past the floor: no hole.
 \ All values hex.
 \ PRELOAD: FWMEM
 ONLY FORTH DEFINITIONS ALSO FWMEM HEX
@@ -20,5 +22,6 @@ T{ C2 80000 1 MB2-OWNED-IN DICT-CEIL 1- 1 MB2-OWNED-IN
   DICT-CEIL 1 MB2-OWNED-IN -> 1 1 0 }T
 T{ C3 80000 S" C3" FW-FOLLOW? -> 0 }T
 T{ C4 DICT-HOME 4 + @ -> DICT-CEIL }T
+T{ C5 DICT-HOLE -> 0 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS DECIMAL
