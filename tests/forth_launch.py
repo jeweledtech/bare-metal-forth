@@ -27,7 +27,7 @@ that stops the image's reading, so the image's last suite) is listed as
 Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--mem MB] [--start FILE] [--raw BEGIN END FILE]
                        [--keys MS] [--net] [--vbe] [--uefi] [--cpu NAME]
-                       [--nowc]
+                       [--nowc] [--untouched ADDR LEN BYTE]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
 controller (a private suite that reads a disk, e.g. NTFS). Given more
@@ -85,6 +85,14 @@ that reads them names one that has, e.g. qemu64.
 owner ruling WE3). A kernel that maps the framebuffer write-combining at
 boot does not when it reads it; a suite that wants paging off at its start
 (HAL-FB-WC) boots with it. Other boots have no command line to carry it.
+
+--untouched ADDR LEN BYTE (hex; private TASK_DICT_HOLE, ruling DH8): once
+the read has ended, before QEMU is stopped, the LEN bytes of physical memory
+at ADDR are saved through QEMU's control socket (QMP pmemsave, a file in the
+image's work folder, no port) and every one must be BYTE: memory the machine
+must not have written, e.g. the reserved gap the dictionary steps over, which
+a test-only kernel build fills with AAh at boot. Any other byte fails the
+run, naming the first one and the count.
 
 --keys MS types the last start line on the machine's own keyboard, not the
 serial line, as a person at the machine does (a hardware card's line): each
@@ -170,6 +178,40 @@ def stamp(what):
     print(f'{what} {time.strftime("%Y-%m-%d %H:%M:%S")}', flush=True)
 
 
+def qmp_pmemsave(sock, addr, size, path):
+    """The bytes at physical addr, saved by QEMU to path through the QMP
+    socket sock; None when QEMU does not answer."""
+    if os.path.exists(path):
+        os.remove(path)
+    try:
+        c = socket.socket(socket.AF_UNIX)
+        c.settimeout(10)
+        c.connect(sock)
+        buf = b''
+
+        def reply():
+            nonlocal buf
+            while b'"return"' not in buf and b'"error"' not in buf:
+                d = c.recv(4096)
+                if not d:
+                    raise OSError('QMP closed')
+                buf += d
+            r, buf = buf, b''
+            return r
+        c.recv(4096)
+        c.sendall(b'{"execute": "qmp_capabilities"}\n')
+        reply()
+        c.sendall(json.dumps({'execute': 'pmemsave', 'arguments':
+                              {'val': addr, 'size': size, 'filename': path}}).encode() + b'\n')
+        r = reply()
+        c.close()
+        if b'"error"' in r:
+            return None
+        return open(path, 'rb').read()
+    except (OSError, ValueError):
+        return None
+
+
 def main(argv):
     satas = []
     while '--sata' in argv:
@@ -190,6 +232,11 @@ def main(argv):
     if '--raw' in argv:
         k = argv.index('--raw')
         raw, argv = (argv[k + 1], argv[k + 2], open(argv[k + 3], 'rb').read()), argv[:k] + argv[k + 4:]
+    untouched = None
+    if '--untouched' in argv:
+        k = argv.index('--untouched')
+        untouched = tuple(int(x, 16) for x in argv[k + 1:k + 4])
+        argv = argv[:k] + argv[k + 4:]
     keys = None
     if '--keys' in argv:
         k = argv.index('--keys')
@@ -238,7 +285,7 @@ def main(argv):
         disk += ['-drive', f'file={sd},format=raw,if=none,id=sata{n}',
                  '-device', f'ide-hd,drive=sata{n},bus=ahci0.{n}']
     qmp = os.path.relpath(os.path.join(work, 'qmp.sock'))
-    if keys is not None:
+    if keys is not None or untouched is not None:
         if os.path.exists(qmp):
             os.remove(qmp)
         disk += ['-qmp', f'unix:{qmp},server=on,wait=off']
@@ -311,6 +358,7 @@ def main(argv):
     seen, banner, why = {}, None, 'timeout'
     fails = {}                       # suite -> its FAIL ... case lines
     rawbuf = b''                     # --raw: every byte the main read got
+    seen_mem = None                  # --untouched: the bytes QEMU saved
     try:
         s = ser.connect_and_sync(port, budget=60)
         deadline = t0 + timeout
@@ -371,6 +419,9 @@ def main(argv):
             if banner is not None and banner != tag:
                 why = 'wrong banner'
                 break
+        if untouched is not None:
+            seen_mem = qmp_pmemsave(qmp, untouched[0], untouched[1],
+                                    os.path.abspath(os.path.join(work, 'untouched.bin')))
     finally:
         qemu_pid.kill_pidfile(pf)
     stamp('end')
@@ -401,6 +452,17 @@ def main(argv):
     for name in seen:
         if name not in want:
             bad.append(f'{name}: not listed in {expected_path}')
+    if untouched is not None:
+        a, n, v = untouched
+        if seen_mem is None or len(seen_mem) != n:
+            bad.append(f'untouched {a:X}-{a + n:X}: not read ({"no reply" if seen_mem is None else len(seen_mem)})')
+        else:
+            off = [i for i, x in enumerate(seen_mem) if x != v]
+            if off:
+                bad.append(f'untouched {a:X}-{a + n:X}: {len(off)} byte(s) not {v:02X}, '
+                           f'first at {a + off[0]:X} ({seen_mem[off[0]]:02X})')
+            else:
+                print(f'  match: untouched {a:X}-{a + n:X}, every byte {v:02X}', flush=True)
     if raw is not None:
         r = raw_check(rawbuf, *raw)
         if r is None:
