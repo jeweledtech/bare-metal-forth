@@ -2771,6 +2771,10 @@ DEFCODE "C,", CCOMMA, 0     ; ( c -- ) Compile byte
     jb dict_under_
     cmp edi, [VAR_DICT_HI]  ; byte must land below the exclusive
     jae dict_full_          ; ceiling
+    push eax
+    lea eax, [edi + 1]
+    call dict_hole_         ; nor in the hole
+    pop eax
     stosb
     mov [VAR_HERE], edi
     NEXT
@@ -2816,6 +2820,9 @@ DEFCODE "ALLOT", ALLOT, 0   ; ( n -- ) Allocate n bytes
     js .neg
     cmp edx, [VAR_DICT_HI]
     ja dict_full_
+    xchg eax, edx
+    call dict_hole_
+    xchg eax, edx
     jmp .store
 .neg:
     cmp edx, [VAR_HERE]     ; a legal dealloc lands BELOW here;
@@ -2932,6 +2939,7 @@ DEFCODE "INTERPRET", INTERPRET, 0
     ; recovery-scope statement).
     cmp dword [VAR_STATE], 0
     je .no_dict_backstop
+    call dict_hopc_             ; a colon body near the hole branches past it
     mov eax, [VAR_HERE]
     add eax, DICT_BACKSTOP
     cmp eax, [VAR_DICT_HI]
@@ -4249,6 +4257,12 @@ mmap_entry:
 ; the limit dict_home_ gives once the boot's stream is done.
 DEFCODE "DICT-CEIL", DICT_CEIL, 0
     push dword [dict_ceil]
+    NEXT
+
+; DICT-HOLE ( -- lo hi ): the gap the dictionary steps over, 0 0 if none.
+DEFCODE "DICT-HOLE", DICT_HOLE, 0
+    push dword [dict_hole]
+    push dword [dict_hole + 4]
     NEXT
 
 DEFCODE "MMAP-FROM", MMAP_FROM, 0
@@ -8612,8 +8626,9 @@ dict_str_:
     lea eax, [edi + 9]
 .cmp:
     cmp eax, [VAR_DICT_HI]
-    pop eax
     ja dict_full_
+    call dict_hole_
+    pop eax
     ret
 
 ; dict_home_ - a lent region given back: HERE, LATEST and the current
@@ -8670,11 +8685,13 @@ create_:
     ; corrupted chain.  Placed before the register pushes: reads
     ; memory only, needs no scratch register, and dict_full_
     ; discards the stack anyway.
+    call dict_hop_              ; a header near the hole starts past it
     push eax
     mov eax, [VAR_HERE]
     cmp eax, [VAR_DICT_LO]
     jb dict_under_
     add eax, 72
+    call dict_hole_
     cmp eax, [VAR_DICT_HI]
     pop eax
     ja dict_full_
@@ -9659,8 +9676,20 @@ dict_top:       dd DICT_LIMIT
 ; map is kept and again from kernel_start (the same figure).  Keeps every
 ; register.
 dict_ceil:      dd DICT_LIMIT
+; dict_hole: [lo, hi), a gap of memory not to be written that the dictionary
+; steps over (private TASK_DICT_HOLE, FUTURE-TODO 107): 0 0 when none.  Set
+; only where the map's type-1 entry holding DICT_START ends below the floor
+; (DICT_LIMIT) and a next type-1 entry starts at most DICT_HOLE_MAX later;
+; the ceiling is then that entry's end (capped as below), and the stream's
+; area must fit between the hole and the ceiling.  HP UEFI: [58000, 59000),
+; ceiling 88000.  Without it the floor would cover the gap.
+DICT_HOLE_MAX   equ 0x10000
+dict_hole:      dd 0, 0
 dict_ceil_set:
     pushad
+%ifdef DICT_HOLE_PLANT
+    call dict_plant_
+%endif
     cmp byte [mmap_from], 0
     je .done
     mov eax, DICT_START
@@ -9670,6 +9699,33 @@ dict_ceil_set:
     cmp dword [edi + 8], 1
     jne .done
     mov eax, [edi + 4]
+    xor ebp, ebp                    ; no hole
+    cmp eax, DICT_LIMIT
+    jae .cap
+    mov ebx, eax                    ; ends below the floor: the gap's lo
+    mov esi, eax
+.walk:
+    mov eax, esi
+    call mmap_entry
+    test edi, edi
+    jz .nohole                      ; unmapped: no next run
+    cmp dword [edi + 8], 1
+    je .found
+    mov esi, [edi + 4]
+    mov eax, esi
+    sub eax, ebx
+    cmp eax, DICT_HOLE_MAX
+    jbe .walk
+.nohole:
+    mov eax, ebx
+    jmp .cap
+.found:
+    add esi, 0xFFF
+    and esi, 0xFFFFF000             ; hi
+    mov ebp, ebx
+    and ebp, 0xFFFFF000             ; lo
+    mov eax, [edi + 4]
+.cap:
     cmp eax, 0xA0000
     jbe .low
     mov eax, 0xA0000
@@ -9685,12 +9741,135 @@ dict_ceil_set:
     and eax, 0xFFFFF000
     cmp eax, DICT_LIMIT
     jbe .done
+    test ebp, ebp
+    jz .set
+    mov ecx, [embed_size]           ; the stream's area above the hole
+    add ecx, 0xFFF
+    and ecx, 0xFFFFF000
+    mov edx, eax
+    sub edx, esi
+    jb .done
+    cmp edx, ecx
+    jb .done
+    mov [dict_hole], ebp
+    mov [dict_hole + 4], esi
+.set:
     mov [dict_ceil], eax
     mov [dict_top], eax
     mov [mb2_windows + 4], eax      ; window 1 runs up to the ceiling
 .done:
     popad
     ret
+
+; dict_hole_ - EAX: the end (exclusive) of a store that starts at HERE:
+; refused (dict_full_) when it would reach into the hole from below it.
+; Not while a region is lent: its bounds are its own.  Keeps every register.
+dict_hole_:
+    cmp eax, [dict_hole]
+    jbe .ok
+    push eax
+    mov eax, [VAR_HERE]
+    cmp eax, [dict_hole + 4]
+    pop eax
+    jae .ok
+    cmp dword [VAR_DICT_HERE0], 0
+    jne .ok
+    jmp dict_full_
+.ok:
+    ret
+
+; dict_hop_ - from create_: a header that would start within DICT_BACKSTOP
+; of the hole starts past it (HERE := hi).  dict_hopc_ - from INTERPRET's
+; compile path: a colon body that close lays BRANCH over the hole and goes
+; on past it; any other compile (LATEST not a colon definition) is refused.
+; Keep every register.
+dict_hop_:
+    push eax
+    call dict_near_
+    jnc .r
+    mov eax, [dict_hole + 4]
+    mov [VAR_HERE], eax
+.r:
+    pop eax
+    ret
+dict_hopc_:
+    push eax
+    call dict_near_
+    jnc dict_hop_.r
+    push ecx
+    mov ecx, [VAR_LATEST]
+    movzx eax, byte [ecx + 4]
+    and eax, F_LENMASK
+    lea eax, [ecx + eax + 8]
+    and eax, ~3
+    cmp dword [eax], DOCOL
+    jne dict_full_
+    mov ecx, [VAR_HERE]
+    mov dword [ecx], BRANCH
+    mov eax, [dict_hole + 4]
+    mov [VAR_HERE], eax
+    sub eax, ecx
+    sub eax, 4
+    mov [ecx + 4], eax
+    pop ecx
+    pop eax
+    ret
+; dict_near_ - CF set when no region is lent, HERE is below the hole's hi
+; and HERE + DICT_BACKSTOP reaches past its lo.  Uses EAX.
+dict_near_:
+    cmp dword [VAR_DICT_HERE0], 0
+    jne .no
+    mov eax, [VAR_HERE]
+    cmp eax, [dict_hole + 4]
+    jae .no
+    add eax, DICT_BACKSTOP
+    cmp eax, [dict_hole]
+    jbe .no
+    stc
+    ret
+.no:
+    clc
+    ret
+
+%ifdef DICT_HOLE_PLANT
+; test builds only: split the kept map's entry holding DICT_START so a
+; reserved gap [DICT_HOLE_PLANT, +1000h) follows, the next type-1 entry
+; ending at DICT_HOLE_END and the rest of the old entry reserved: the HP's
+; UEFI map in QEMU.  Once.
+dict_plant_done: db 0
+dict_plant_:
+    cmp byte [dict_plant_done], 0
+    jne .r
+    cmp byte [mmap_from], 0
+    je .r
+    mov byte [dict_plant_done], 1
+    mov eax, DICT_START
+    call mmap_entry
+    test edi, edi
+    jz .r
+    mov edx, [edi + 4]              ; the old end
+    mov dword [edi + 4], DICT_HOLE_PLANT
+    mov ecx, [mb2_mmap_n]
+    lea ebx, [ecx + ecx * 2]
+    lea ebx, [mb2_mmap + ebx * 4]
+    mov dword [ebx], DICT_HOLE_PLANT
+    mov dword [ebx + 4], DICT_HOLE_PLANT + 0x1000
+    mov dword [ebx + 8], 2
+    mov dword [ebx + 12], DICT_HOLE_PLANT + 0x1000
+    mov dword [ebx + 16], DICT_HOLE_END
+    mov dword [ebx + 20], 1
+    mov dword [ebx + 24], DICT_HOLE_END
+    mov [ebx + 28], edx
+    mov dword [ebx + 32], 2
+    add dword [mb2_mmap_n], 3
+    mov edi, DICT_HOLE_PLANT        ; the gap filled AAh: a test reads it back
+    mov ecx, 0x1000
+    mov al, 0xAA
+    cld
+    rep stosb
+.r:
+    ret
+%endif
 msg_embed_sum:  db 'EMBED CHECKSUM BAD', 13, 10, 0
 
 ; dict_home_'s bounds (it jumps here): the dictionary's own.
