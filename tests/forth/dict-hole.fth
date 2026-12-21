@@ -14,22 +14,23 @@
 \ H3: a header that would start that close starts past it.
 \ H4: CREATE + an ALLOT that would cross the hole is refused,
 \ DICT FULL, an abort: the suite ends here.
+\ Each case moves HERE back below the hole with a negative
+\ ALLOT (no MARKER: its check reads the runner's own cells).
+\ The order keeps the chain whole: H3's header at 59000h lays
+\ over T-BR's body past the hop, never over a header, and
+\ T-BR is not run again; H4's header at 57000h is below them.
 \ All values hex.
 ONLY FORTH DEFINITIONS HEX
 SUITE HOLE
 T{ H0 DICT-CEIL -> 88000 }T
 T{ H1 DICT-HOLE -> 58000 59000 }T
-MARKER T-HM2
 57780 HERE @ - ALLOT
 : T-BR 0
   1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+
   1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ 1+ ;
 T{ H2 T-BR ' T-BR 58000 < HERE @ 59000 > -> 28 -1 -1 }T
-T-HM2
-MARKER T-HM3
 57F00 HERE @ - ALLOT CREATE T-HD
 T{ H3 LATEST @ -> 59000 }T
-T-HM3
 57000 HERE @ - ALLOT CREATE T-AL
 T{ H4 2000 ALLOT -> }T
 END-SUITE
