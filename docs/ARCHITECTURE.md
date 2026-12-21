@@ -70,6 +70,12 @@ Address Range           Size        Purpose
                                     and memdisk's share, marked in the map or only in base memory.
                                     QEMU: 0x9F000 SeaBIOS floppy and GRUB + memdisk, 0x9E000 pxelinux +
                                     memdisk, 0xA0000 OVMF. Window 1 (FW-FOLLOW?) runs 0x500 to it.
+                                    Where that entry ends below 0x80000 and the next type-1 entry
+                                    starts within 64 KB, the gap is the hole, DICT-HOLE ( -- lo hi ),
+                                    0 0 when none (private TASK_DICT_HOLE, 2026-12-20), and the
+                                    ceiling is that entry's end: headers start past the hole, colon
+                                    bodies BRANCH over it, any other store into it is DICT FULL. HP
+                                    UEFI: hole 0x58000-0x58FFF (reserved page), ceiling 0x88000.
                                     The row's range is the most the ceiling reaches (tools/mem-rows.py).
 0xB8000 - 0xB8F9F       4000 B      VGA text buffer (80 x 25 x 2 bytes)
 0x210000 - 0x21FFFF    64 KB       [fixed] FE-BUF, NOTEPAD's and FILE-EDIT's file buffer (MAX-FILE
