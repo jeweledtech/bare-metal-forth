@@ -9805,6 +9805,9 @@ dict_hopc_:
     cmp dword [eax], DOCOL
     jne dict_full_
     mov ecx, [VAR_HERE]
+    lea eax, [ecx + 8]              ; the BRANCH and its offset must end
+    cmp eax, [dict_hole]            ; at or below the hole (DH2a): an
+    ja dict_full_                   ; ALLOT inside [ ] can bring HERE to lo
     mov dword [ecx], BRANCH
     mov eax, [dict_hole + 4]
     mov [VAR_HERE], eax
