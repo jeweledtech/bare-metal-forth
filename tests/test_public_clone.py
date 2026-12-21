@@ -51,7 +51,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 151 (owner ruling FC29, 2026-12-20): P1's checks for test-mouse-ui and
 # test-urw-mouse, the two targets mouse squash 5943337 added to `test:`;
 # was 149. 5943337 merged without re-pinning, so it was red here alone.
-TOTAL = 151
+# 152 (private TASK_DICT_HOLE, 2026-12-20): P1's check for test-dict-hole,
+# added to `test:` by 4890390 (measured: 152 checks ran, 151 pinned).
+TOTAL = 152
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only
