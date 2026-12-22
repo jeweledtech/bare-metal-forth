@@ -1031,6 +1031,10 @@ check('test-x64sm is in test:', 'test-x64sm' in wired)
 # test-x64sm's, so that one's time and ROOM stay as they are).
 print('\ntest-x64hm')
 check('test-x64hm is in test:', 'test-x64hm' in wired)
+# test-x64hn (the same; a private image and target of its own beside
+# test-x64hm's).
+print('\ntest-x64hn')
+check('test-x64hn is in test:', 'test-x64hn' in wired)
 # R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
 # PRELOAD line is the whole image's, so their suites are test-x64h's, and
 # test-forth's image, whose suites' ROOM lines would move, holds none.
