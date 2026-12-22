@@ -53,7 +53,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # was 149. 5943337 merged without re-pinning, so it was red here alone.
 # 152 (private TASK_DICT_HOLE, 2026-12-20): P1's check for test-dict-hole,
 # added to `test:` by 4890390 (measured: 152 checks ran, 151 pinned).
-TOTAL = 152
+# 153 (2026-12-21): P1's check for test-x64hm, a private target added to
+# `test:`.
+TOTAL = 153
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only
