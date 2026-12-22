@@ -1271,7 +1271,7 @@ test-squote-laydown-backstop0: $(BACKSTOP0_IMAGE)
 DEBUG_KERNEL = $(BUILD)/kernel-debug.bin
 DEBUG_IMAGE = $(BUILD)/bmforth-debug.img
 
-$(DEBUG_KERNEL): $(SRC_KERNEL)/forth.asm | $(BUILD)
+$(DEBUG_KERNEL): $(SRC_KERNEL)/forth.asm $(EMBEDDED) | $(BUILD)
 	$(NASM) -f bin -DDEBUG_FLUSH -o $@ $<
 
 $(DEBUG_IMAGE): $(BOOTLOADER) $(DEBUG_KERNEL)
