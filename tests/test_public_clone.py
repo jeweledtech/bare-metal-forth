@@ -57,7 +57,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # `test:`.
 # 154 (2026-12-21): P1's check for test-x64hn, the same.
 # 155 (2026-12-22): P1's check for test-x64lz, the same.
-TOTAL = 155
+# 156 (2026-12-22): P1's check for test-dep-resolver, added to `test:`
+# (measured: 156 checks ran, 155 pinned).
+TOTAL = 156
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only
