@@ -56,7 +56,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 153 (2026-12-21): P1's check for test-x64hm, a private target added to
 # `test:`.
 # 154 (2026-12-21): P1's check for test-x64hn, the same.
-TOTAL = 154
+# 155 (2026-12-22): P1's check for test-x64lz, the same.
+TOTAL = 155
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only
