@@ -302,13 +302,19 @@ try:
           r['code'] == 0 and r['grew'] == 0 and cnt == 1, f"code {r['code']}, HERE +{r['grew']}, ZDD {cnt}")
     check('G5 after G2: DEPTH 0, order and CURRENT as before', r['g5'], r['g5why'])
 
-    # The two rows whose drivers are private: embedded in the full image,
-    # so there already; in a free image neither there nor in its catalog.
+    # The two rows whose drivers are private. In the full image AHCI is
+    # embedded, so there already; RTL8168 is embedded for its card alone
+    # (not in this machine), so its plan is itself, from the catalog. In a
+    # free image neither is there, nor in its catalog.
     for name in ('AHCI', 'RTL8168'):
         r = b.call('DEP-PLAN', name)
         if MODE.private:
-            check(f'F S" {name}" DEP-PLAN, full image: code 0 (already in the dictionary)',
-                  r['code'] == 0 and r['grew'] == 0 and name not in CAT, f"code {r['code']}, said {r['text']!r}")
+            plan = b.send('.DEP-PLAN').replace('ok', '').split()
+            want = [] if name == 'AHCI' else [name]
+            check(f'F S" {name}" DEP-PLAN, full image: code 0, the plan is {want}',
+                  r['code'] == 0 and r['grew'] == 0 and plan == want and name in CAT
+                  and b.present([name]) == [name][:1 - len(want)],
+                  f"code {r['code']}, plan {plan}, said {r['text']!r}")
         else:
             line = f'{name} refused (1): {name} not in the catalog'
             check(f'F S" {name}" DEP-PLAN, free image: code 1, "{line}"',
