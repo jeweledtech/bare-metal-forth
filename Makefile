@@ -874,6 +874,17 @@ test-load-vocab: $(COMBINED)
 	echo "Running LOAD-VOCAB search-order and miss gates..."; \
 	timeout --foreground $(T_LOAD_VOCAB) python3 tests/test_load_vocab.py $$(($(TEST_PORT_BASE)+106))
 
+# DEP-RESOLVER checks a driver's whole list of vocabularies before anything
+# loads (private TASK_DEP_RESOLVER). Fixture image under
+# build/dep-resolver.d; five boots, one after another, ports +157 to +161.
+T_DEP_RESOLVER ?= 420
+test-dep-resolver: $(COMBINED)
+	@PIDF=$(BUILD)/dep-resolver.d/qemu.pid; $(QEMU_KILL); \
+	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-dep-resolver --base $(TEST_PORT_BASE); \
+	echo "Running DEP-RESOLVER gates..."; \
+	PRIVATE_REPO='$(PRIVATE_REPO)' PRIVATE_REPO_ORIGIN='$(origin PRIVATE_REPO)' \
+	timeout --foreground $(T_DEP_RESOLVER) python3 tests/test_dep_resolver.py $$(($(TEST_PORT_BASE)+157))
+
 T_DLG2FORM ?= 360
 test-dlg2form: $(call FULL_ONLY,$(COMBINED))
 	@$(RUN_MODE) test-dlg2form --private tools/dlg2form.py tests/test_dlg2form.py; $(RUN_MODE_END); \

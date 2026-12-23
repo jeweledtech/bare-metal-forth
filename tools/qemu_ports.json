@@ -1310,5 +1310,39 @@
     "source": "Makefile:1025"
    }
   ]
+ },
+ "test-dep-resolver": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 157,
+    "source": "tests/test_dep_resolver.py:138"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 158,
+    "source": "tests/test_dep_resolver.py:138"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 159,
+    "source": "tests/test_dep_resolver.py:138"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 160,
+    "source": "tests/test_dep_resolver.py:138"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 161,
+    "source": "tests/test_dep_resolver.py:138"
+   }
+  ]
  }
 }
