@@ -59,7 +59,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 155 (2026-12-22): P1's check for test-x64lz, the same.
 # 156 (2026-12-22): P1's check for test-dep-resolver, added to `test:`
 # (measured: 156 checks ran, 155 pinned).
-TOTAL = 156
+# 157 (2026-12-23): P1's check for test-x64bz, a private target added to
+# `test:` (measured: 157 checks ran, 156 pinned).
+TOTAL = 157
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only
