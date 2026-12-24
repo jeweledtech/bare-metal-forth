@@ -38,8 +38,8 @@
 \ every line while DIALOG is loaded, so load
 \ DIALOG before FORM-LOAD. On a focused
 \ DROPBOX with items Enter opens the list;
-\ Space and Backspace move; Enter chooses;
-\ Esc closes.
+\ Space or Down and Backspace or Up move;
+\ Enter chooses; Esc closes.
 \
 \ Checkboxes and radio buttons (private
 \ TASK_READ_AND_REBUILD_FORMS step 9 part
@@ -370,9 +370,10 @@ VARIABLE DD-R
     DROP -1 DL-OPEN ! EXIT THEN
   DUP KEY-ENTER = IF
     DROP DL-CHOOSE -1 DL-OPEN ! EXIT THEN
-  DUP CH-SPACE = IF
+  DUP CH-SPACE = OVER KEY-DOWN = OR IF
     DROP DL-NEXT DL-SCROLL EXIT THEN
-  IC-BS = IF DL-PREV DL-SCROLL THEN ;
+  DUP IC-BS = SWAP KEY-UP = OR IF
+    DL-PREV DL-SCROLL THEN ;
 
 \ ---- Checkbox and radio: draw, focus --
 \ UI-CORE's RENDER-WIDGET calls DL-PAINT for
