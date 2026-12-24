@@ -46,6 +46,8 @@
 \   MOUSE-ON     mouse in every form loop
 \   MOUSE-OFF    keys only again
 \   col row WIDGET-AT ( -- idx | -1 )
+\   PTR-ANY ( -- key )  a key, or Enter for
+\                       a click anywhere
 \
 \ ============================================
 
@@ -213,6 +215,28 @@ VARIABLE HT-IDX
     DROP MOUSE-ACK
     PTR-CELL PTR-SHOW
     PTR-CLICK IF PTR-HIDE EXIT THEN
+  REPEAT
+  PTR-HIDE ;
+
+\ ---- A key or a click anywhere ----------
+\ For a page that is no form (a program's
+\ output): a key, or KEY-ENTER for a left
+\ click wherever the pointer is; a click
+\ made before the wait is dropped. The
+\ pointer is drawn and follows the mouse.
+: PTR-ANY ( -- key )
+  0 MOUSE-CLICK-VAR !
+  PTR-CELL PTR-FRESH
+  BEGIN
+    MOUSE-KEY @ >R
+    KEY-MOUSE MOUSE-KEY !  KEY
+    R> MOUSE-KEY !
+    DUP KEY-MOUSE =
+  WHILE
+    DROP MOUSE-ACK
+    PTR-CELL PTR-SHOW
+    MOUSE-CLICKS BTN-LEFT AND IF
+      PTR-HIDE KEY-ENTER EXIT THEN
   REPEAT
   PTR-HIDE ;
 
