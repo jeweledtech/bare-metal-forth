@@ -1265,6 +1265,22 @@
    }
   ]
  },
+ "test-x64ln": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 165,
+    "source": "$(PRIVATE_REPO)/tests/test_x64ln.py:78"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "monitor",
+    "offset": 166,
+    "source": "$(PRIVATE_REPO)/tests/test_x64ln.py:79"
+   }
+  ]
+ },
  "test-x64rn": {
   "-": [
    {
