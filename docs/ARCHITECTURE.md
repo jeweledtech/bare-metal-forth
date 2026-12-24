@@ -250,6 +250,10 @@ Embedded vocabs (full build): HARDWARE, PORT-MAPPER, ECHOPORT, PCI-ENUM, CATALOG
 
 SURVEYOR is block-loaded (unembedded 2026-09-01 to fit the physical allocator without growing the kernel pad); its dependents load it via `LOAD-VOCAB` or a catalog `THRU` before `ALSO SURVEYOR`.
 
+## Shared Screen Parts
+
+Every new ForthOS app is built from the shared screen parts (UI-CORE, UI-PARSER, UI-EVENTS, DIALOG, MOUSE-UI). None draws its own menus, buttons or lists; an app draws only its own content (a page, a picture, a program's output), and a missing part is added to the shared set. An app's form is described in the parser's lines, apart from how it is drawn.
+
 ## Block Storage
 
 - Each block = 1 KB = 16 lines x 64 characters (space-padded, no newlines)
