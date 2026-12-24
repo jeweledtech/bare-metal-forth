@@ -65,7 +65,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # `test:` (measured: 158 checks ran, 157 pinned).
 # 159 (2026-12-23): P1's check for test-x64rn, a private target added to
 # `test:` (measured: 159 checks ran, 158 pinned).
-TOTAL = 159
+# 160 (2026-12-24): P1's check for test-x64ln, a private target added to
+# `test:`.
+TOTAL = 160
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only
