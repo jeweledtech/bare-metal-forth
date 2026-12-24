@@ -280,6 +280,22 @@ try:
     check('M12 a click off an open list closes it without choosing',
           done and nums(r) == [2, -1, 0], r)
 
+    # ---- A key or a click anywhere (a page that is no form) ----
+    send('40 12 PTR-SET')
+    CUR[:] = [40, 12]
+    start('PTR-ANY .')
+    move_to(60, 20)               # a move alone does not end it
+    a = vga_attr(60, 20)
+    click()                       # on no widget
+    done, r = finish()
+    start('PTR-ANY . MOUSE-KEY @ .')
+    s.sendall(b'x')
+    done2, r2 = finish()
+    check('M12b PTR-ANY: the pointer follows a move; a left click anywhere'
+          ' gives Enter (13); a key gives itself (120), MOUSE-KEY 0 after',
+          done and done2 and a == 0x70 and nums(r) == [13] and nums(r2) == [120, 0],
+          f'{r!r} {r2!r} attr {a}')
+
     r = send('MOUSE-OFF UI-KEY-XT @ . MOUSE-KEY @ .')
     check('M13 MOUSE-OFF: UI-KEY is KEY again, MOUSE-KEY 0', nums(r) == [0, 0], r)
 
