@@ -299,6 +299,11 @@ try:
     r = send('MOUSE-OFF UI-KEY-XT @ . MOUSE-KEY @ .')
     check('M13 MOUSE-OFF: UI-KEY is KEY again, MOUSE-KEY 0', nums(r) == [0, 0], r)
 
+    r = send('MOUSE-XMAX @ MOUSE-YMAX @ 800 600 MOUSE-BOUNDS! MOUSE-XMAX @ .'
+             ' MOUSE-BOUNDS! MOUSE-XMAX @ .')
+    check('M13b MOUSE-BOUNDS! sets MOUSE-XMAX: 800, then 640 again',
+          nums(r) == [800, 640], r)
+
     r = send('.S')
     check('M14 the stack is empty', '<>' in r, r)
 finally:

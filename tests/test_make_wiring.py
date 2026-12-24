@@ -227,7 +227,6 @@ SCRIPT_GRANDFATHERED = {
     'tests/test_pci_enum.py': _SCRIPT_UNREVIEWED,
     'tests/test_persist_quick.py': _SCRIPT_UNREVIEWED,
     'tests/test_ps2_keyboard.py': _SCRIPT_UNREVIEWED,
-    'tests/test_ps2_mouse.py': _SCRIPT_UNREVIEWED,
     'tests/test_shutdown.py': _SCRIPT_UNREVIEWED,
     'tests/test_vga_graphics.py': _SCRIPT_UNREVIEWED,
 }
@@ -257,13 +256,12 @@ SCRIPT_GRANDFATHERED_FROZEN = frozenset({
     'tests/test_persist_quick.py',
     'tests/test_pit_timer.py',
     'tests/test_ps2_keyboard.py',
-    'tests/test_ps2_mouse.py',
     'tests/test_shutdown.py',
     'tests/test_vga_graphics.py',
     'tests/test_vocab_dedup.py',
 })
 SCRIPT_GRANDFATHERED_FROZEN_SHA256 = (
-    '7b6fc13e0e6bfd95cd0713670984021c9127b575e481a109f4c1a3f1ccefe158')
+    '96b10c03a9d0e2786416416ac611286d52134c74da9e0c849ec098dfdc0ee5bd')
 SCRIPT_ALL = {**SCRIPT_EXEMPT, **SCRIPT_GRANDFATHERED}
 _ls = subprocess.run(['git', '-C', ROOT_DIR, 'ls-files', 'tests'],
                      capture_output=True, text=True)
