@@ -2708,6 +2708,7 @@ DEFCODE ".S", DOTS, 0       ; Show stack (non-destructive, bottom to top)
 DEFVAR "STATE", STATE, VAR_STATE
 DEFVAR "HERE", HERE, VAR_HERE
 DEFVAR "LATEST", LATEST, VAR_LATEST
+DEFVAR "BOOT-XT", BOOTXT, boot_xt
 DEFVAR "ABORT-HOOK", ABORT_HOOK, VAR_ABORT_HOOK
 DEFVAR "BASE", BASE, VAR_BASE
 DEFVAR "CURRENT", CURRENT, VAR_CURRENT
@@ -10000,7 +10001,16 @@ embed_end:
     dd $ + 4
     call embed_fill
     mov esi, cold_start
+    mov eax, [boot_xt]
+    test eax, eax
+    jz .none
+    jmp [eax]
+.none:
     NEXT
+; BOOT-XT: 0 in the product. When the embedded text stored a word's
+; execution token here, that word runs once, after the text's area is
+; given back and before the prompt; when it returns the prompt follows.
+boot_xt: dd 0
 
 ; ADDR-EMBED-SIZE: the raw stream's size, the packed file's first cell
 ; (0: no stream, the boot goes straight to the prompt).
