@@ -252,7 +252,7 @@ SURVEYOR is block-loaded (unembedded 2026-09-01 to fit the physical allocator wi
 
 ## Shared Screen Parts
 
-Every new ForthOS app is built from the shared screen parts (UI-CORE, UI-PARSER, UI-EVENTS, DIALOG, MOUSE-UI). None draws its own menus, buttons or lists; an app draws only its own content (a page, a picture, a program's output), and a missing part is added to the shared set. An app's form is described in the parser's lines, apart from how it is drawn. The parts have two looks: text cells, and UI-LOOK's pixels (a window, real fonts, an arrow pointer), which LOOK-ON turns on where there is a 32-bpp framebuffer and its font; it changes one cell, UI-CORE's LOOK-XT, and with 0 there the text look is what every part draws.
+Every new ForthOS app is built from the shared screen parts (UI-CORE, UI-PARSER, UI-EVENTS, DIALOG, MOUSE-UI). None draws its own menus, buttons or lists; an app draws only its own content (a page, a picture, a program's output), and a missing part is added to the shared set. An app's form is described in the parser's lines, apart from how it is drawn. The parts have two looks: text cells, and UI-LOOK's pixels (a window, real fonts, an arrow pointer), which LOOK-ON turns on where there is a 32-bpp framebuffer and its font; it changes one cell, UI-CORE's LOOK-XT, and with 0 there the text look is what every part draws. FORM-LINE gives one line to the parser, whole or built in parts (QL, LB0, LB+, LB#, LB.). A shared part may have a contract, NAME.json beside NAME.fth, naming the words it offers with their stack effects; the build stops when the source does not define them so.
 
 ## Block Storage
 
