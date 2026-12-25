@@ -317,7 +317,8 @@ BLOCKS_COUNT = 3968
 WRITE_CATALOG = python3 tools/write-catalog.py $(BLOCKS) forth/dict/ \
 	        --raw VBR-TEMPLATE=$(VBR) $(if $(URF1),--raw URF1=$(URF1)) \
 	        $(if $(URS1),--raw URS1=$(URS1)) \
-	        $(if $(URN1),--raw URN1=$(URN1))
+	        $(if $(URN1),--raw URN1=$(URN1)) \
+	        --raw UIF1=$(UIF1)
 $(BLOCKS): | $(BUILD)
 	@echo "Populating catalog into $(BLOCKS)..."
 	dd if=/dev/zero of=$(BLOCKS) bs=1024 count=$(BLOCKS_COUNT) 2>/dev/null
@@ -347,7 +348,12 @@ URS1 = $(wildcard forth/spell/us.wl)
 # NOTICES.txt beside it; a raw payload like URS1, absent in a
 # public-only clone.
 URN1 = $(wildcard forth/notices/notices.urn)
-$(BLOCKS): $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1) $(URS1) $(URN1)
+# UIF1: the font of the shared screen parts' graphics look (ui-look.fth),
+# 12 faces named by number, with its licence and its source entry beside it
+# in forth/ui-font/. Public, so every clone has it. The last raw payload:
+# adding it moved no block of another payload.
+UIF1 = forth/ui-font/ui-font.urf
+$(BLOCKS): $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1) $(URS1) $(URN1) $(UIF1)
 # The stamp now only marks that $(BLOCKS) was made (16a): the image itself
 # depends on the sources and writes the catalog.
 $(BUILD)/.catalog.stamp: $(BLOCKS)
@@ -377,7 +383,7 @@ write-block: $(BLOCKS)
 # blocks: found by CATALOG-FIND, read as data, never interpreted).
 # This is what lets INSTALL arm VBR-TPL with zero pokes, replacing
 # the 512 hand-typed C! lines that blocked the iron session.
-write-catalog: $(BLOCKS) $(VBR) $(URF1) $(URS1) $(URN1)
+write-catalog: $(BLOCKS) $(VBR) $(URF1) $(URS1) $(URN1) $(UIF1)
 	$(WRITE_CATALOG)
 
 # --- Combined Image ---

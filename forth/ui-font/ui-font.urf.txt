@@ -1,0 +1,15 @@
+UIF1: the font of the shared screen parts' graphics look (forth/dict/ui-look.fth)
+format URF1, format-version 1
+faces 12, named by number: family 1, styles 0 and 1, at 11 13 16 19 px; family 2, style 0, at 13 16 19 24 px
+render hinted-monochrome FT_LOAD_TARGET_MONO, cropped to ink, 1 bit per pixel
+freetype-library 2.14.2
+freetype-py 2.5.1
+package libfreetype6 2.14.2+dfsg-1ubuntu0.2
+package python3-freetype 2.5.1-2
+source Liberation Fonts 2.1.5, SIL OFL 1.1 (OFL.txt in this folder)
+source-sha256 075e71be4c58beda172ecb574a799308f04c3d054c6a5b7434954d3b0f1b28d8 LiberationSans-Regular.ttf (family 1, style 0)
+source-sha256 b72c65e551d653b54217ffad0d1454ce0657e4e8d4a28bcc79e0acd2598f4bf3 LiberationSans-Bold.ttf (family 1, style 1)
+source-sha256 d18235f1e874771f4eaec3ddd6ddb4db849d334bdc6930c5c2185d9344834e62 LiberationMono-Regular.ttf (family 2, style 0)
+cut from a URF1 set of 96 faces made from those files (sha256 93d4292b2e9fede3676862d95d555b1eea19d102d7d9cf2a3e193f6b54f0b89f): the 12 faces' glyphs unchanged, no design widths
+output-bytes 26832
+output-sha256 12f679d27b73c47f61583b00d59008697ab9871ade3e87409bf905a31b4d756d
