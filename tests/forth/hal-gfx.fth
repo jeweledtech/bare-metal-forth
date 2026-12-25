@@ -40,8 +40,10 @@
 \ copies all of it. J5: a box that lies across the edge
 \ of the console's panel is copied up to the panel; the
 \ cell inside keeps its mark (put back after). J6:
-\ GFX-PRESENT-RECT leaves the box as it is. Z1: the
-\ screen is left black. All values hex.
+\ GFX-PRESENT-RECT leaves the box as it is. H1: on this
+\ boot the text screen of the display contract, FB-BASE,
+\ is the kernel's SCREEN, not B8000. Z1: the screen is
+\ left black. All values hex.
 \ hal-gfx-uefi.fth holds 19 of these cases word for word
 \ (U1 B1 D1 P1 F1 R1 R2 O1 O2 C1 Q1 V1 J0 J1 J2 J3 J4 J6
 \ Z1) and the words T-7 to T-MK?: change both files.
@@ -118,6 +120,8 @@ T{ J5 T-CX T-CY 1+ T-FB@ T-SV ! T-CX T-CY 1+ T-MK
   T-SV @ T-CX T-CY 1+ T-FB! -> 3 1 -1 ABCDEF }T
 T{ J6 222222 50 50 GFX-PIXEL 0 0 8 8 GFX-PRESENT-RECT
   GFB-DIRTY -> 50 50 1 1 }T
+T{ H1 FB-BASE SCREEN = SCREEN B8000 =
+  -> -1 0 }T
 T{ Z1 0 GFX-CLEAR GFX-PRESENT 5 3 T-FB@ -> 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
