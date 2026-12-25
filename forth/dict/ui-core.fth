@@ -350,6 +350,19 @@ VARIABLE WL-LEN
     DW-VIS-ENA W-DW!  0 W-DW-HI!
   ELSE DROP DROP THEN ;
 
+\ ---- The look -------------------------
+\ LOOK-XT holds 0: every shared part
+\ draws text cells. Else it holds a word
+\ ( op -- ) that draws in pixels (UI-LOOK
+\ stores its own): op 0 the form, 1 and 2
+\ the pointer shown and hidden, 3 the
+\ pointer's cell, 4 a text page, 5 the
+\ console back. LOOK runs it and says
+\ whether there was one.
+VARIABLE LOOK-XT  0 LOOK-XT !
+: LOOK ( op -- f ) LOOK-XT @ DUP IF
+  EXECUTE TRUE ELSE NIP THEN ;
+
 \ ---- Rendering -------------------------
 
 VARIABLE RW-IDX
