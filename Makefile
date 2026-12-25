@@ -1631,8 +1631,13 @@ $(TEST_FORTH_VGA_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py
 # rest, bound by GFX-FB-BIND to a back-buffer in RAM), an image of its
 # own, booted as a BIOS vbe boot (the launcher's --vbe: pxelinux and
 # memdisk, as test-vbe-boot's V leg), where FB-ADDR names a framebuffer.
+# Suite UI-LOOK, the image's last (private TASK_UI_LOOK): the shared screen
+# parts' graphics look draws a form's button and checkbox where a click
+# finds them, and LOOK-OFF gives the text back. The UEFI image below ends
+# with the same suite; the text boot's image, FB-WC-NOFB's, with suite
+# UI-LOOK-TEXT: without a framebuffer LOOK-ON is false.
 TEST_FORTH_GFX_IMG = $(BUILD)/test-forth-gfx.img
-TEST_FORTH_GFX_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx.fth tests/forth/gfx-bind-wc.fth
+TEST_FORTH_GFX_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx.fth tests/forth/gfx-bind-wc.fth tests/forth/ui-look.fth
 $(TEST_FORTH_GFX_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -1651,7 +1656,7 @@ $(TEST_FORTH_VEC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py
 # suite VECTOR, the same file as on the BIOS leg, then draws where it was;
 # suite GFX-CON shows it again.
 TEST_FORTH_GFX_UEFI_IMG = $(BUILD)/test-forth-gfx-uefi.img
-TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth tests/forth/gfx-bind-wc.fth
+TEST_FORTH_GFX_UEFI_FTH = tests/forth/runner.fth tests/forth/fb-wc-boot.fth tests/forth/hal-gfx-uefi.fth tests/forth/vector.fth tests/forth/gfx-con.fth tests/forth/gfx-bind-wc.fth tests/forth/ui-look.fth
 $(TEST_FORTH_GFX_UEFI_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_GFX_UEFI_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -1675,7 +1680,7 @@ $(TEST_FORTH_FBWC_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.p
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
 TEST_FORTH_FBWC_NOFB_IMG = $(BUILD)/test-forth-fbwc-nofb.img
-TEST_FORTH_FBWC_NOFB_FTH = tests/forth/runner.fth tests/forth/fb-wc-nofb.fth
+TEST_FORTH_FBWC_NOFB_FTH = tests/forth/runner.fth tests/forth/fb-wc-nofb.fth tests/forth/ui-look-text.fth
 $(TEST_FORTH_FBWC_NOFB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_FORTH_FBWC_NOFB_FTH)
 	@python3 tools/make-test-image.py $(COMBINED) $@ $(TEST_FORTH_FBWC_NOFB_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@
@@ -1683,7 +1688,7 @@ T_FORTH_GFX ?= 420
 test-forth-gfx: $(TEST_FORTH_VGA_IMG) $(TEST_FORTH_GFX_IMG) $(TEST_FORTH_VEC_IMG) $(TEST_FORTH_GFX_UEFI_IMG) $(TEST_FORTH_FBWC_UEFI_IMG) $(TEST_FORTH_FBWC_IMG) $(TEST_FORTH_FBWC_NOFB_IMG)
 	@PIDF=$(BUILD)/test-forth-gfx.d/qemu.pid; $(QEMU_KILL); \
 	trap '$(QEMU_KILL)' EXIT INT TERM HUP PIPE; set -e; $(PORTS_FREE) --recipe test-forth-gfx --base $(TEST_PORT_BASE); \
-	echo "Running in-machine suites VGA-GFX, HAL-GFX and VECTOR on a BIOS vbe boot each, HAL-GFX-UEFI, VECTOR and GFX-CON on a UEFI boot, and the write-combining suites on a UEFI, a BIOS vbe and a BIOS text boot..."; \
+	echo "Running in-machine suites VGA-GFX, HAL-GFX and VECTOR on a BIOS vbe boot each, HAL-GFX-UEFI, VECTOR and GFX-CON on a UEFI boot, the write-combining suites on a UEFI, a BIOS vbe and a BIOS text boot, and the graphics look's suite on one boot of each kind..."; \
 	timeout --foreground $(T_FORTH_GFX) sh -c 'bad=0; \
 	python3 tests/forth_launch.py $(TEST_FORTH_VGA_IMG) $(COMBINED) tests/forth/vga-graphics-expected.txt $$(($(TEST_PORT_BASE)+152)) 60 || bad=1; \
 	python3 tests/forth_launch.py $(TEST_FORTH_GFX_IMG) $(COMBINED) tests/forth/hal-gfx-expected.txt $$(($(TEST_PORT_BASE)+152)) 120 --vbe || bad=1; \
