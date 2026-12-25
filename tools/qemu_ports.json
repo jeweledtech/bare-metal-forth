@@ -1281,6 +1281,28 @@
    }
   ]
  },
+ "test-ide": {
+  "-": [
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 167,
+    "source": "$(PRIVATE_REPO)/tests/test_x64ln.py:80"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "monitor",
+    "offset": 168,
+    "source": "$(PRIVATE_REPO)/tests/test_x64ln.py:81"
+   },
+   {
+    "form": "tcp:127.0.0.1:P",
+    "kind": "serial",
+    "offset": 169,
+    "source": "tests/forth_launch.py:355"
+   }
+  ]
+ },
  "test-x64rn": {
   "-": [
    {
