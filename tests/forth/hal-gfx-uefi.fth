@@ -18,9 +18,9 @@
 \ it found it, hidden. Suite GFX-CON, the image's last,
 \ shows it again. P1 to Z1 as in HAL-GFX, but O3: 3
 \ pixels so far. All values hex.
-\ hal-gfx.fth holds 19 of these cases word for word (U1
-\ B1 D1 P1 F1 R1 R2 O1 O2 C1 Q1 V1 J0 J1 J2 J3 J4 J6 Z1)
-\ and the words T-7 to T-MK?: change both files.
+\ hal-gfx.fth holds 21 of these cases word for word (U1
+\ B1 D1 P1 F1 R1 R2 O1 O2 C1 Q1 V1 J0 J1 J2 J3 J4 J6 L1
+\ L2 Z1) and the words T-7 to T-MK?: change both files.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX HEX
 SUITE HAL-GFX-UEFI
 : T-7 ( -- 7 ) 7 ;
@@ -97,6 +97,14 @@ T{ J4 55AA33 GFX-CLEAR GFB-DIRTY FB-H = SWAP FB-W = AND
   -> 0 0 -1 55AA33 55AA33 55AA33 55AA33 55AA33 0 0 0 0 }T
 T{ J6 222222 50 50 GFX-PIXEL 0 0 8 8 GFX-PRESENT-RECT
   GFB-DIRTY -> 50 50 1 1 }T
+T{ L1 0 GFX-CLEAR GFX-PRESENT 445566 4 6 3 2 GFX-FILL
+  4 6 T-A @ 6 7 T-A @ 7 6 T-A @ 4 8 T-A @ 3 6 T-A @
+  GFB-DIRTY -> 445566 445566 0 0 0 4 6 3 2 }T
+T{ L2 778899 -2 -2 4 4 GFX-FILL 1 1 T-A @ 2 2 T-A @
+  778899 FB-W 1- FB-H 1- 5 5 GFX-FILL
+  FB-W 1- FB-H 1- T-A @ 111111 FB-W 0 1 1 GFX-FILL
+  111111 9 9 0 5 GFX-FILL 0 T-N<>
+  -> 778899 0 778899 0B }T
 T{ Z1 0 GFX-CLEAR GFX-PRESENT 5 3 T-FB@ -> 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS

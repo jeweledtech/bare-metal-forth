@@ -42,11 +42,16 @@
 \ cell inside keeps its mark (put back after). J6:
 \ GFX-PRESENT-RECT leaves the box as it is. H1: on this
 \ boot the text screen of the display contract, FB-BASE,
-\ is the kernel's SCREEN, not B8000. Z1: the screen is
+\ is the kernel's SCREEN, not B8000. L1: GFX-FILL fills
+\ its rectangle and no cell beside it, and the box is the
+\ rectangle. L2: a rectangle across an edge is cut to the
+\ surface; one off the surface, or of no width, writes
+\ nothing: 0B cells are set in all. Z1: the screen is
 \ left black. All values hex.
-\ hal-gfx-uefi.fth holds 19 of these cases word for word
+\ hal-gfx-uefi.fth holds 21 of these cases word for word
 \ (U1 B1 D1 P1 F1 R1 R2 O1 O2 C1 Q1 V1 J0 J1 J2 J3 J4 J6
-\ Z1) and the words T-7 to T-MK?: change both files.
+\ L1 L2 Z1) and the words T-7 to T-MK?: change both
+\ files.
 ONLY FORTH DEFINITIONS ALSO HAL ALSO GFX HEX
 SUITE HAL-GFX
 : T-7 ( -- 7 ) 7 ;
@@ -122,6 +127,14 @@ T{ J6 222222 50 50 GFX-PIXEL 0 0 8 8 GFX-PRESENT-RECT
   GFB-DIRTY -> 50 50 1 1 }T
 T{ H1 FB-BASE SCREEN = SCREEN B8000 =
   -> -1 0 }T
+T{ L1 0 GFX-CLEAR GFX-PRESENT 445566 4 6 3 2 GFX-FILL
+  4 6 T-A @ 6 7 T-A @ 7 6 T-A @ 4 8 T-A @ 3 6 T-A @
+  GFB-DIRTY -> 445566 445566 0 0 0 4 6 3 2 }T
+T{ L2 778899 -2 -2 4 4 GFX-FILL 1 1 T-A @ 2 2 T-A @
+  778899 FB-W 1- FB-H 1- 5 5 GFX-FILL
+  FB-W 1- FB-H 1- T-A @ 111111 FB-W 0 1 1 GFX-FILL
+  111111 9 9 0 5 GFX-FILL 0 T-N<>
+  -> 778899 0 778899 0B }T
 T{ Z1 0 GFX-CLEAR GFX-PRESENT 5 3 T-FB@ -> 0 }T
 END-SUITE
 ONLY FORTH DEFINITIONS
