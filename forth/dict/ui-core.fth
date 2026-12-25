@@ -38,8 +38,9 @@ DECIMAL
 \ ---- Addresses -------------------------
 HEX
 \ The screen memory, from the display
-\ contract (HAL FB-BASE): 0xB8000 on BIOS,
-\ the text shadow on UEFI. Called on every
+\ contract (HAL FB-BASE): 0xB8000 on a
+\ BIOS text boot, else the text shadow
+\ (UEFI, a BIOS `vbe` boot). Called on every
 \ draw, so a rebind takes effect at once.
 ALSO HAL
 : VGA-BASE ( -- addr ) FB-BASE ;

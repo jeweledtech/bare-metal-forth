@@ -53,19 +53,20 @@ HEX
 HAL-VECTOR FB-BASE
 HAL-VECTOR FB-FLUSH
 
-\ BIOS: VGA text mode.
+\ A BIOS text boot: VGA text mode.
 : FB-BASE-VGA ( -- addr ) B8000 ;
 : FB-FLUSH-VGA ( -- ) ;
-\ UEFI: the kernel's text shadow, drawn
-\ on the framebuffer.
+\ UEFI and a BIOS `vbe` boot: the
+\ kernel's text shadow, drawn on the
+\ framebuffer.
 : FB-BASE-SHADOW ( -- addr ) SCREEN ;
 : FB-FLUSH-SHADOW ( -- ) SCREEN-FLUSH ;
 
-\ Chosen from BOOT-MODE: UEFI (3) with the
-\ framebuffer console on uses the shadow;
-\ anything else, VGA text.
+\ Chosen from SCREEN: with the framebuffer
+\ console on it is not B8000 and the
+\ shadow is used; else VGA text.
 : HAL-BIND-DISPLAY ( -- )
-    BOOT-MODE 3 = SCREEN B8000 <> AND IF
+    SCREEN B8000 <> IF
         ['] FB-BASE-SHADOW ['] FB-FLUSH-SHADOW
     ELSE
         ['] FB-BASE-VGA ['] FB-FLUSH-VGA
