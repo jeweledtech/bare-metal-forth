@@ -22,6 +22,11 @@ Each line is: <VOCAB-NAME> <START-BLOCK>
 The vocabulary name is extracted from the CATALOG: line in each .fth file.
 If no CATALOG: line exists, the name is derived from the filename.
 
+A vocabulary may have a contract, NAME.json beside NAME.fth:
+    {"vocabulary": "NAME", "words": {"WORD": "( stack -- effect )", ...}}
+Nothing is written unless the source defines each of those words with
+that stack comment.
+
 
 Usage:
     python3 tools/write-catalog.py <disk-image> <vocab-dir>
@@ -32,6 +37,7 @@ Examples:
 
 import sys
 import os
+import json
 import re
 import subprocess
 
@@ -196,6 +202,48 @@ def guard_in_one_block(lines, path):
                  f'never closed by }}EMBED')
 
 
+def check_contracts(vocabs):
+    """A vocabulary with NAME.json beside NAME.fth offers words: the JSON
+    holds "vocabulary", the catalog name, and "words", each offered word
+    with its stack effect. The source must define every one of them as
+    `: WORD ( effect )`, the comment equal but for spacing. Returns the
+    faults, one line each; a vocabulary with no JSON is not checked."""
+    faults = []
+    for v in vocabs:
+        jpath = os.path.splitext(v['filepath'])[0] + '.json'
+        if not os.path.isfile(jpath):
+            continue
+        jname = os.path.basename(jpath)
+        try:
+            with open(jpath) as f:
+                c = json.load(f)
+            name, words = c['vocabulary'], c['words']
+            if set(c) != {'vocabulary', 'words'} or not isinstance(words, dict) or not words \
+                    or not all(isinstance(e, str) for e in words.values()):
+                raise ValueError('wanted "vocabulary" and "words", each word with its stack effect')
+        except (ValueError, KeyError, TypeError) as e:
+            faults.append(f'{jname}: not a contract: {e}')
+            continue
+        if name != v['name']:
+            faults.append(f"{jname}: vocabulary {name}, but {v['filename']} is {v['name']}")
+        defs = {}
+        for ln in v['source'].splitlines():
+            t = ln.split()
+            for i in range(len(t) - 1):
+                if t[i] == ':' and t[i + 1] in words and t[i + 1] not in defs:
+                    rest = t[i + 2:]
+                    end = rest.index(')') + 1 if rest[:1] == ['('] and ')' in rest else 0
+                    defs[t[i + 1]] = ' '.join(rest[:end])
+        for w, effect in words.items():
+            want = ' '.join(effect.split())
+            if w not in defs:
+                faults.append(f"{jname}: {w} {want} is offered, but {v['filename']} does not define {w}")
+            elif defs[w] != want:
+                faults.append(f"{jname}: {w} {want} is offered, but {v['filename']} defines "
+                              f"{w} {defs[w] or 'with no stack comment'}")
+    return faults
+
+
 def place_vocab(next_block, num_blocks):
     """Start block for a vocab, skipping each reserved range in order.
 
@@ -334,6 +382,13 @@ def main():
             [(ln, n) for n, ln in enumerate(v['source'].splitlines(), 1)],
             v['filename'], 'write-catalog')
         guard_in_one_block(v['source'].splitlines(), v['filename'])
+
+    # A vocabulary with a contract defines what the contract offers.
+    faults = check_contracts(vocabs)
+    for x in faults:
+        print(f'write-catalog: {x}', file=sys.stderr)
+    if faults:
+        sys.exit(1)
 
     # Lint all vocabulary files before writing
     lint_errors = 0

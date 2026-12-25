@@ -354,6 +354,9 @@ URN1 = $(wildcard forth/notices/notices.urn)
 # adding it moved no block of another payload.
 UIF1 = forth/ui-font/ui-font.urf
 $(BLOCKS): $(VOCAB_SOURCES) tools/write-catalog.py tools/make_font_blocks.py $(VBR) $(URF1) $(URS1) $(URN1) $(UIF1)
+# A vocabulary's contract (NAME.json beside NAME.fth) is checked by
+# write-catalog before it writes, so the image depends on each of them.
+$(BLOCKS): $(wildcard forth/dict/*.json)
 # The stamp now only marks that $(BLOCKS) was made (16a): the image itself
 # depends on the sources and writes the catalog.
 $(BUILD)/.catalog.stamp: $(BLOCKS)
