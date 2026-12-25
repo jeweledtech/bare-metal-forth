@@ -18,7 +18,7 @@
 \   HEX FF0000 64 64 GFX-PIXEL  GFX-PRESENT
 \
 \ Loading binds nothing. GFX-FB-BIND binds
-\ the six vectors, or says why not: it
+\ the seven vectors, or says why not: it
 \ needs a 32-bpp framebuffer in FB-ADDR (a
 \ BIOS `vbe` boot, or UEFI: hide its panel,
 \ 0 FB-CON-SHOW) and a mode of at most 8 MB.
@@ -37,6 +37,8 @@ HEX
 \   color 00RRGGBB; off the surface, it
 \   writes nothing
 \ GFX-CLEAR ( color -- ) every pixel
+\ GFX-FILL ( color x y w h -- ) a filled
+\   rectangle, cut to the surface
 \ GFX-PRESENT ( -- ) make the screen show
 \   what was drawn since the last one
 \ GFX-PRESENT-RECT ( x y w h -- ) the
@@ -48,6 +50,7 @@ HAL-VECTOR GFX-W
 HAL-VECTOR GFX-H
 HAL-VECTOR GFX-PIXEL
 HAL-VECTOR GFX-CLEAR
+HAL-VECTOR GFX-FILL
 HAL-VECTOR GFX-PRESENT
 HAL-VECTOR GFX-PRESENT-RECT
 
@@ -127,6 +130,27 @@ GFB-CLEAN
     GFB-W @ GD-R !  GFB-H @ GD-B !
     SWAP GFB-BUF @ !
     1- 4 * GFB-BUF @ DUP 4 + ROT CMOVE ;
+
+\ A rectangle, cut to the surface: its
+\ first row by cells, the rest by CMOVE.
+VARIABLE GF-X0  VARIABLE GF-Y0
+VARIABLE GF-X1  VARIABLE GF-Y1
+: GFB-FILL ( color x y w h -- )
+    2 PICK + GFB-H @ MIN GF-Y1 !
+    2 PICK + GFB-W @ MIN GF-X1 !
+    0 MAX GF-Y0 !  0 MAX GF-X0 !
+    GF-X1 @ GF-X0 @ > GF-Y1 @ GF-Y0 @ > AND
+    0= IF DROP EXIT THEN
+    GF-X0 @ GF-Y0 @ GFB-GROW
+    GF-X1 @ 1- GF-Y1 @ 1- GFB-GROW
+    GF-X0 @ GF-Y0 @ GFB-A SWAP
+    GF-X1 @ GF-X0 @ - 0 DO
+        2DUP SWAP I 4 * + !
+    LOOP DROP
+    GF-Y1 @ GF-Y0 @ - DUP 1 > IF
+        1 DO DUP DUP GFB-W @ 4 * I * +
+        GF-X1 @ GF-X0 @ - 4 * CMOVE LOOP
+    ELSE DROP THEN DROP ;
 
 \ ---- GFX-FB: present ----
 \ Rows are copied to FB-ADDR at FB-PITCH.
@@ -209,6 +233,7 @@ VARIABLE GP-CB
     ['] GFB-H@ ['] GFX-H HAL-SET
     ['] GFB-PIXEL ['] GFX-PIXEL HAL-SET
     ['] GFB-CLEAR ['] GFX-CLEAR HAL-SET
+    ['] GFB-FILL ['] GFX-FILL HAL-SET
     ['] GFB-PRESENT ['] GFX-PRESENT HAL-SET
     ['] GFB-PRESENT-RECT
     ['] GFX-PRESENT-RECT HAL-SET
