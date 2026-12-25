@@ -79,11 +79,11 @@ HEADER = equ('BOOT_SECTOR_SIZE') + equ('KERNEL_PADDED_SIZE')
 STRAY = DATA + 0x720 * BSIZE
 SENTINEL = 0x5AA5C33C
 
-# The test's blocks: the image's last 64 (35 used), past the code store,
+# The test's blocks: the image's last 35, all of them used, past the code store,
 # so no packed source is involved even on the IDE scratch copy.  Derived,
 # with a fatal control below that the catalog really ends before them.
 NBLK = (os.path.getsize(COMBINED) - HEADER) // BSIZE
-B0 = NBLK - 64
+B0 = NBLK - 35
 
 
 def PAT(b):
