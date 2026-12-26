@@ -48,6 +48,9 @@ forth/dict/ntfs-path.fth
 forth/dict/ide-disk.fth
 forth/dict/folder-list.fth
 forth/dict/folder-list.json
+# A new text for a file, and its contract (private TASK_IDE_SAVE)
+forth/dict/ntfs-save.fth
+forth/dict/ntfs-save.json
 # A program's forms shown in turn, demo 1 (private TASK_READ_AND_REBUILD_FORMS step 8)
 forth/dict/form-show.fth
 # The program block for translated program logic, and the call table's words (private TASK_S3B_FIRST_FUNCTION_WITH_CALLS, the catalog step)
