@@ -44,12 +44,14 @@ VARIABLE ID-SX  0 ID-SX !
 : ID-COL ( -- n ) ID-P @ DUP ID-BOL - ;
 : ID-LNO ( p -- n ) 1 SWAP ?DUP IF 0 DO ID-B I + C@ 10 = IF
   1+ THEN LOOP THEN ;
+\ ID-CHG: the text is changed; the last message is not of it
+: ID-CHG ( -- ) -1 ID-CH ! 0 ID-MS C! ;
 : ID-INS ( c -- ) ID-N @ ID-MAX 1- < 0= IF DROP EXIT THEN
   ID-B ID-P @ + DUP 1+ ID-N @ ID-P @ - ?DUP IF CMOVE> ELSE
-  2DROP THEN ID-B ID-P @ + C! 1 ID-N +! 1 ID-P +! -1 ID-CH ! ;
+  2DROP THEN ID-B ID-P @ + C! 1 ID-N +! 1 ID-P +! ID-CHG ;
 : ID-DEL ( -- ) ID-P @ ID-N @ < 0= IF EXIT THEN
   ID-B ID-P @ + DUP 1+ SWAP ID-N @ ID-P @ - 1- ?DUP IF CMOVE
-  ELSE 2DROP THEN -1 ID-N +! -1 ID-CH ! ;
+  ELSE 2DROP THEN -1 ID-N +! ID-CHG ;
 : ID-GO ( bol col -- ) OVER ID-EOL >R + R> MIN ID-P ! ;
 : ID-UPL ( -- ) ID-COL ID-P @ ID-BOL DUP IF 1- ID-BOL THEN
   SWAP ID-GO ;
