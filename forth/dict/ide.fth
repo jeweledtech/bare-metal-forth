@@ -27,7 +27,9 @@ CREATE ID-MS 64 ALLOT  0 ID-MS C!
 \ ID-FX: its form's word ( -- f ), true to go to the text;
 \ 0, there is none. ID-NEW names an empty text, ID-ADD puts
 \ bytes at its end without their CRs; ID-OV: it was cut.
+\ ID-SX: its word for F2, to save the text; 0, there is none
 VARIABLE ID-FX  0 ID-FX !  VARIABLE ID-OV
+VARIABLE ID-SX  0 ID-SX !
 : ID-NEW ( a n -- ) ID-NM C$! 0 ID-N ! 0 ID-P ! 0 ID-T !
   0 ID-CH ! 0 ID-OV ! 0 ID-MS C! ;
 : ID-ADD ( a n -- ) ?DUP IF 0 DO DUP I + C@ DUP 13 = IF DROP
@@ -109,7 +111,8 @@ VARIABLE DR-L
   S" top" 56 75 3 PS ;
 : ID-BARS ( -- ) 31 0 80 0 PBAR 31 0 80 16 PBAR
   ID-NM CNT 31 2 0 PS ID-CH @ IF S" not saved" 30 30 0 PS
-  THEN ID-P @ ID-LNO N>D S" line" 31 60 0 PS 31 65 0 PS
+  THEN ID-SX @ IF S" F2 save" 31 41 0 PS THEN
+  ID-P @ ID-LNO N>D S" line" 31 60 0 PS 31 65 0 PS
   ID-MS CNT 30 2 16 PS
   S" F5 word  F9 file  F6 prompt  Esc" 31 47 16 PS ;
 VARIABLE CU-O  -1 CU-O !
@@ -213,6 +216,7 @@ VARIABLE ID-SV  0 ID-SV !
   DUP 32 < OVER 126 > OR IF DROP EXIT THEN ID-INS ;
 : ID-KEY ( k -- )
   DUP 27 = IF DROP 0 ID-UP ! EXIT THEN
+  DUP 145 = IF DROP ID-SX @ ?DUP IF EXECUTE THEN EXIT THEN
   DUP 148 = IF DROP ID-F5 EXIT THEN
   DUP 152 = IF DROP ID-F9 EXIT THEN
   DUP 149 = IF DROP ID-F @ 0= ID-F ! EXIT THEN
