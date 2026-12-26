@@ -533,10 +533,9 @@ def gate_b_3a():
 
 # ---------------------------------------------------------------------------
 # Gate C -- the register's "Python reds" table must equal the *_RED_
-# identifiers in tests/*.py (owner ruling 2026-09-28: one register, two
-# readers; the C-suite union check in suite_census.py reads the other table)
+# identifiers in tests/*.py (owner ruling 2026-09-28)
 # ---------------------------------------------------------------------------
-REGISTER = 'docs/evidence/x64-open-register-2026-09-20.md'
+REGISTER = 'docs/evidence/python-reds.md'
 RED_ID = re.compile(r'\b[a-z0-9]+_RED_[A-Za-z0-9_]+\b')
 
 

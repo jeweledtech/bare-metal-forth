@@ -13,7 +13,7 @@ All reads, no writes. ONE evidence log: `docs/evidence/hda-iron-<date>.log`.
 
 **The pair that matters is Section 4's last three lines.** The accessor
 `HDAUDBUS-R58+14-W@` compiles the literal `14` and is correct only if
-BASE was 16 when it compiled (`base-at-accessors-2026-09-25.md`). In
+BASE was 16 when it compiled (private `base-at-accessors-2026-09-25.md`). In
 DECIMAL it would read 0x0E. `B1228014 W@` reads 0x14 directly, and
 `B122800E W@` shows what the wrong base would have read. If 0x0E and
 0x14 hold the same value, **the pair cannot tell the two apart. Record

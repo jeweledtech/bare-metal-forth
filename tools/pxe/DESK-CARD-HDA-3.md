@@ -9,7 +9,7 @@ audio controller's registers **with no hand-typed address**. It finds
 through `PCI-BAR64@`. The register values must equal HDA-1's, which
 were read at the hand-typed base `B1228000`
 (`hda-iron-2026-09-26.log`). Pre-registration:
-`docs/evidence/bz-base-finding-prereg-2026-09-27.md`.
+private `docs/evidence/bz-base-finding-prereg-2026-09-27.md`.
 
 **Read-only.** Every word on this card reads config space or MMIO.
 There is no PCI-ENABLE and no store. ONE evidence log:
@@ -197,7 +197,7 @@ opens l.113, and the row reads `00 1C 00 8086:9D14 06/04`.
   3's COUNT. DEPTH 0 (l.126).
 
 **Every pre-registered HP prediction held**
-(`bz-base-finding-prereg-2026-09-27.md`).
+(private `bz-base-finding-prereg-2026-09-27.md`).
 
 **Independent checks: three.**
 1. The emitted base equals the address HDA-1 typed by hand

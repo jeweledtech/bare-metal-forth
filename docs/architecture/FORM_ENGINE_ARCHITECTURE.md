@@ -3,7 +3,7 @@
 **Date:** 2026-05-06
 **Status:** Draft for mentor review
 **Primary source:** Mentor session 2026-05-06 (`mentor-notes/2026-05-06-mentor-architecture-notes.md`)
-**Predecessor:** Architectural posture note (2026-05-05), existing form engine work in NOTEPAD
+**Predecessor:** Existing form engine work in NOTEPAD
 **Deliverable type:** Architecture document. No code changes.
 
 ---
@@ -17,7 +17,6 @@
 | 2026-04-19 | Five planes of a digital system | `mentor-notes/2026-04-19-mentor-five-planes-of-digital-systems.md` | Five cooperating array planes: physical map, timing, address, data, code |
 | 2026-04-20 | Form authoring pipeline | `mentor-notes/2026-04-20-mentor-form-authoring-pipeline.md` | Two-stage authoring (raw components + binding), compile-vs-interpret |
 | 2026-04-21 | Vector UI + mouse input | `docs/references/2026-04-21-mentor-vector-ui-and-mouse-input.md` | Five-claim vector GUI spec: parameter records, line-segment rendering, hit-test dispatch |
-| 2026-05-05 | Architectural posture | `docs/architecture/2026-05-05-architectural-posture.md` | Reduction thesis: ~40 panel types, form engine as foundation |
 | **2026-05-06** | **Architecture notes** | **`mentor-notes/2026-05-06-mentor-architecture-notes.md`** | **Concrete architecture: boxes with common elements, d-word widget attributes, nested arrays, on-the-fly word creation, Qt Designer XML pipeline** |
 
 ### Project artifacts
@@ -46,8 +45,6 @@ From the 2026-05-06 mentor session:
 > "Think about the software installed on your computer as a series of boxes. You have File operations that all use some kind of file tree display to choose the file location. You have a small pop up that lets you name the file. Each of these 'operations' have a specific box with repeated common elements. MS Word and Notepad both use the same basic file browser component."
 
 This is the reduction thesis made concrete. The form engine is the layer that builds these boxes. It provides the common elements (tree, buttons, labels, inputs); applications provide the data and the logic that binds to them. NOTEPAD is the first box. The architecture this document describes is how the engine generalizes from one box to forty.
-
-The 2026-05-05 posture note establishes this formally: the form engine is the architectural foundation of ForthOS under the reduction posture; the UBT pipeline is a research instrument, not a production source; NOTEPAD is the first instance, not a one-off.
 
 **This document is architecture, not implementation.** It does not write Forth code, define concrete panel `.def` files, or implement new widgets. Those are downstream tasks.
 

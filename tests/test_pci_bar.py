@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PCI-BAR vocab gate, (bz) R2: instances of a class, in scan order.
 
-docs/evidence/bz-base-finding-prereg-2026-09-27.md.  pci-bar.fth is a
-public, block-loaded vocabulary (no boot-time caller, ruling
+Private docs/evidence/bz-base-finding-prereg-2026-09-27.md.  pci-bar.fth
+is a public, block-loaded vocabulary (no boot-time caller, ruling
 2026-09-07).  It holds PCI-BAR64@ (moved verbatim from xhci.fth) and
 the find-nth-by-class search that translated driver vocabularies use
 to find their device without a hand-typed address.

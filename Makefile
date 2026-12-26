@@ -1115,7 +1115,7 @@ test-xhci: $(COMBINED)
 	sleep 2; \
 	timeout --foreground $(T_XHCI) python3 -u tests/test_xhci.py $$(($(TEST_PORT_BASE)+94)) $(COMBINED) $$(($(TEST_PORT_BASE)+93))
 
-# PCI-BAR gate, (bz) R2 (docs/evidence/bz-base-finding-prereg-2026-09-27.md):
+# PCI-BAR gate, (bz) R2 (private docs/evidence/bz-base-finding-prereg-2026-09-27.md):
 # block-loaded pci-bar.fth, instances of a class in scan order.  TWO
 # intel-hda functions, so "never chosen implicitly" meets more than one
 # instance (the HP has one).  Port +87 was unused.

@@ -24,7 +24,7 @@ MIRROR is loaded first in both boots, so LOOKINGGLASS overwrites it with
 itself.
 
 Also carries see1_RED_decompile_prints_cell_addresses (private
-TASK_SEE_CELLS; docs/evidence/x64-open-register-2026-09-20.md): SEE prints
+TASK_SEE_CELLS; docs/evidence/python-reds.md): SEE prints
 each cell's address, not the word in it. Reported apart from the Passed
 count: XFAIL (expected) as predicted; XPASS (SEE shows the words) is a
 FAIL, stop and remove the red; anything else is a plain FAIL.
