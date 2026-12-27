@@ -200,7 +200,7 @@ VARIABLE CF-BLK
 \ every catalog block write-catalog.py emits
 \ is exactly this header; the first block
 \ past the catalog is vocab source, whose
-\ line 0 is a \ ==== banner. So the header
+\ line 0 is its \ CATALOG: line. So the header
 \ IS the end marker -- no count to keep in
 \ sync with the writer.
 : CAT-HDR? ( addr -- flag )

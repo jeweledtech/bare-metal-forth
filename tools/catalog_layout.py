@@ -20,7 +20,7 @@ Both were a reader duplicating a number the writer derives.  So
 this module derives everything from the artifact and hardcodes no
 count: the scan ends where the `\\ VOCAB-CATALOG` header stops
 appearing, because the first block past the catalog is vocab
-source, whose line 0 is a `\\ ====` banner.  That is the same end
+source, whose line 0 is its `\\ CATALOG:` line.  That is the same end
 marker `CAT-HDR?` uses in Forth -- deliberately, so that a layout
 this module can read is a layout the machine can read.
 

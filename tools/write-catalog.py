@@ -27,6 +27,9 @@ A vocabulary may have a contract, NAME.json beside NAME.fth:
 Nothing is written unless the source defines each of those words with
 that stack comment.
 
+A line that is only a \\ comment stays in the file and is left out of
+the blocks, but for the CATALOG: and REQUIRES: lines, which the
+machine reads.
 
 Usage:
     python3 tools/write-catalog.py <disk-image> <vocab-dir>
@@ -65,6 +68,17 @@ def extract_vocab_name(source_text, filename):
     return base.upper().replace('_', '-')
 
 
+# The comment lines LOAD-VOCAB and the dependency check read from a block.
+KEPT_COMMENT = re.compile(r'\s*\\ (CATALOG|REQUIRES):')
+
+
+def catalog_lines(source):
+    """The lines of a source that go into its blocks, each with its line
+    number in the file: all but those that are only a \\ comment."""
+    return [(ln, n) for n, ln in enumerate(source.splitlines(), 1)
+            if ln.split()[:1] != ['\\'] or KEPT_COMMENT.match(ln)]
+
+
 def scan_vocabs(vocab_dir):
     """Scan directory for .fth files and return vocab info list."""
     vocabs = []
@@ -77,14 +91,17 @@ def scan_vocabs(vocab_dir):
             source = f.read()
 
         name = extract_vocab_name(source, fname)
-        num_blocks = blocks_needed(source)
+        lines = catalog_lines(source)
+        text = '\n'.join(ln for ln, _ in lines)
 
         vocabs.append({
             'name': name,
             'filename': fname,
             'filepath': filepath,
             'source': source,
-            'blocks_needed': num_blocks,
+            'lines': lines,
+            'text': text,
+            'blocks_needed': blocks_needed(text),
         })
 
     return vocabs
@@ -176,11 +193,11 @@ def guard_in_one_block(lines, path):
 
     Loaded from blocks, the kernel's WORD stops at the end of each
     block, so a guard's skip (pci-enum.fth) would end there and the
-    rest of the dropped lines would be compiled. Line n of a source
-    is in its block (n-1) // 16 (write-block.py's source_to_blocks).
+    rest of the dropped lines would be compiled. lines: those that go
+    into the blocks, 16 to a block, each with its source line number.
     """
     open_at = None
-    for n, line in enumerate(lines, 1):
+    for i_line, (line, n) in enumerate(lines):
         toks = code_tokens(line)
         for i, t in enumerate(toks):
             named = i > 0 and toks[i - 1] == ':'
@@ -188,10 +205,9 @@ def guard_in_one_block(lines, path):
                 if open_at is not None:
                     sys.exit(f'write-catalog: {path}:{n} EMBED-IF-CARD '
                              f'before the }}EMBED of line {open_at}')
-                open_at = n
+                open_at, open_blk = n, i_line // LINES_PER_BLOCK
             elif t == '}EMBED' and not named and open_at is not None:
-                if (open_at - 1) // LINES_PER_BLOCK != \
-                        (n - 1) // LINES_PER_BLOCK:
+                if open_blk != i_line // LINES_PER_BLOCK:
                     sys.exit(f'write-catalog: {path}:{open_at} '
                              f'EMBED-IF-CARD closes at line {n}, in the '
                              f'next block: a block load would compile '
@@ -378,10 +394,9 @@ def main():
     # any word or string that would join (owner 2026-12-06), before
     # anything is written.
     for v in vocabs:
-        write_block_mod.runs_together(
-            [(ln, n) for n, ln in enumerate(v['source'].splitlines(), 1)],
-            v['filename'], 'write-catalog')
-        guard_in_one_block(v['source'].splitlines(), v['filename'])
+        write_block_mod.runs_together(v['lines'], v['filename'],
+                                      'write-catalog')
+        guard_in_one_block(v['lines'], v['filename'])
 
     # A vocabulary with a contract defines what the contract offers.
     faults = check_contracts(vocabs)
@@ -468,7 +483,7 @@ def main():
         # Write each vocabulary at its assigned blocks
         for v in vocabs:
             start = layout[v['name']]
-            block_list = source_to_blocks(v['source'])
+            block_list = source_to_blocks(v['text'])
             for i, block_data in enumerate(block_list):
                 f.seek((start + i) * BLOCK_SIZE)
                 f.write(block_data)

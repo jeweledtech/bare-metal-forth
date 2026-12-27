@@ -426,7 +426,7 @@ check('embed-vocabs.py refuses unclosed ( with named diagnostic',
 # refused, by name, before the image is written; the control, closed on
 # line 16, is not refused for it.
 def _planted(close_line):
-    lines = ['\\ planted'] * 14 + ['0 0 EMBED-IF-CARD']
+    lines = [''] * 14 + ['0 0 EMBED-IF-CARD']
     lines += ['1 DROP'] * (close_line - 16) + ['}EMBED', 'DECIMAL']
     return '\n'.join(lines) + '\n'
 _wc = os.path.join(ROOT, 'tools', 'write-catalog.py')
