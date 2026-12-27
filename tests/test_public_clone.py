@@ -71,7 +71,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # `test:`.
 # 162 (2026-12-26): P1's check for test-office, a private target added to
 # `test:`.
-TOTAL = 162
+# 163 (2026-12-27): P1's check for test-cd, a private target added to
+# `test:`.
+TOTAL = 163
 N_LIMIT = 10
 
 # The 35 that run in a public clone: 34 on the free kernel, and the host-only

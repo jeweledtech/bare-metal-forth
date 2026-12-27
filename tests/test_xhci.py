@@ -2581,8 +2581,23 @@ d13_b, raw = val('DEPTH')
 check('guard sweep: DEPTH unchanged across the phase', d13_a == d13_b,   # 14
       f'DEPTH {d13_a} -> {d13_b}: {body_of(raw)!r}')
 
+# ============================================================
+# Phase 14: USB-PORTS lists what is on the ports (private TASK_CD_USB)
+# ============================================================
+# Phase 12 unplugged the keyboard and phase 13 left the controller down:
+# a new keyboard is plugged in, and USB-LIST must bring all up by itself.
+print('\n=== Phase 14: USB-LIST ===')
+mon('device_add usb-kbd,id=kbd2')
+time.sleep(1.0)
+send('S" USB-PORTS" LOAD-VOCAB', 20.0)
+send('ONLY FORTH DEFINITIONS ALSO PCI-ENUM ALSO XHCI ALSO USB-PORTS')
+raw = send('USB-LIST', 20.0)
+check('USB-LIST names the keyboard: 0627:0001, an input device',  # 319
+      len(re.findall(r'^port \d+ +0627:0001 keyboard', body_of(raw), re.M)) == 1,
+      f'got: {body_of(raw)!r}')
+
 raw = send('BASE @ DECIMAL .')
-check('BASE tripwire: reads 10 at exit',                     # 319 (was 305, was 240)
+check('BASE tripwire: reads 10 at exit',                     # 320 (was 319, 305, 240)
       re.search(r'\b10\b', body_of(raw)) is not None,
       f'got: {body_of(raw)!r}')
 

@@ -1062,6 +1062,10 @@ check('test-ide is in test:', 'test-ide' in wired)
 # test-office (the same; a private image and target of its own).
 print('\ntest-office')
 check('test-office is in test:', 'test-office' in wired)
+
+# test-cd (the same; a private image and target of its own).
+print('\ntest-cd')
+check('test-cd is in test:', 'test-cd' in wired)
 # R7a a, R11: SHA256, RTC and MACHINE are read in only where asked for. A
 # PRELOAD line is the whole image's, so their suites are test-x64h's, and
 # test-forth's image, whose suites' ROOM lines would move, holds none.

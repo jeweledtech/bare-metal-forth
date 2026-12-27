@@ -30,7 +30,7 @@ Usage: forth_launch.py TEST_IMG PRODUCT EXPECTED PORT [TIMEOUT] [--sata IMG]
                        [--nowc] [--untouched ADDR LEN BYTE]
 
 --sata IMG attaches a copy of IMG as a SATA disk on an ich9-ahci
-controller (a private suite that reads a disk, e.g. NTFS). Given more
+controller (a suite that reads a disk; a .iso is a CD drive). Given more
 than once, the nth disk goes on port n-1 of the one controller (the
 overlay's spill disk, private TASK_X64_FIRST_LEAF 68). Each test
 image gets its own work folder: forth.d for test.img, <name>.d otherwise.
@@ -283,7 +283,7 @@ def main(argv):
         sd = os.path.join(work, 'sata.img' if n == 0 else f'sata{n}.img')
         shutil.copyfile(sata, sd)
         disk += ['-drive', f'file={sd},format=raw,if=none,id=sata{n}',
-                 '-device', f'ide-hd,drive=sata{n},bus=ahci0.{n}']
+                 '-device', f'ide-{"cd" if sata.endswith(".iso") else "hd"},drive=sata{n},bus=ahci0.{n}']
     qmp = os.path.relpath(os.path.join(work, 'qmp.sock'))
     if keys is not None or untouched is not None:
         if os.path.exists(qmp):

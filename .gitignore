@@ -65,6 +65,8 @@ forth/dict/xl-win32.fth
 
 # Tier 3: Full Hardware Pack (additional)
 forth/dict/atapi-ahci.fth
+forth/dict/cd-files.fth
+forth/dict/cd-files.json
 forth/dict/cd-atapi.fth
 forth/dict/surveyor.fth
 forth/dict/graphics.fth
