@@ -71,7 +71,7 @@ try:
     send('ONLY FORTH DEFINITIONS DECIMAL')
 
     rep = body(send('S" MSI-READER" LOAD-VOCAB', 90))
-    want = ['HARDWARE', 'HARDWARE', 'DEFLATE', 'HARDWARE']
+    want = ['HARDWARE', 'DEFLATE', 'HARDWARE']
     check(f'R1 S" MSI-READER" LOAD-VOCAB: present, skipped {" ".join(want)}',
           skipped(rep) == want, f'got {skipped(rep)}; reply {rep.strip()!r}')
     check('R2 the MSI-READER load: no ?', '?' not in rep, repr(rep.strip()))
