@@ -14,7 +14,8 @@ in the register 2026-10-12.
       load_end = 0x7E00 + KERNEL_PADDED_SIZE, header_addr consistent with
       the file offset); the entry tag points into the kernel.
   H3  the console font: forth.asm FONT_BLK = write-catalog FONT_RESERVED,
-      and the image carries `FNT1` (first 0x20, 95 glyphs) there.
+      and the image carries `FNT1` (first 1, 255 glyphs) there, each
+      with a shape but for the space and character 255.
   H4  the stick script writes the font's license (FONT-LICENSE.txt, SIL OFL)
       next to forth.img; the replica carries it too.
   OVMF:
@@ -34,7 +35,8 @@ in the register 2026-10-12.
   U1  BOOT-MODE = 3.  U2  HELLO-APP loads from the module.
   U3  AUTO-DETECT-REPORT says `Boot: UEFI (multiboot2)`.  U4  DEPTH 0.
   F1  after PAGE and `.( UEF) .( I4)` (so only the output, not the echo,
-      spells it), a QEMU screen dump shows UEFI4 drawn in the image's font,
+      spells it) and four characters past ASCII, a QEMU screen dump shows
+      UEFI4 and those four drawn in the image's font,
       pixel for pixel, at a cell-aligned position.
   U10-U13 / L10-L13 (HAL phase 0, QEMU told -smbios type=1,manufacturer=
       ForthGate,product=Phase0 and -cpu qemu64,vendor=ForthGateCPU): SMBIOS
@@ -276,7 +278,7 @@ def mon_cmd(cmd):
 def font_from_image():
     """The font as the kernel finds it: block FONT_BLK of the image."""
     off = 512 + KPS + FONT_BLK * 1024
-    return data[off:off + 16 + 95 * 16]
+    return data[off:off + 16 + 255 * 16]
 
 
 def screen_matches(ppm, text):
@@ -296,7 +298,7 @@ def screen_matches(ppm, text):
 
     def cell_ok(cx, cy, c):
         for r in range(16):
-            bits = font[16 + (ord(c) - 0x20) * 16 + r]
+            bits = font[16 + (ord(c) - 1) * 16 + r]
             row = (cy * 16 + r) * w * 3
             for b in range(8):
                 o = row + (cx * 8 + b) * 3
@@ -329,7 +331,7 @@ def screen_equals_memory(ppm, mem, cursor=None):
     bad = []
     for cell in range(80 * 25):
         ch, at = mem[2 * cell], mem[2 * cell + 1]
-        g = ch - 0x20 if 0x20 <= ch <= 0x7E else 0
+        g = (ch or 0x20) - 1
         fg = PALETTE[at & 15].to_bytes(3, 'big')
         bg = PALETTE[at >> 4 & 7].to_bytes(3, 'big')
         cx, cy = cell % 80, cell // 80
@@ -359,7 +361,7 @@ def cursor_cells(ppm, mem):
     out = []
     for cell in range(80 * 25):
         ch, at = mem[2 * cell], mem[2 * cell + 1]
-        g = ch - 0x20 if 0x20 <= ch <= 0x7E else 0
+        g = (ch or 0x20) - 1
         if font[16 + g * 16 + 14] == 0xFF and font[16 + g * 16 + 15] == 0xFF:
             continue
         fg = PALETTE[at & 15].to_bytes(3, 'big')
@@ -464,7 +466,8 @@ m_fb = re.search(r'^FONT_BLK\s+equ\s+(\d+)', asm, re.M)
 FONT_BLK = int(m_fb.group(1)) if m_fb else -1
 fres = getattr(wc, 'FONT_RESERVED', None)
 check('H3 the font: FONT_BLK = write-catalog FONT_RESERVED.start, FNT1 there in the image',
-      fres is not None and FONT_BLK == fres.start and font_from_image()[:6] == b'FNT1\x20\x5f',
+      fres is not None and FONT_BLK == fres.start and font_from_image()[:6] == b'FNT1\x01\xff'
+      and all(any(font_from_image()[c * 16:c * 16 + 16]) for c in range(1, 255) if c != 0x20),
       f'(FONT_BLK {FONT_BLK}, FONT_RESERVED {fres}, header {font_from_image()[:8]!r})')
 
 for f in (OVMF_CODE, OVMF_VARS, MEMDISK, IMG):
@@ -999,8 +1002,8 @@ try:
         send(s, 'PAGE')
         # split, so only the output spells UEFI4 (the echoed command line
         # reads `.( UEF) .( I4)`): F1 sees what the words print
-        send(s, '.( UEF) .( I4)')
-        F1_text = 'UEFI4'
+        send(s, 'DECIMAL .( UEF) .( I4) 130 EMIT 156 EMIT 7 EMIT 234 EMIT')
+        F1_text = 'UEFI4\x82\x9c\x07\xea'     # and e-acute, pound, bullet, Omega
         dump = os.path.join(work, 'screen.ppm')
         mon_cmd(f'screendump {dump}')
         check('F1 the framebuffer shows the text, glyph for glyph', *screen_matches(dump, F1_text))

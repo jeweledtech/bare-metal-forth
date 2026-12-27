@@ -26,15 +26,23 @@ import struct
 import sys
 
 PSF = '/usr/share/consolefonts/Lat15-Terminus16.psf.gz'
+# what the first lacks: Greek, arrows, blocks (the same font and package)
+MORE = ['/usr/share/consolefonts/FullGreek-Terminus16.psf.gz',
+        '/usr/share/consolefonts/Uni2-Terminus16.psf.gz',
+        '/usr/share/consolefonts/Vietnamese-Terminus16.psf.gz',
+        '/usr/share/consolefonts/Hebrew-Terminus16.psf.gz',
+        '/usr/share/consolefonts/Uni3-Terminus16.psf.gz']
 COPYRIGHT = '/usr/share/doc/console-setup/copyright.fonts.gz'
 NOTICE = """\
-The ForthOS UEFI console font (blocks 536-537 of forth.img) is derived
-from Terminus Font: the 8x16 printable-ASCII glyphs, converted to a raw
+The ForthOS UEFI console font (blocks 536-539 of forth.img) is derived
+from Terminus Font: the 8x16 glyphs of code page 437, converted to a raw
 bitmap. It is a Modified Version under the license below and is not
 Terminus Font.
 
 """
-FIRST, LAST = 0x20, 0x7E
+FIRST, LAST = 1, 0xFF
+LOW = ('\u263a\u263b\u2665\u2666\u2663\u2660\u2022\u25d8\u25cb\u25d9\u2642\u2640\u266a\u266b\u263c>'
+       '<\u2195\u203c\u00b6\u00a7\u25ac\u21a8\u2191\u2193\u2192\u2190\u221f\u2194\u25b2\u25bc')
 HEIGHT = 16
 
 
@@ -80,14 +88,23 @@ def main():
     path = sys.argv[2] if len(sys.argv) > 2 else PSF
     try:
         glyphs, table = glyphs_by_unicode(path)
-    except FileNotFoundError:
-        print(f'make_font_blocks: {path} absent (install console-setup-linux); '
+        more = [glyphs_by_unicode(p) for p in MORE]
+    except FileNotFoundError as e:
+        print(f'make_font_blocks: {e.filename} absent (install console-setup-linux); '
               'the UEFI console will have no font', file=sys.stderr)
         sys.exit(2)
-    missing = [hex(c) for c in range(FIRST, LAST + 1) if c not in table]
+    shapes = {c: glyphs[i] for c, i in table.items()}
+    for k, (g, t) in enumerate(more):
+        for c, i in t.items():
+            if k == 0 and 0x2500 <= c < 0x25A0:
+                shapes[c] = g[i]        # it has the double lines as double
+            shapes.setdefault(c, g[i])
+    chars = [ord(LOW[c - 1]) if c < 0x20 else 0x2302 if c == 0x7F
+             else ord(bytes([c]).decode('cp437')) for c in range(FIRST, LAST + 1)]
+    missing = [hex(c) for c in chars if c not in shapes]
     if missing:
         sys.exit(f'{path}: no glyph for {missing}')
-    body = b''.join(glyphs[table[c]] for c in range(FIRST, LAST + 1))
+    body = b''.join(shapes[c] for c in chars)
     head = b'FNT1' + bytes([FIRST, LAST - FIRST + 1, HEIGHT, 8]) + bytes(8)
     open(out, 'wb').write(head + body)
 

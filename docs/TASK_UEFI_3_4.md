@@ -106,10 +106,11 @@ Owner rulings 2026-10-12: Terminus 8x16 (OFL), generated at build time
 from the installed package and never committed, its license on the stick;
 the font in a reserved block range read from the module.
 
-- **Font:** tools/make_font_blocks.py picks printable ASCII (0x20-0x7E)
-  by the font's Unicode table: 1,536 B, a 16-byte header (`FNT1`, first,
-  count, height, width). write-catalog.py writes it into FONT_RESERVED,
-  blocks 536-537 (after MIRROR's range). Package absent: a warning, zeroed
+- **Font:** tools/make_font_blocks.py picks code page 437's characters
+  1 to 255 (until 2026-12-27 printable ASCII only) by the fonts' Unicode
+  tables: 4,096 B with a 16-byte header (`FNT1`, first, count, height,
+  width). write-catalog.py writes it into FONT_RESERVED, blocks 536-539
+  (after MIRROR's range). Package absent: a warning, zeroed
   blocks, and the UEFI console has no font (its gate fails, loudly). Under
   the OFL the subset is a Modified Version: never called "Terminus Font".
 - **Framebuffer:** the header asks for one (tag 5, no size preference);
@@ -215,7 +216,7 @@ which names a QEMU that exits) and reaps the first QEMU before the second
 starts, so a repeat names its cause instead of crashing.
 
 **Kernel pad:** 12,576 B free (UEFI-4 and BOOT-MODE: 1,108 B). The font
-costs none: blocks 536-537 of the image.
+costs none: blocks 536-537 of the image (536-539 since 2026-12-27).
 
 **Network boot.** Red: N1, N2 (no option-93 branch, no EFI boot file
 named), N3 (no banner) FAIL as predicted; my predicted detail (an error

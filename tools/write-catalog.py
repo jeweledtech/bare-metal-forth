@@ -123,7 +123,7 @@ MIRROR_RESERVED = range(216, 536)     # 320 blocks: one MIRROR image (header +
                                       # the largest dictionary, 0x30000-0x7F800 =
                                       # 318 blocks, + 1 spare); TASK_MIRROR_FIX
 MIRROR_BLK = 216                      # mirror.fth MIRROR-BLK constant
-FONT_RESERVED = range(536, 538)       # 2 blocks: the UEFI console font, read-only
+FONT_RESERVED = range(536, 540)       # 4 blocks: the UEFI console font, read-only
                                       # (forth.asm FONT_BLK; tools/make_font_blocks.py)
 HP_WRITE_CEILING = 910                # blocks 0-910 writable on HP (LBA < 2048)
 

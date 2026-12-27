@@ -984,7 +984,7 @@ fb_addr:        dd 0                    ; UEFI-4 framebuffer (0 = none usable)
 fb_pitch:       dd 0
 fb_width:       dd 0
 fb_height:      dd 0
-fb_font:        dd 0                    ; first glyph (char 0x20), 16 B each; 0 = no font
+fb_font:        dd 0                    ; first glyph (char 1), 16 B each; 0 = no font
 fb_on:          db 0                    ; 1 = print_char mirrors to the framebuffer
 fb_hide:        db 0                    ; 1 = the console panel hidden (FB-CON-SHOW)
     align 4
@@ -1274,7 +1274,7 @@ fb_setup:
     mov esi, mb2_msg_nofont
     cmp dword [eax], 'FNT1'
     jne .say
-    cmp word [eax + 4], 0x5F20          ; first 0x20, count 95
+    cmp word [eax + 4], 0xFF01          ; first 1, count 255
     jne .say
     add eax, 16
     mov [fb_font], eax
@@ -7590,7 +7590,7 @@ scroll_screen:
 ; fb_cell / fb_redraw / fb_flush (UEFI-4): draw text-buffer cells to the
 ; framebuffer as 8x16 glyphs in the VGA palette (fg = attribute bits 0-3,
 ; bg = bits 4-6).  fb_cell: EAX = cell index; it also records the cell in
-; FB_DRAWN.  Characters outside 0x20-0x7E draw as a space.  fb_flush draws
+; FB_DRAWN.  The font is code page 437; character 0 is a space.  fb_flush draws
 ; only the cells that differ from FB_DRAWN: the forms and the editors write
 ; the text buffer directly (SCREEN), and the key waits flush it.  All three
 ; are no-ops unless fb_on.
@@ -7623,10 +7623,9 @@ fb_cell:
     mov edx, [fb_palette + edx * 4]
     mov [fb_bg], edx
     movzx eax, al
-    sub eax, 0x20
-    cmp eax, 0x7E - 0x20
-    jbe .glyph
-    xor eax, eax                        ; a space
+    dec eax                             ; the first glyph is character 1
+    jns .glyph
+    mov eax, ' ' - 1                    ; character 0 is a space
 .glyph:
     shl eax, 4
     add eax, [fb_font]
@@ -7724,7 +7723,7 @@ fb_vbe_setup:
     add ecx, COMBINED_HEADER_SIZE + FONT_BLK * BLOCK_SIZE
     cmp dword [ecx], 'FNT1'
     jne .ret
-    cmp word [ecx + 4], 0x5F20          ; first 0x20, count 95
+    cmp word [ecx + 4], 0xFF01          ; first 1, count 255
     jne .ret
     add ecx, 16
     mov [fb_font], ecx

@@ -197,12 +197,12 @@ def panel_cells(ppm, mem, x0, y0, cursor):
     w, h, rgb = ppm
     with open(COMBINED, 'rb') as f:
         f.seek(COMBINED_HEADER + FONT_BLK * 1024 + 16)
-        font = f.read(95 * 16)
+        font = f.read(255 * 16)
     bad = []
     for i in range(2000):
         ch, at = mem[2 * i], mem[2 * i + 1]
         fg, bg = PALETTE[at & 15], PALETTE[(at >> 4) & 7]
-        g = font[(ch - 0x20) * 16:(ch - 0x1F) * 16] if 0x20 <= ch <= 0x7E else bytes(16)
+        g = font[(ch - 1) * 16:ch * 16] if ch else bytes(16)
         cx, cy = x0 + (i % 80) * 8, y0 + (i // 80) * 16
         ok = True
         for r in range(16):
