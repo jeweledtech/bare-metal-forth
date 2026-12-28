@@ -63,7 +63,7 @@ End-to-end pipeline: `.sys` binary → translator → block image → `THRU` →
 
 ### Form Engine ✅
 
-Three milestones complete. Generalized form engine loads applications from `.def` panel definitions via FORM-LOAD / FORM-WIRE / FORM-RUN. D-word widget attributes (visible/enabled bit flags). File-browser panel renders NTFS directory contents as a navigable tree. See `docs/architecture/FORM_ENGINE_ARCHITECTURE.md` for the eight-milestone roadmap.
+Three milestones complete. Generalized form engine loads applications from `.def` panel definitions via FORM-LOAD / FORM-WIRE / FORM-RUN. D-word widget attributes (visible/enabled bit flags). File-browser panel renders NTFS directory contents as a navigable tree.
 
 ### Open-Core Split ✅
 
@@ -77,7 +77,7 @@ As of 2026-05-17, ForthOS ships as two images: `bmforth-free.img` (kernel + 18 p
 Long filename entries show garbled output. The LFN attribute filter and chain assembly need tightening. Low priority — NTFS is the primary filesystem.
 
 ### Milestone 4: Settings-Dialog Panel
-Next form engine milestone per `FORM_ENGINE_ARCHITECTURE.md` Section 8. Proof: a settings panel that persists user preferences across reboots.
+Next form engine milestone. Proof: a settings panel that persists user preferences across reboots.
 
 ---
 

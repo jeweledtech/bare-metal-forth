@@ -242,8 +242,8 @@ ForthOS ships as two images:
    blocks. The next gate is loading vocab source from blocks into
    the vocabulary system. This inherits the LOAD-VOCAB hang finding.
 
-2. **Milestone 4: Settings-dialog panel** -- Next form engine milestone
-   per FORM_ENGINE_ARCHITECTURE.md Section 8. Proof: a settings panel
+2. **Milestone 4: Settings-dialog panel** -- Next form engine milestone.
+   Proof: a settings panel
    that persists user preferences across reboots.
 
 ---
