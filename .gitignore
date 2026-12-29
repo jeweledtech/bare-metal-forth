@@ -58,6 +58,10 @@ forth/dict/open-file.fth
 forth/dict/open-file.json
 forth/dict/office-text.fth
 forth/dict/pdf-text.fth
+forth/dict/picture.fth
+forth/dict/picture.json
+forth/dict/png.fth
+forth/dict/jpeg.fth
 # PROG-CHECK and KNOWN-CALLS, with their contracts
 forth/dict/prog-check.fth
 forth/dict/prog-check.json
