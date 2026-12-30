@@ -2737,6 +2737,8 @@ DEFCODE "0BRANCH", ZBRANCH, 0
 
 DEFCODE "EXECUTE", EXECUTE, 0
     pop eax
+    test eax, eax
+    jz execute_zero
     jmp [eax]
 
 DEFCODE "LIT", LIT, 0
@@ -7109,12 +7111,18 @@ fault_:
     call print_string
     jmp abort_common
 
+execute_zero:                   ; EXECUTE of 0: no word is there to run
+    mov esi, msg_execute_zero
+    call print_string
+    jmp abort_common
+
 msg_fault_divide:  db 13, 10, 'DIVIDE FAULT ', 0
 msg_fault_opcode:  db 13, 10, 'INVALID INSTRUCTION, FAULT ', 0
 msg_fault_protect: db 13, 10, 'PROTECTION FAULT ', 0
 msg_fault_other:   db 13, 10, 'PROCESSOR FAULT ', 0
 msg_fault_at:      db ' at ', 0
 msg_fault_end:     db 13, 10, 0
+msg_execute_zero:  db 13, 10, 'EXECUTE of 0', 13, 10, 0
 
 ; ----------------------------------------------------------------------------
 ; ISR: Timer (IRQ0 / INT 0x20)
