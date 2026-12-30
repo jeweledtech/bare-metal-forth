@@ -6949,6 +6949,19 @@ init_idt:
     dec ecx
     jnz .fill_idt
 
+    ; The processor's own faults: 0, and 5 to 19 (1 to 4 keep isr_default)
+    mov edi, IDT_BASE + 19 * IDT_ENTRY_SIZE
+    mov eax, fault_stubs + 19 * 5
+.fill_faults:
+    call .set_vector
+    sub edi, IDT_ENTRY_SIZE
+    sub eax, 5
+    cmp edi, IDT_BASE + 5 * IDT_ENTRY_SIZE
+    jae .fill_faults
+    mov edi, IDT_BASE
+    mov eax, fault_stubs
+    call .set_vector
+
     ; Install specific ISR handlers
     ; IRQ0 (INT 0x20) - Timer
     mov eax, isr_timer
@@ -7004,6 +7017,13 @@ init_idt:
     pop eax
     ret
 
+.set_vector:                    ; EDI = the IDT entry, EAX = the handler; keeps both
+    mov [edi], ax
+    rol eax, 16
+    mov [edi+6], ax
+    rol eax, 16
+    ret
+
 ; UEFI-2: the kernel's own GDT, byte for byte boot.asm:284-301 --
 ; null, 0x08 code (ring 0, exec/read, 4 GB flat), 0x10 data (ring 0,
 ; read/write, 4 GB flat).  It lives in the kernel image.
@@ -7029,6 +7049,72 @@ idt_descriptor:
 ; ----------------------------------------------------------------------------
 isr_default:
     iret
+
+; ----------------------------------------------------------------------------
+; Processor faults: say which and where, then ABORT to ok
+; A fault returned to with iret runs the same instruction again, forever.
+; Each stub is a 5-byte call, so the address it pushes tells the vector.
+; ----------------------------------------------------------------------------
+fault_stubs:
+    times 20 call fault_
+fault_:
+    pop eax
+    sub eax, fault_stubs + 5
+    xor edx, edx
+    mov ecx, 5
+    div ecx                     ; EAX = the vector
+    pop ebx                     ; the address, or the error code before it
+    mov edx, 0x27D00            ; vectors 8, 10-14 and 17 push one
+    bt edx, eax
+    jnc .at
+    pop ebx
+.at:
+    mov esp, DATA_STACK_TOP     ; a fault in here cannot walk the stack down
+    cld
+    sti
+    mov esi, msg_fault_divide
+    test eax, eax
+    jz .say
+    mov esi, msg_fault_opcode
+    cmp al, 6
+    je .say
+    mov esi, msg_fault_protect
+    cmp al, 13
+    je .say
+    mov esi, msg_fault_other
+.say:
+    call print_string
+    aam                         ; AH = tens, AL = ones
+    add ax, '00'
+    push eax
+    mov al, ah
+    call print_char
+    pop eax
+    call print_char
+    mov esi, msg_fault_at
+    call print_string
+    mov eax, ebx
+    call print_hex
+    mov al, ':'
+    call print_char
+    mov ecx, 8                  ; the bytes there
+.bytes:
+    mov al, ' '
+    call print_char
+    mov al, [ebx]
+    call print_hex_byte
+    inc ebx
+    loop .bytes
+    mov esi, msg_fault_end
+    call print_string
+    jmp abort_common
+
+msg_fault_divide:  db 13, 10, 'DIVIDE FAULT ', 0
+msg_fault_opcode:  db 13, 10, 'INVALID INSTRUCTION, FAULT ', 0
+msg_fault_protect: db 13, 10, 'PROTECTION FAULT ', 0
+msg_fault_other:   db 13, 10, 'PROCESSOR FAULT ', 0
+msg_fault_at:      db ' at ', 0
+msg_fault_end:     db 13, 10, 0
 
 ; ----------------------------------------------------------------------------
 ; ISR: Timer (IRQ0 / INT 0x20)
