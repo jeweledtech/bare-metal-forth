@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Every abort through abort_common, and Ctrl+C read by KEY (private
-TASK_ABORT_ROUTES). Sixteen checks: D0, R1-R10, E0, E1, B0-B2.
+TASK_ABORT_ROUTES). Checks: D0, R1-R13, E0-E2, B0-B2, F0-F4.
 
   python3 tests/test_abort_routes.py <serial-port>     (cwd: tree root)
 
@@ -23,6 +23,7 @@ build/combined.img), as test_interp_abort.py builds its own:
     one, its last line: the S" walk reaches the block's end), packed by write-catalog
     into a copy of build/blocks.img, booted after build/bmforth.img with
     an IDE copy (D0 checks it is attached);
+    ABORT-PROBE5 runs an invalid instruction while loading (R11-R13);
   - two kernels, nasm -dEMBED_FILE: EMBED_VOCABS plus one more line at
     the end of the stream, an undefined word (the control, E0) or a fired
     ABORT" (E1), booted from floppy alone;
@@ -30,6 +31,9 @@ build/combined.img), as test_interp_abort.py builds its own:
     dictionary's limit (E2): the stream is unpacked at the top of the
     dictionary while the boot reads it, and giving back a lent region
     must not raise the limit over it.
+F0-F4: a processor fault says which and where and takes the same route,
+where it used to run the same instruction again for ever; a breakpoint
+(int3) still goes on.
 The serial port waits for this script (wait=on), so each boot transcript
 is read whole.
 """
@@ -84,6 +88,16 @@ ABORT-PROBE4 DEFINITIONS
 : AP4-WORD 1 ;
 : AP4-FAIL S" never closed
 """
+FIX_AP5 = r"""\ CATALOG: ABORT-PROBE5
+\ abort-routes fixture (build/abort-routes.d only)
+VOCABULARY ABORT-PROBE5
+ABORT-PROBE5 DEFINITIONS
+HEX
+: AP5-WORD 1 ;
+CREATE AP5-A 0B0F ,  CREATE AP5-X AP5-A ,
+AP5-X EXECUTE
+FORTH DEFINITIONS
+"""
 EMBED_CTL = 'ZZEMBEDNOPE\n'
 EMBED_NEG = ': EB-FAIL 1 ABORT" EMBED-PROBE: refused" ;\nEB-FAIL\n'
 EMBED_TOP = 'HEX ." EMBED-TOP " DICT-HOME 4 + @ . DECIMAL\n'
@@ -115,6 +129,7 @@ open(os.path.join(FX, 'dict', 'abort-probe.fth'), 'w').write(FIX_AP)
 open(os.path.join(FX, 'dict', 'abort-probe2.fth'), 'w').write(FIX_AP2)
 open(os.path.join(FX, 'dict', 'abort-probe3.fth'), 'w').write(FIX_AP3)
 open(os.path.join(FX, 'dict', 'abort-probe4.fth'), 'w').write(FIX_AP4)
+open(os.path.join(FX, 'dict', 'abort-probe5.fth'), 'w').write(FIX_AP5)
 BLOCKS = os.path.join(FX, 'blocks.img')
 shutil.copy(os.path.join(B, 'blocks.img'), BLOCKS)
 r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'write-catalog.py'), BLOCKS,
@@ -285,6 +300,29 @@ try:
     r = send('66 77 + .')
     check('B2 (control) Ctrl+C at the prompt still discards its line (BREAK); the next runs (143)',
           'BREAK' in b2 and '143' in nums(r), f'{b2.strip()[:40]!r}; {body(r).strip()[:60]!r}')
+
+    # ---- a processor fault: said with its address, then ABORT
+    send('ONLY FORTH DEFINITIONS HEX')
+
+    def fault(rn, what, code, off, msg, op):
+        """Code bytes as cells, run by EXECUTE with 1 2 3 on the stack; op:
+        the bytes of the instruction at fault, as the message shows them."""
+        send(f'CREATE FA {code} CREATE FX FA ,')
+        at = int((nums(send('FA .')) or ['0'])[0], 16) + off
+        r = body(send('1 2 3 FX EXECUTE', budget=5))
+        d = nums(send('DEPTH . STATE @ .', budget=5))
+        check(f'{rn} {what}: {msg}, its address and bytes, the stack empty, interpreting',
+              f'{msg} at {at:08X}: {op} ' in r and d[:2] == ['0', '0'], f'{r.strip()[-70:]!r}; {d[:2]}')
+
+    r = body(send('CREATE FA 20FFADCC , CREATE FX FA , 7 FX EXECUTE .', budget=5))
+    check('F0 (control) a breakpoint, int3, goes on to the next instruction', nums('\r\n' + r)[:1] == ['7'],
+          f'{r.strip()[-60:]!r}')
+    fault('F1', 'ud2', '0B0F ,', 0, 'INVALID INSTRUCTION, FAULT 06', '0F 0B')
+    fault('F2', 'a division by 0', 'F1F7C931 ,', 2, 'DIVIDE FAULT 00', 'F7 F1')
+    fault('F3', 'a bad segment', 'FFFFB8 , D88E00 ,', 5, 'PROTECTION FAULT 13', '8E D8')
+    ticks = [int((nums(send('TICK-COUNT @ .', budget=5)) or ['0'])[0], 16) for _ in range(2)]
+    check('F4 interrupts are on again after a fault: the clock moves', ticks[1] > ticks[0] > 0, f'{ticks}')
+    probe('ABORT-PROBE5', 'INVALID INSTRUCTION, FAULT 06 at ', 'R11', 'R12', 'R13')
     s.close()
 
     # ---- the embedded stream stops the boot
