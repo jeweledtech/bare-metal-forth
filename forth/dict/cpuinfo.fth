@@ -30,9 +30,9 @@
 \   CPU-ASK        the xt asked, CPUID's shape
 \   CPU-ASK-HOST   CPU-ASK back to CPUID
 \ 1 says the processor has it, not that it is
-\ switched on: SSE runs after a UEFI start,
-\ whose firmware turned it on, and faults
-\ after a BIOS start.
+\ switched on: that is up to the firmware.
+\ QEMU's BIOS leaves SSE off, so it faults
+\ there; its UEFI and the HP turn it on.
 \ ============================================
 
 VOCABULARY CPUINFO
