@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Every abort through abort_common, and Ctrl+C read by KEY (private
-TASK_ABORT_ROUTES). Checks: D0, R1-R13, E0-E2, B0-B2, F0-F4.
+TASK_ABORT_ROUTES). Checks: D0, R1-R16, E0-E2, B0-B2, F0-F4, Z1-Z2.
 
   python3 tests/test_abort_routes.py <serial-port>     (cwd: tree root)
 
@@ -23,7 +23,8 @@ build/combined.img), as test_interp_abort.py builds its own:
     one, its last line: the S" walk reaches the block's end), packed by write-catalog
     into a copy of build/blocks.img, booted after build/bmforth.img with
     an IDE copy (D0 checks it is attached);
-    ABORT-PROBE5 runs an invalid instruction while loading (R11-R13);
+    ABORT-PROBE5 runs an invalid instruction while loading (R11-R13), and
+    ABORT-PROBE6 0 EXECUTE (R14-R16);
   - two kernels, nasm -dEMBED_FILE: EMBED_VOCABS plus one more line at
     the end of the stream, an undefined word (the control, E0) or a fired
     ABORT" (E1), booted from floppy alone;
@@ -34,6 +35,8 @@ build/combined.img), as test_interp_abort.py builds its own:
 F0-F4: a processor fault says which and where and takes the same route,
 where it used to run the same instruction again for ever; a breakpoint
 (int3) still goes on.
+Z1-Z2: EXECUTE of 0 says so and takes the same route, where it used to jump
+to whatever address 0 holds.
 The serial port waits for this script (wait=on), so each boot transcript
 is read whole.
 """
@@ -98,6 +101,14 @@ CREATE AP5-A 0B0F ,  CREATE AP5-X AP5-A ,
 AP5-X EXECUTE
 FORTH DEFINITIONS
 """
+FIX_AP6 = r"""\ CATALOG: ABORT-PROBE6
+\ abort-routes fixture (build/abort-routes.d only)
+VOCABULARY ABORT-PROBE6
+ABORT-PROBE6 DEFINITIONS
+: AP6-WORD 1 ;
+0 EXECUTE
+FORTH DEFINITIONS
+"""
 EMBED_CTL = 'ZZEMBEDNOPE\n'
 EMBED_NEG = ': EB-FAIL 1 ABORT" EMBED-PROBE: refused" ;\nEB-FAIL\n'
 EMBED_TOP = 'HEX ." EMBED-TOP " DICT-HOME 4 + @ . DECIMAL\n'
@@ -130,6 +141,7 @@ open(os.path.join(FX, 'dict', 'abort-probe2.fth'), 'w').write(FIX_AP2)
 open(os.path.join(FX, 'dict', 'abort-probe3.fth'), 'w').write(FIX_AP3)
 open(os.path.join(FX, 'dict', 'abort-probe4.fth'), 'w').write(FIX_AP4)
 open(os.path.join(FX, 'dict', 'abort-probe5.fth'), 'w').write(FIX_AP5)
+open(os.path.join(FX, 'dict', 'abort-probe6.fth'), 'w').write(FIX_AP6)
 BLOCKS = os.path.join(FX, 'blocks.img')
 shutil.copy(os.path.join(B, 'blocks.img'), BLOCKS)
 r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'write-catalog.py'), BLOCKS,
@@ -323,6 +335,19 @@ try:
     ticks = [int((nums(send('TICK-COUNT @ .', budget=5)) or ['0'])[0], 16) for _ in range(2)]
     check('F4 interrupts are on again after a fault: the clock moves', ticks[1] > ticks[0] > 0, f'{ticks}')
     probe('ABORT-PROBE5', 'INVALID INSTRUCTION, FAULT 06 at ', 'R11', 'R12', 'R13')
+
+    # ---- EXECUTE of 0
+    def zero(rn, what, cmd):
+        r = body(send(cmd, budget=5))
+        d = nums(send('DEPTH . STATE @ .', budget=5))
+        check(f'{rn} {what}: EXECUTE of 0, nothing after it runs, the stack empty, interpreting',
+              r.split() == ['EXECUTE', 'of', '0', 'ok'] and d[:2] == ['0', '0'], f'{r.strip()[-70:]!r}; {d[:2]}')
+
+    send('ONLY FORTH DEFINITIONS DECIMAL')
+    zero('Z1', '0 EXECUTE typed', '1 2 3 0 EXECUTE 77 .')
+    send(': EZ-IN 0 EXECUTE 77 . ; : EZ-OUT 5 EZ-IN 88 . ;', budget=5)
+    zero('Z2', 'in a word called by another', 'EZ-OUT')
+    probe('ABORT-PROBE6', 'EXECUTE of 0', 'R14', 'R15', 'R16')
     s.close()
 
     # ---- the embedded stream stops the boot
