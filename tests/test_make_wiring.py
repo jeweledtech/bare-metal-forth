@@ -1075,7 +1075,7 @@ check('test-forth\'s image holds none of the three vocabularies\' suites',
       ' '.join(os.path.basename(f) for f in _var('TEST_FTH')))
 
 # test-pubvocab (private TASK_X64_FIRST_LEAF 69d, owner ruling S1): the
-# suites of the public vocabularies SHA256, RTC and MACHINE in an image of
+# suites of the public vocabularies SHA256, RTC, MACHINE and CPUINFO in an image of
 # their own that a public clone builds and runs: no private file, no
 # private repo. (test-x64h reads the same three files; they cost its
 # suites no room.)
@@ -1083,11 +1083,12 @@ print('\ntest-pubvocab')
 check('test-pubvocab is in test:', 'test-pubvocab' in wired)
 # card-guard.fth added 2026-12-19 (owner ruling RF9): pci-enum.fth's
 # EMBED-IF-CARD, in the product kernel's image, public; was the four files.
-check('test-pubvocab\'s image holds the runner, the three vocabularies\' suites '
+check('test-pubvocab\'s image holds the runner, the four vocabularies\' suites '
       'and the card guard\'s',
       _var('TEST_PUBVOCAB_FTH') ==
       ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
-       'tests/forth/machine.fth', 'tests/forth/card-guard.fth'],
+       'tests/forth/machine.fth', 'tests/forth/card-guard.fth',
+       'tests/forth/cpuinfo.fth'],
       ' '.join(_var('TEST_PUBVOCAB_FTH')))
 _prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
 check('test-pubvocab starts the launcher three times, on its own image, expected file '
