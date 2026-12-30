@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The mouse in forms: PS2-MOUSE's MOUSE-INIT, the kernel's click latch
-and MOUSE-KEY, and MOUSE-UI's pointer, hit-testing and clicks. Fifteen
-checks, M0-M14.
+and MOUSE-KEY, and MOUSE-UI's pointer, hit-testing and clicks:
+M0-M14. PS2-WHEEL's knock and wheel: W0-W6.
 
   python3 tests/test_mouse_ui.py <serial-port> <monitor-port>   (cwd: tree root)
 
@@ -306,6 +306,68 @@ try:
 
     r = send('.S')
     check('M14 the stack is empty', '<>' in r, r)
+
+    # ---- PS2-WHEEL: the knock and the wheel ----
+    # QEMU's mouse has a wheel. With the knock's last rate changed it does
+    # not know it, answers ID 0 and goes on as a mouse without a wheel.
+    send('S" PS2-WHEEL" LOAD-VOCAB')
+    send('ONLY FORTH DEFINITIONS ALSO PS2-MOUSE ALSO PS2-WHEEL DECIMAL')
+    send('HEX : CF@ ( -- cfg ) 21 INB DUP 2 OR 21 OUTB 20 64 OUTB'
+         ' BEGIN 64 INB 1 AND UNTIL 60 INB SWAP 21 OUTB ; DECIMAL')
+    # the ring first: CF@'s own reply rings a byte
+    STATE = 'KB-RING-COUNT @ . 33 INB . 161 INB . CF@ . MOUSE-PKT-LEN @ . MOUSE-OK @ .'
+    send('MOUSE-INIT')
+    before = nums(send(STATE))
+
+    def packets():
+        """A move, a click and two notches; what they came to."""
+        send('0 MOUSE-X-VAR ! 0 MOUSE-Y-VAR ! MOUSE-CLICKS DROP MOUSE-WHEEL DROP')
+        mon_cmd('mouse_move 10 5')
+        mon_cmd('mouse_button 2')
+        mon_cmd('mouse_button 0')
+        mon_cmd('mouse_move 0 0 -1')
+        mon_cmd('mouse_move 0 0 -1')
+        mon_cmd('mouse_move -3 0')
+        return nums(send('MOUSE-XY . . MOUSE-CLICKS . MOUSE-WHEEL .'))
+
+    r = send('100 KNOCK 2 + C! 1 MOUSE-PKT-IDX ! WHEEL-INIT MOUSE-ID @ . MOUSE-WHEEL? .')
+    after = nums(send(STATE))
+    check('W0 a mouse that does not know the knock: ID 0, no wheel, and all as'
+          ' MOUSE-INIT leaves it (PIC masks, controller, 3 bytes, no key rung)',
+          nums(r) == [0, 0] and len(before) == 6 and before[0] == 0 and before[4:] == [3, -1]
+          and after == before, f'{r!r} {before} {after}')
+    v = packets()
+    check('W1 without a wheel: the moves and the right click are read, 2 notches'
+          ' are not', v == [-5, 7, 2, 0], v)
+
+    r = send('80 KNOCK 2 + C! 1 MOUSE-PKT-IDX ! WHEEL-INIT MOUSE-ID @ . MOUSE-WHEEL? .')
+    after = nums(send(STATE))
+    check('W2 the knock: ID 3, the wheel on, 4-byte packets, the rest as before',
+          nums(r) == [3, -1] and after == before[:4] + [4, -1], f'{r!r} {after}')
+    v = packets()
+    check('W3 with the wheel: the same moves and click from the first packet on'
+          ' (one was half read before the knock), and 2 notches toward'
+          ' the user are 2', v == [-5, 7, 2, 2], v)
+    mon_cmd('mouse_move 0 0 1')
+    r = send('MOUSE-WHEEL . MOUSE-WHEEL . MOUSE-XY . .')
+    check('W4 a notch away is -1, then 0 once read; the place has not moved',
+          nums(r) == [-1, 0, -5, 7], r)
+
+    # The mouse moving all the while, and a packet half read each time (1 in
+    # MOUSE-PKT-IDX): what is left of it must not shift the next
+    start(': W5 30 0 DO 1 MOUSE-PKT-IDX ! WHEEL-INIT MOUSE-ID @ 3 <> IF I . THEN LOOP ; W5')
+    for _ in range(6):
+        mon_cmd('mouse_move 1 1 -1')
+    done, r = finish()
+    v = packets()
+    check('W5 WHEEL-INIT 30 times with the mouse moving and a packet half read: ID 3 each time, and the'
+          ' packets after it are read right', done and nums(r) == [] and v == [-5, 7, 2, 2],
+          f'{r!r} {v}')
+    send('MOUSE-INIT')
+    v = packets()
+    r = send('MOUSE-PKT-LEN @ . DEPTH .')
+    check('W6 a form\'s MOUSE-INIT after the wheel: still read right; the stack empty',
+          v == [-5, 7, 2, 2] and nums(r) == [4, 0], f'{v} {r!r}')
 finally:
     qemu_pid.kill_pidfile(PF)
 
