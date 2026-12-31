@@ -1,0 +1,9 @@
+{
+  "vocabulary": "AES",
+  "words": {
+    "AES+": "( k n -- )",
+    "AES-": "( k n -- )",
+    "CBC+": "( a n -- )",
+    "CBC-": "( a n -- )"
+  }
+}

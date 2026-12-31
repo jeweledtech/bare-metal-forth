@@ -1,0 +1,6 @@
+{
+  "vocabulary": "MD5",
+  "words": {
+    "MD5": "( a n -- h )"
+  }
+}

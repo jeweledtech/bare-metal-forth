@@ -199,7 +199,7 @@ PRIVATE_REPO ?= ../forthos-vocabularies
 # exits 0; 1 FAIL (PRIVATE_REPO set and absent, or present without a file).
 RUN_MODE = PRIVATE_REPO='$(PRIVATE_REPO)' PRIVATE_REPO_ORIGIN='$(origin PRIVATE_REPO)' python3 tests/run_mode.py
 RUN_MODE_END = rc=$$?; [ $$rc = 10 ] && exit 0; [ $$rc = 0 ] || exit 1
-PAID_VOCABS = ahci rtl8168 ntfs auto-detect fat32 surveyor file-editor-disk log-harness lic-observe cd-atapi hal-machines atapi-ahci cd-files text-lines open-file office-text pdf-text picture png jpeg prog-check known-calls urw-canvas urw-fonts urw-doc urw-layout urw-edit urw-file urw-txt urw-rtf urw-net urw-ntfs urw-find urw-spell urwriter urw-mouse urw-docx ccitt truetype ps-font pdf-font pdf-page
+PAID_VOCABS = ahci rtl8168 ntfs auto-detect fat32 surveyor file-editor-disk log-harness lic-observe cd-atapi hal-machines atapi-ahci cd-files text-lines open-file office-text pdf-text picture png jpeg prog-check known-calls urw-canvas urw-fonts urw-doc urw-layout urw-edit urw-file urw-txt urw-rtf urw-net urw-ntfs urw-find urw-spell urwriter urw-mouse urw-docx ccitt truetype ps-font pdf-font pdf-page pdf-lock
 
 check-sync:
 	@$(RUN_MODE) check-sync --reason 'no private repo to compare'; $(RUN_MODE_END); \
@@ -1593,7 +1593,7 @@ test-forth: $(TEST_IMG)
 # its vocabulary in; the image holds nothing else, so no other suite's
 # ROOM line moves.
 TEST_PUBVOCAB_IMG = $(BUILD)/test-pubvocab.img
-TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth tests/forth/card-guard.fth tests/forth/cpuinfo.fth
+TEST_PUBVOCAB_FTH = tests/forth/runner.fth tests/forth/sha256.fth tests/forth/rtc.fth tests/forth/machine.fth tests/forth/card-guard.fth tests/forth/cpuinfo.fth tests/forth/cipher.fth
 $(TEST_PUBVOCAB_IMG): $(COMBINED) tools/make-test-image.py tools/write-block.py $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --card $(COMBINED) $@ $(TEST_PUBVOCAB_FTH)
 	@python3 tools/make-test-image.py --verify $(COMBINED) $@

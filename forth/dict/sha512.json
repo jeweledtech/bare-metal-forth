@@ -1,0 +1,7 @@
+{
+  "vocabulary": "SHA512",
+  "words": {
+    "SHA512": "( a n -- h )",
+    "SHA384": "( a n -- h )"
+  }
+}

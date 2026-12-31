@@ -1088,7 +1088,7 @@ check('test-pubvocab\'s image holds the runner, the four vocabularies\' suites '
       _var('TEST_PUBVOCAB_FTH') ==
       ['tests/forth/runner.fth', 'tests/forth/sha256.fth', 'tests/forth/rtc.fth',
        'tests/forth/machine.fth', 'tests/forth/card-guard.fth',
-       'tests/forth/cpuinfo.fth'],
+       'tests/forth/cpuinfo.fth', 'tests/forth/cipher.fth'],
       ' '.join(_var('TEST_PUBVOCAB_FTH')))
 _prec = ' '.join(_prereqs(rules, 'test-pubvocab')[1])
 check('test-pubvocab starts the launcher three times, on its own image, expected file '
