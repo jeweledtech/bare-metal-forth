@@ -59,6 +59,11 @@ forth/dict/open-file.json
 forth/dict/office-text.fth
 forth/dict/office-text.json
 forth/dict/pdf-text.fth
+forth/dict/ccitt.fth
+forth/dict/truetype.fth
+forth/dict/ps-font.fth
+forth/dict/pdf-font.fth
+forth/dict/pdf-page.fth
 forth/dict/picture.fth
 forth/dict/picture.json
 forth/dict/png.fth
