@@ -135,6 +135,8 @@ CREATE AB-PTL MAX-LOADING 4 * ALLOT
 \ search order, depth, CURRENT at the
 \ start of the top-level load
 CREATE AB-SO 28 ALLOT
+\ and the number base
+VARIABLE AB-BS
 
 : AB-CELL ( lvl base -- addr )
     SWAP 4 * + ;
@@ -667,6 +669,7 @@ VARIABLE AB-PT
         THEN
     THEN
     AB-SO 28020 28 CMOVE
+    AB-BS @ BASE !
     LOADING-RESET ;
 
 ' CR-ABORT ABORT-HOOK !
@@ -728,6 +731,7 @@ ALSO CATALOG-RESOLVER
     \ stack, so a nested load cannot clear it.
     LOADING-DEPTH @ 0= DUP >R IF
         28020 AB-SO 28 CMOVE
+        BASE @ AB-BS !
         \ and the file starts at a fresh order
         ONLY FORTH DEFINITIONS
     THEN

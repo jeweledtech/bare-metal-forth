@@ -283,6 +283,10 @@ try:
     probe('ABORT-PROBE2', '', 'R3', 'R4')
     # a dictionary refusal inside the load: outside a definition, then inside one
     probe('ABORT-PROBE3', 'DICT FULL', 'R5', 'R6', 'R7')
+    send('DECIMAL')
+    send('S" ABORT-PROBE3" LOAD-VOCAB', budget=60)
+    b = nums(send('BASE @ DECIMAL .'))
+    check('R17 the file had set HEX: the number base is the caller\'s again (10)', b[-1:] == ['10'], b)
     probe('ABORT-PROBE4', 'UNTERMINATED STRING', 'R8', 'R9', 'R10')
 
     # ---- Ctrl+C read by KEY inside a switch (TH as test_window_focus)
