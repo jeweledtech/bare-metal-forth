@@ -57,6 +57,7 @@ forth/dict/text-lines.json
 forth/dict/open-file.fth
 forth/dict/open-file.json
 forth/dict/office-text.fth
+forth/dict/office-book.fth
 forth/dict/office-text.json
 forth/dict/pdf-text.fth
 forth/dict/ccitt.fth
