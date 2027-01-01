@@ -1,0 +1,8 @@
+{
+  "vocabulary": "POINTER",
+  "words": {
+    "PT-ON": "( w h xt -- )",
+    "PT-KEY": "( -- key )",
+    "PT-OFF": "( -- )"
+  }
+}
