@@ -1,0 +1,11 @@
+{
+  "vocabulary": "CLIPBOARD",
+  "words": {
+    "CLIP0": "( -- )",
+    "CLIP-C": "( c -- )",
+    "CLIP-S": "( a n -- )",
+    "CLIP$": "( -- a n )",
+    "CLIP-OVER?": "( -- f )",
+    "CLIP-ID": "( -- n )"
+  }
+}

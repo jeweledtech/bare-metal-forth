@@ -113,7 +113,11 @@ Address Range           Size        Purpose
 0x270C000 - 0x271FFFF   80 KB       [placed] SHA256 suite scratch, test images only (tests/forth/sha256.fth,
                                     T-R: 65,607 bytes of a pattern, hashed; private TASK_SHA256_SPEED,
                                     owner 2026-12-18, SP18). Written when the suite runs; nothing is
-                                    kept there. 0x2720000-0x27EFFFF free
+                                    kept there
+0x2720000 - 0x278FFFF   448 KB      [placed] CLIPBOARD's text (clipboard.fth): one text that a program
+                                    leaves and another takes. Placed by the first text, not when
+                                    clipboard.fth loads; with REGION's eight taken it holds none and
+                                    says so, and nothing stops. 0x2790000-0x27EFFFF free
 0x27F0000 - 0x27F3FFF   16 KB       [placed] FB-WC's page tables (kernel words; private TASK_FB_WC, owner
                                     2026-12-17, FW6, and 2026-12-18, WE6): the directory, the first
                                     4 MB's table and two more. Placed at boot by FB-WC-BOOT on a 32-bpp
